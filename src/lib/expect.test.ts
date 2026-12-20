@@ -59,6 +59,11 @@ describe('スクショ読み取り結果の変換', () => {
     expect(matchSpecies('ぴかちゅう')).toBe('Pikachu');
     expect(matchIngredientType('Bulbasaur', ['あまいミツ', 'あんみんトマト', 'ほっこりポテト'])).toBe('ABC');
   });
+  test('食材名が読めなくても個数から構成が分かる（レントラー x2/x4/x7）', () => {
+    // Lv30枠 x4 はオイル（トマトなら5）、Lv60枠はオイル名が読めればB
+    expect(matchIngredientType('Luxray', ['', '', 'ピュアなオイル'], [2, 4, 7])).toBe('ABB');
+    expect(matchIngredientType('Luxray', ['', '', ''], [2, 4, 5])).toBe('ABC');
+  });
 });
 
 describe('おやすみリボン', () => {
