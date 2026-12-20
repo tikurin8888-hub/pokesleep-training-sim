@@ -207,13 +207,17 @@ async function getModels(onStage?: Stage) {
 export async function readScreenshot(file: File, onStage?: Stage): Promise<ScreenshotRead> {
   onStage?.('画像を縮小中');
   const data = await toJpegBase64(file);
-  const models = await getModels(onStage);
+  // 前回うまくいったモデルを先に試す（遅い・使えないモデルで待たされないように）
+  const LAST_KEY = 'screenshot-last-model';
+  const last = (() => { try { return localStorage.getItem(LAST_KEY); } catch { return null; } })();
+  const models = [...(await getModels(onStage))].sort((a, b) => (b.name === last ? 1 : 0) - (a.name === last ? 1 : 0));
   const errors: string[] = [];
   for (const m of models) {
     try {
       onStage?.(`${m.name} で読み取り中`);
       const res = await withTimeout(m.model.generateContent([PROMPT(), { type: 'inlineData', inlineData: { mimeType: 'image/jpeg', data } }]), 65000, '読み取り');
       const json = JSON.parse(res.response.text()) as Partial<ScreenshotRead>;
+      try { localStorage.setItem(LAST_KEY, m.name); } catch { /* 保存できなくても読み取りは続ける */ }
       return {
         speciesName: json.speciesName ?? '',
         nickname: json.nickname ?? '',
