@@ -179,7 +179,7 @@ async function getModels() {
 export async function readScreenshot(file: File): Promise<ScreenshotRead> {
   const data = await toJpegBase64(file);
   const models = await getModels();
-  let lastErr: unknown = null;
+  const errors: string[] = [];
   for (const m of models) {
     try {
       const res = await m.model.generateContent([PROMPT(), { type: 'inlineData', inlineData: { mimeType: 'image/jpeg', data } }]);
@@ -196,19 +196,22 @@ export async function readScreenshot(file: File): Promise<ScreenshotRead> {
         confidence: json.confidence ?? 'medium',
       };
     } catch (e) {
-      lastErr = e;
-      const msg = String((e as Error)?.message ?? e);
-      // モデルが無い・上限超え・一時エラーのときだけ次のモデルを試す
-      if (!/404|not found|429|quota|exhausted|503|unavailable|overloaded/i.test(msg)) break;
+      const msg = String((e as Error)?.message ?? e)
+        .replace(/Error fetching from https:\/\/\S+?\/models\/[^:]+:generateContent:?/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      errors.push(`${m.name}: ${msg.slice(0, 160)}`);
+      // App Check や API 無効はモデルを変えても同じなので打ち切る
+      if (/app.?check|recaptcha|api-not-enabled|SERVICE_DISABLED|has not been used/i.test(msg)) break;
     }
   }
-  throw lastErr;
+  throw new Error(errors.join(' ／ '));
 }
 
 /** エラーを日本語の説明にする */
 export function explainError(e: unknown): string {
   const msg = String((e as Error)?.message ?? e);
-  const detail = `（詳細: ${msg.replace(/\s+/g, ' ').slice(0, 300)}）`;
+  const detail = `（詳細: ${msg.replace(/\s+/g, ' ').slice(0, 700)}）`;
   if (/App Check のサイトキーが未設定/.test(msg)) return 'App Check（reCAPTCHA）の設定がまだのため読み取りできません。';
   if (/app.?check|recaptcha/i.test(msg))
     return 'App Check（不正利用対策）の確認に失敗しました。Firebase の App Check 設定と、Google Cloud の reCAPTCHA Enterprise API が有効か確認してください。' + detail;
