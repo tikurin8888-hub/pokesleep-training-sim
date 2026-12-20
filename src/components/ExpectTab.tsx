@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { entryFromIv, newIvEntry, type AppData, type ExpectSettings, type IvEntry } from '../model';
 import { POKEMON } from '../data/pokemon';
 import { TYPE_COLOR, TYPE_LABEL, type PokemonType } from '../data/types';
-import { FIELDS, NATURE_LIST, RIBBON_LABELS, SUBSKILL_LEVELS, SUBSKILL_LIST, computeIv, defaultSkillLevel, favoriteBerries, favoriteSelectable, isExpert, sortValue, type IvResult } from '../lib/expect';
+import { E4E_ENERGIES, FIELDS, NATURE_LIST, RECIPE_BONUSES, RIBBON_LABELS, SUBSKILL_LEVELS, SUBSKILL_LIST, computeIv, defaultSkillLevel, favoriteBerries, favoriteSelectable, isExpert, sortValue, type IvResult } from '../lib/expect';
 import { saveNodeAsPng } from '../lib/saveImage';
 import { IvCard, f0, f1 } from './IvCard';
 import { SUBSKILL_SHORT } from '../data/expectLabels';
@@ -22,7 +22,7 @@ const SORT_LABEL: Record<ExpectSettings['sortBy'], string> = {
   total: '総合', berry: 'きのみ', ing: '食材', skill: 'スキル回数', none: '入力順',
 };
 
-const TAP_OPTIONS = [0, 30, 60, 90, 120, 180, 240, 300, 360];
+const TAP_OPTIONS = [30, 60, 90, 120, 180, 240, 300, 360];
 
 export function ExpectTab({ data, update }: Props) {
   const [view, setView] = useState<View>('list');
@@ -231,7 +231,7 @@ export function ExpectTab({ data, update }: Props) {
                 ) : (
                   <div className="fav-row">
                     {favs.map((t) => <span key={t} className="type-badge" style={{ background: TYPE_COLOR[t] }}>{TYPE_LABEL[t]}</span>)}
-                    <small className="muted">（フィールドで決まり）</small>
+                    <small className="muted">{favs.length ? '（フィールドで決まり）' : 'なし'}</small>
                   </div>
                 )}
               </div>
@@ -258,10 +258,40 @@ export function ExpectTab({ data, update }: Props) {
                   {TAP_OPTIONS.map((m) => <option key={m} value={m}>{m === 0 ? 'タップしない' : m < 60 ? `${m}分ごと` : `${m / 60}時間ごと`}</option>)}
                 </select>
               </label>
+              <div className="opt-block">
+                <label className="check"><input type="checkbox" checked={s.useRecipe} onChange={(ev) => setS({ useRecipe: ev.target.checked })} />食材を料理に使う前提で換算する</label>
+                {s.useRecipe && (
+                  <div className="opt-grid">
+                    <NumberInput label="レシピLv（平均）" value={s.recipeLevel} min={1} max={70} onChange={(v) => setS({ recipeLevel: v ?? 30 })} />
+                    <label className="sel">
+                      <span className="num-label">レシピボーナス</span>
+                      <select value={s.recipeBonus} onChange={(ev) => setS({ recipeBonus: Number(ev.target.value) })}>
+                        {RECIPE_BONUSES.map((b) => <option key={b} value={b}>{b}%</option>)}
+                      </select>
+                    </label>
+                    <NumberInput label="料理に使う割合（%）" value={s.recipeUsage} min={0} max={100} step={10} onChange={(v) => setS({ recipeUsage: v ?? 80 })} />
+                  </div>
+                )}
+              </div>
+              <div className="opt-block">
+                <span className="num-label">チームからのげんき回復（げんきオール等）</span>
+                <div className="opt-grid">
+                  <NumberInput label="1日の回数（0で回復なし）" value={s.e4eCount} min={0} max={10} onChange={(v) => setS({ e4eCount: v ?? 0 })} />
+                  <label className="sel">
+                    <span className="num-label">1回の回復量</span>
+                    <select value={s.e4eEnergy} onChange={(ev) => setS({ e4eEnergy: Number(ev.target.value) })}>
+                      {E4E_ENERGIES.map((x) => <option key={x} value={x}>{x}</option>)}
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <button type="button" className="link" onClick={() => setS({ useRecipe: true, recipeLevel: 30, recipeBonus: 25, recipeUsage: 80, e4eCount: 3, e4eEnergy: 18, tapMinutes: 180, helpBonusCount: 0 })}>
+                料理・げんき回復・タップ・おてボを nitoyon さんの初期設定にそろえる
+              </button>
               <NumberInput label="他メンバーのおてつだいボーナス数（0〜4）" value={s.helpBonusCount} min={0} max={4} onChange={(v) => setS({ helpBonusCount: v ?? 0 })} />
               <p className="note">
-                1日（24時間）あたりの期待値です。げんきは睡眠での回復だけで計算し、げんき回復スキルや料理による回復は含めません。
-                食材は料理に使わず、食材そのもののエナジー（フィールドボーナス込み）で換算します。
+                1日（24時間）あたりの期待値です。げんきは睡眠での回復と、上で入れたチームからの回復で計算します。
+                料理換算がOFFのときは、食材そのもののエナジー（フィールドボーナス込み）で換算します。ONのときは、決めた割合を料理に使い（レシピボーナス・レシピLvの補正つき）、残りは食材そのものとして換算します。
                 メインスキルは、エナジーチャージ・食材ゲット・食材セレクト・きのみバーストなどエナジーに直結するものだけ総合に加算し、げんき回復・ゆめのかけら・料理系などは回数と効果量の表示だけです。
                 本人のおてつだいボーナスは本人の速度にだけ反映します。
                 計算方法は <a href="https://github.com/nitoyon/pokesleep-tool" target="_blank" rel="noreferrer">nitoyon/pokesleep-tool</a> を利用しています。

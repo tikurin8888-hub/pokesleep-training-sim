@@ -21,6 +21,7 @@ export { INGREDIENT_JA, NATURE_JA, SKILL_JA, SUBSKILL_JA };
 export const SUBSKILL_LEVELS = [10, 25, 50, 70, 80] as const;
 
 export const FIELDS: { index: number; name: string }[] = [
+  { index: -1, name: '指定なし（好きなきのみなし）' },
   { index: 0, name: 'ワカクサ本島' },
   { index: 1, name: 'シアンの砂浜' },
   { index: 2, name: 'トープ洞窟' },
@@ -32,13 +33,19 @@ export const FIELDS: { index: number; name: string }[] = [
   { index: 8, name: 'シアンの砂浜EX' },
 ];
 
+/** レシピボーナス(%)の選択肢（食材数で決まる） */
+export const RECIPE_BONUSES = [19, 20, 21, 25, 35, 48, 61, 78, 82];
+/** げんきオールの回復量の選択肢 */
+export const E4E_ENERGIES = [5, 7, 9, 11, 15, 18];
+
 export const isExpert = (fieldIndex: number) => fieldIndex === 7 || fieldIndex === 8;
 
 /** 好きなきのみを自分で選ぶフィールドか（ワカクサ本島・EX） */
-export const favoriteSelectable = (fieldIndex: number) => isExpert(fieldIndex) || getFavoriteBerries(fieldIndex).length !== 3;
+export const favoriteSelectable = (fieldIndex: number) => fieldIndex >= 0 && (isExpert(fieldIndex) || getFavoriteBerries(fieldIndex).length !== 3);
 
 /** フィールドで実際に使う好きなきのみ */
 export function favoriteBerries(s: ExpectSettings): PokemonType[] {
+  if (s.fieldIndex < 0) return [];
   return favoriteSelectable(s.fieldIndex) ? s.favoriteType : (getFavoriteBerries(s.fieldIndex) as PokemonType[]);
 }
 
@@ -158,14 +165,21 @@ function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
     favoriteType: favoriteBerries(s),
     expertEffect: s.expertEffect,
     helpBonusCount: Math.max(0, Math.min(4, s.helpBonusCount)) as 0 | 1 | 2 | 3 | 4,
-    e4eCount: 0,
+    // チームからのげんき回復（げんきオール等）。0 なら睡眠回復のみ
+    e4eCount: Math.max(0, Math.min(10, Math.round(s.e4eCount ?? 0))),
+    e4eEnergy: s.e4eEnergy ?? 18,
     recoveryBonusCount: 0,
     sleepScore,
-    tapFrequencyAwake: s.tapMinutes > 0 ? s.tapMinutes : NoTap,
+    tapFrequencyAwake: s.tapMinutes > 0 ? s.tapMinutes : 180,
     tapFrequencyAsleep: NoTap,
-    // 料理は考慮しない（食材そのもののエナジーのみ）
-    recipeBonus: 0,
-    recipeUsage: { help: 0, draw: 0, plus: 0, magnet: 0 },
+    // 料理換算: OFF なら食材そのもののエナジーのみ
+    ...(s.useRecipe
+      ? {
+          recipeBonus: s.recipeBonus,
+          recipeLevel: Math.max(1, Math.min(70, Math.round(s.recipeLevel))),
+          recipeUsage: { help: s.recipeUsage, draw: s.recipeUsage, plus: s.recipeUsage, magnet: 0 },
+        }
+      : { recipeBonus: 0, recipeUsage: { help: 0, draw: 0, plus: 0, magnet: 0 } }),
     // 自分のおてつだいボーナスが他メンバーに与える分は含めない（個体単体）
     addHelpingBonusEffect: false,
     level: 0,
