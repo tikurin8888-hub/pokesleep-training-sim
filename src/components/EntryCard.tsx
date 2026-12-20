@@ -16,12 +16,14 @@ interface Props {
   onMove: (dir: -1 | 1) => void;
   onRemove: () => void;
   onDuplicate: () => void;
+  /** アメを共通にしている同じ系統のポケモン名 */
+  familyNames?: string[];
 }
 
 const countsText = (c: CandyCounts, prefix: string) =>
   (['L', 'M', 'S'] as const).filter((s) => c[s] > 0).map((s) => `${prefix}${s}×${c[s]}`);
 
-export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets, onChange, onMove, onRemove, onDuplicate }: Props) {
+export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets, onChange, onMove, onRemove, onDuplicate, familyNames = [] }: Props) {
   const { entry: e, pokemon: p, candy, alloc } = row;
   const levelExp = p ? expBetween(e.currentLv, e.currentLv + 1, p.exp) : 0;
   const allocParts = alloc ? [...countsText(alloc.type, 'タイプ'), ...countsText(alloc.universal, '万能')] : [];
@@ -122,7 +124,7 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
         <NumberInput label="目標Lv" value={e.targetLv} min={2} max={MAX_LEVEL} onChange={(v) => onChange({ targetLv: v ?? 2 })} />
         <NumberInput label={`次Lvまで残りEXP（最大${levelExp}）`} value={e.expToNext} min={1} max={levelExp || 99999} allowEmpty
           placeholder={String(levelExp)} onChange={(v) => onChange({ expToNext: v })} />
-        <NumberInput label="手持ちアメ" value={e.ownCandy} min={0} max={99999} onChange={(v) => onChange({ ownCandy: v ?? 0 })} />
+        <NumberInput label={familyNames.length ? `手持ちアメ（${familyNames.join('・')}と共通）` : '手持ちアメ'} value={e.ownCandy} min={0} max={99999} onChange={(v) => onChange({ ownCandy: v ?? 0 })} />
         <div className="num nature">
           <span className="num-label">性格（EXP補正）</span>
           <div className="seg small">

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { entryFromIv, newEntry, type AppData, type Entry, type Method, type Settings } from './model';
-import { compute, EXP_MODE_LABEL, fmt, type ExpMode } from './lib/compute';
+import { candyFamily, compute, EXP_MODE_LABEL, fmt, type ExpMode } from './lib/compute';
 import { cloudAvailable, loadLocal, normalize, saveCloud, saveLocal, signIn, signOutCloud, watchCloud, watchUser, type CloudUser } from './lib/storage';
 import { EntryCard } from './components/EntryCard';
 import { InventoryPanel } from './components/InventoryPanel';
@@ -95,7 +95,17 @@ export default function App() {
 
   // ---- 操作
   const setEntries = (fn: (es: Entry[]) => Entry[]) => update((d) => ({ ...d, entries: fn(d.entries) }));
-  const patchEntry = (id: string, patch: Partial<Entry>) => setEntries((es) => es.map((e) => (e.id === id ? { ...e, ...patch } : e)));
+  const patchEntry = (id: string, patch: Partial<Entry>) => setEntries((es) => {
+    const target = es.find((e) => e.id === id);
+    // 手持ちアメは同じ系統（例: ヨーギラスとバンギラス）で共通にする
+    const fam = target && patch.ownCandy !== undefined ? candyFamily(target.pokemon) : null;
+    return es.map((e) => (e.id === id ? { ...e, ...patch } : fam && candyFamily(e.pokemon) === fam ? { ...e, ownCandy: patch.ownCandy! } : e));
+  });
+  /** 新しく入れるポケモンに、同じ系統の手持ちアメを引き継ぐ */
+  const withFamilyCandy = (es: Entry[], e: Entry): Entry => {
+    const same = es.find((x) => candyFamily(x.pokemon) === candyFamily(e.pokemon));
+    return same ? { ...e, ownCandy: same.ownCandy } : e;
+  };
   const move = (i: number, dir: -1 | 1) => setEntries((es) => {
     const j = i + dir;
     if (j < 0 || j >= es.length) return es;
@@ -166,7 +176,7 @@ export default function App() {
             <div className="col-main">
               <section className={'view-list' + (view === 'list' ? ' active' : '')}>
                 <h2>育成リスト <small>上にあるほど万能アメの優先度が高い</small></h2>
-                <PokemonPicker onPick={(key) => setEntries((es) => [...es.map((e) => ({ ...e, collapsed: true })), newEntry(key)])} />
+                <PokemonPicker onPick={(key) => setEntries((es) => [...es.map((e) => ({ ...e, collapsed: true })), withFamilyCandy(es, newEntry(key))])} />
                 {data.ivEntries.length > 0 && (
                   <div className="bulk">
                     <button type="button" onClick={() => setShowIvImport((v) => !v)}>個体の期待値から取り込む{showIvImport ? ' ▲' : ' ▼'}</button>
@@ -184,7 +194,7 @@ export default function App() {
                             {p && <span className="type-dot" style={{ background: TYPE_COLOR[p.type] }} />}
                             <span className="grow">{p?.name ?? iv.pokemon} <small className="muted">Lv{iv.currentLv}→{iv.targetLv}{iv.memo ? `・${iv.memo}` : ''}</small></span>
                             {already && <small className="muted">取り込み済み</small>}
-                            <button type="button" className="btn" onClick={() => { setEntries((es) => [...es.map((e) => ({ ...e, collapsed: true })), entryFromIv(iv)]); setShowIvImport(false); }}>取り込む</button>
+                            <button type="button" className="btn" onClick={() => { setEntries((es) => [...es.map((e) => ({ ...e, collapsed: true })), withFamilyCandy(es, entryFromIv(iv))]); setShowIvImport(false); }}>取り込む</button>
                           </li>
                         );
                       })}
@@ -208,6 +218,7 @@ export default function App() {
                   <EntryCard
                     key={row.entry.id}
                     row={row}
+                    familyNames={[...new Set(computed.rows.filter((o) => o.entry.id !== row.entry.id && candyFamily(o.entry.pokemon) === candyFamily(row.entry.pokemon)).map((o) => o.pokemon?.name ?? ''))]}
                     index={i}
                     count={computed.rows.length}
                     expMode={expMode}
