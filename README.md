@@ -1,0 +1,52 @@
+# ポケスリ育成シミュレーター
+
+ポケモンスリープの育成コスト（アメ・ゆめのかけら）をポケモンごとに計算してリスト表示する Web アプリ。
+
+- 公開URL: https://tikurin8888-hub.github.io/pokesleep-training-sim/
+- ポケモンごとに 通常アメ / ミニアメブースト / アメブースト を選択、ON/OFF で合計対象を切替
+- 万能アメ（S/M/L）・タイプアメ（S/M/L）の在庫を、リスト順に不足分へ自動割当（タイプアメ優先 → 余り最小）
+- 睡眠（スコア100固定・30日以上はGSD込み）、せいちょうのおこう、おひるね島（チケットあり/なし）での目安日数
+- 結果リストを画像で保存、JSON でバックアップ
+- Google ログインでクラウド保存・端末間同期（Firebase）
+
+## 計算の前提
+
+| 項目 | 値 |
+| --- | --- |
+| アメ1個のEXP | Lv25未満 40 / Lv25〜29 35 / Lv30以上 25（性格EXP↑: 47/41/30、↓: 33/29/21） |
+| ミニアメブースト | EXP 2倍・かけら 4倍 |
+| アメブースト | EXP 2倍・かけら 5倍 |
+| 万能アメ | S=3, M=20, L=100 個分 |
+| タイプアメ | S=4, M=25, L=125 個分 |
+| 睡眠EXP | スコア100で1日100（性格↑1.18倍・↓0.82倍、睡眠EXPボーナス1つにつき+14%）。30日以上かかるときは30日ごとにGSD3日間（2倍/3倍/2倍）を含める |
+| おこう | 睡眠EXP 2倍 |
+| おひるね島 | 1日150EXP（性格↑のみ1.18倍）。チケット1枚で7日間4倍。7日未満で終えると獲得EXP半分 |
+
+レベル別必要EXP・かけらの表、EXPタイプ、ポケモン一覧は [nitoyon/pokesleep-tool](https://github.com/nitoyon/pokesleep-tool) のデータを使用。
+
+## ポケモンの追加
+
+```sh
+curl -sO https://raw.githubusercontent.com/nitoyon/pokesleep-tool/main/src/data/pokemon.json
+curl -s https://raw.githubusercontent.com/nitoyon/pokesleep-tool/main/src/i18n/ja/pokemons.json -o ja.json
+python3 scripts/gen-pokemon.py pokemon.json ja.json > src/data/pokemon.ts
+```
+
+## Firebase（Googleログイン・クラウド保存）の設定
+
+1. https://console.firebase.google.com でプロジェクトを作成（Googleアナリティクスはオフでよい）
+2. 「構築 → Authentication → 始める → Sign-in method」で **Google** を有効化
+3. 「Authentication → 設定 → 承認済みドメイン」に `tikurin8888-hub.github.io` を追加
+4. 「構築 → Firestore Database → データベースを作成」（本番環境モード、リージョンは asia-northeast1 など）
+5. Firestore の「ルール」タブに `firestore.rules` の中身を貼って公開
+6. 「プロジェクトの設定 → マイアプリ → ウェブ（</>）」でアプリを登録し、表示された `firebaseConfig` を `src/firebase-config.ts` に貼る
+
+Firebase 未設定のときは、データはブラウザ（localStorage）にだけ保存される。
+
+## 開発
+
+```sh
+npm install
+npm run dev
+npx vitest run
+```

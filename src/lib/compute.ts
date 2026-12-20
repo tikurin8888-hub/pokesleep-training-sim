@@ -1,0 +1,103 @@
+import { POKEMON } from '../data/pokemon';
+import type { PokemonData } from '../data/types';
+import type { AppData, Entry, Inventory } from '../model';
+import { allocate, calcCandy, napDays, sleepDays, type Allocation, type CandyResult, type SleepResult } from './calc';
+
+export const POKEMON_BY_KEY = new Map(POKEMON.map((p) => [p.key, p]));
+
+export type ExpMode = 'sleep' | 'incense' | 'nap' | 'napTicket';
+export const EXP_MODE_LABEL: Record<ExpMode, string> = {
+  sleep: '通常睡眠',
+  incense: 'おこう',
+  nap: 'おひるね島',
+  napTicket: '島＋チケット',
+};
+
+export interface Row {
+  entry: Entry;
+  pokemon: PokemonData | undefined;
+  candy: CandyResult;
+  alloc: Allocation | undefined;
+  sleep: SleepResult;
+  incense: SleepResult;
+  nap: number;
+  napTicket: number;
+}
+
+export interface Totals {
+  count: number;
+  candy: number;
+  own: number;
+  shortage: number;
+  gained: number;
+  shortageAfter: number;
+  shards: number;
+  shardDiff: number;
+}
+
+export interface Computed {
+  rows: Row[];
+  totals: Totals;
+  remaining: Inventory;
+}
+
+export function compute(data: AppData): Computed {
+  const base = data.entries.map((entry) => {
+    const pokemon = POKEMON_BY_KEY.get(entry.pokemon);
+    return { entry, pokemon, candy: calcCandy(entry, pokemon) };
+  });
+  const { byId, remaining } = allocate(
+    base.map((b) => ({ id: b.entry.id, type: b.pokemon?.type, shortage: b.candy.shortage, enabled: b.entry.enabled })),
+    data.inventory,
+    data.settings,
+  );
+  const s = data.settings;
+  const rows: Row[] = base.map((b) => {
+    const exp = b.candy.exp;
+    const n = b.entry.nature;
+    return {
+      ...b,
+      alloc: byId[b.entry.id],
+      sleep: sleepDays(exp, n, s, s.incenseOnGsd ? 'gsd' : 'none'),
+      incense: sleepDays(exp, n, s, 'everyday'),
+      nap: napDays(exp, n, 0),
+      napTicket: napDays(exp, n, s.napTickets),
+    };
+  });
+  const on = rows.filter((r) => r.entry.enabled && r.candy.valid);
+  const sum = (f: (r: Row) => number) => on.reduce((a, r) => a + f(r), 0);
+  const shards = sum((r) => r.candy.shards);
+  const totals: Totals = {
+    count: on.length,
+    candy: sum((r) => r.candy.candy),
+    own: sum((r) => Math.min(r.entry.ownCandy, r.candy.candy)),
+    shortage: sum((r) => r.candy.shortage),
+    gained: sum((r) => Math.min(r.alloc?.gained ?? 0, r.candy.shortage)),
+    shortageAfter: sum((r) => r.alloc?.shortageAfter ?? r.candy.shortage),
+    shards,
+    shardDiff: s.ownedShards - shards,
+  };
+  return { rows, totals, remaining };
+}
+
+export function expModeText(r: Row, mode: ExpMode): string {
+  if (!r.candy.valid) return '-';
+  if (r.candy.exp <= 0) return '0日';
+  switch (mode) {
+    case 'sleep':
+      return `${r.sleep.days}日${r.sleep.withGsd ? '(GSD込)' : ''}`;
+    case 'incense':
+      return `${r.incense.days}日${r.incense.withGsd ? '(GSD込)' : ''}`;
+    case 'nap':
+      return `${fmtDays(r.nap)}`;
+    case 'napTicket':
+      return `${fmtDays(r.napTicket)}`;
+  }
+}
+
+export function fmtDays(d: number) {
+  if (!isFinite(d)) return '-';
+  return `${Math.round(d * 10) / 10}日`;
+}
+
+export const fmt = (n: number) => n.toLocaleString('ja-JP');

@@ -1,0 +1,86 @@
+import { forwardRef } from 'react';
+import { TYPE_COLOR } from '../data/types';
+import type { CandyCounts } from '../lib/calc';
+import { EXP_MODE_LABEL, expModeText, fmt, type Computed, type ExpMode } from '../lib/compute';
+
+interface Props {
+  computed: Computed;
+  expMode: ExpMode;
+  showOff: boolean;
+  ownedShards: number;
+  /** 万能アメ・タイプアメの割当を表示する */
+  showAlloc: boolean;
+}
+
+const METHOD_SHORT = { normal: '通常', mini: 'ミニ', boost: 'アメブ' } as const;
+const short = (c: CandyCounts, p: string) => (['L', 'M', 'S'] as const).filter((s) => c[s] > 0).map((s) => `${p}${s}${c[s]}`);
+
+export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTable({ computed, expMode, showOff, ownedShards, showAlloc }, ref) {
+  const rows = computed.rows.filter((r) => showOff || r.entry.enabled);
+  const t = computed.totals;
+  return (
+    <div className="summary" ref={ref}>
+      <div className="summary-title">ポケスリ育成リスト <small>{new Date().toLocaleDateString('ja-JP')}</small></div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ポケモン</th>
+              <th>Lv</th>
+              <th>方法</th>
+              <th className="r">必要アメ</th>
+              <th className="r opt">手持ち</th>
+              {showAlloc && <th>割当</th>}
+              <th className="r">不足</th>
+              <th className="r">かけら</th>
+              <th className="r">{EXP_MODE_LABEL[expMode]}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr><td colSpan={showAlloc ? 9 : 8} className="muted center">ポケモンが登録されていません</td></tr>
+            )}
+            {rows.map((r) => {
+              const a = r.alloc;
+              const parts = a ? [...short(a.type, 'タ'), ...short(a.universal, '万')] : [];
+              return (
+                <tr key={r.entry.id} className={r.entry.enabled ? '' : 'off'}>
+                  <td className="name">
+                    {r.pokemon && <span className="type-dot" style={{ background: TYPE_COLOR[r.pokemon.type] }} />}
+                    {r.pokemon?.name ?? r.entry.pokemon}
+                    {r.entry.memo && <small className="memo-mini">{r.entry.memo}</small>}
+                  </td>
+                  <td className="nowrap">{r.entry.currentLv}→{r.entry.targetLv}</td>
+                  <td className={'nowrap m-' + r.entry.method}>{METHOD_SHORT[r.entry.method]}</td>
+                  <td className="r">{fmt(r.candy.candy)}</td>
+                  <td className="r opt">{fmt(r.entry.ownCandy)}</td>
+                  {showAlloc && <td className="alloc">{parts.join(' ') || '-'}</td>}
+                  <td className={'r ' + ((a?.shortageAfter ?? r.candy.shortage) > 0 ? 'warn' : 'ok')}>
+                    {fmt(a?.shortageAfter ?? r.candy.shortage)}
+                  </td>
+                  <td className="r">{fmt(r.candy.shards)}</td>
+                  <td className="r nowrap">{expModeText(r, expMode)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={3}>合計（ON {t.count}匹）</td>
+              <td className="r">{fmt(t.candy)}</td>
+              <td className="r opt">{fmt(t.own)}</td>
+              {showAlloc && <td className="r">{t.gained > 0 ? `+${fmt(t.gained)}` : ''}</td>}
+              <td className={'r ' + (t.shortageAfter > 0 ? 'warn' : 'ok')}>{fmt(t.shortageAfter)}</td>
+              <td className="r">{fmt(t.shards)}</td>
+              <td />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div className="shard-diff">
+        手持ちかけら {fmt(ownedShards)} − 必要 {fmt(t.shards)} ＝{' '}
+        <b className={t.shardDiff < 0 ? 'warn' : 'ok'}>{t.shardDiff < 0 ? `${fmt(-t.shardDiff)} 不足` : `${fmt(t.shardDiff)} 余る`}</b>
+      </div>
+    </div>
+  );
+});
