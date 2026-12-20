@@ -173,7 +173,7 @@ export default function App() {
             <div className="col-main">
               <section className={'view-list' + (view === 'list' ? ' active' : '')}>
                 <h2>育成リスト <small>上にあるほど万能アメの優先度が高い</small></h2>
-                <PokemonPicker onPick={(key) => setEntries((es) => [...es, newEntry(key)])} />
+                <PokemonPicker onPick={(key) => setEntries((es) => [...es.map((e) => ({ ...e, collapsed: true })), newEntry(key)])} />
                 {data.entries.length > 0 && (
                   <div className="bulk">
                     <span>まとめてON:</span>
@@ -182,6 +182,9 @@ export default function App() {
                       <button key={m} type="button" className={'m-' + m} onClick={() => bulk(m)}>{METHOD_INFO[m].short}だけ</button>
                     ))}
                     <button type="button" onClick={() => bulk('none')}>全部OFF</button>
+                    <span className="bulk-sep">表示:</span>
+                    <button type="button" onClick={() => setEntries((es) => es.map((e) => ({ ...e, collapsed: true })))}>全部たたむ</button>
+                    <button type="button" onClick={() => setEntries((es) => es.map((e) => ({ ...e, collapsed: false })))}>全部ひらく</button>
                   </div>
                 )}
                 {computed.rows.map((row, i) => (

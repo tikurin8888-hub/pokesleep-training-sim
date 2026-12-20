@@ -23,6 +23,8 @@ export interface Entry {
   evolveTo?: string | null;
   /** 進化アメの手入力（null なら自動） */
   evolveCandy?: number | null;
+  /** 一覧で折りたたみ表示にする */
+  collapsed?: boolean;
 }
 
 export interface Inventory {

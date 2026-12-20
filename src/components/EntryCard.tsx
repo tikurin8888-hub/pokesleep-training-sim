@@ -31,6 +31,38 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
   const autoEvoCandy = row.evo.reduce((a, s) => a + s.candy, 0);
   const evoUncertain = row.evo.some((s) => s.uncertain);
 
+  const shortageNow = alloc?.shortageAfter ?? candy.shortage;
+
+  if (e.collapsed) {
+    return (
+      <div className={'card entry compact' + (e.enabled ? '' : ' off')}>
+        <label className="switch" title="計算に含める">
+          <input type="checkbox" checked={e.enabled} onChange={(ev) => onChange({ enabled: ev.target.checked })} />
+          <span />
+        </label>
+        <button type="button" className="compact-body" onClick={() => onChange({ collapsed: false })} title="タップで詳細を開く">
+          <span className="compact-line1">
+            <span className="order">{index + 1}</span>
+            {p && <span className="type-dot" style={{ background: TYPE_COLOR[p.type] }} />}
+            <strong>{p?.name ?? e.pokemon}</strong>
+            {row.evo.length > 0 && <span className="evo-to">→{row.evo[row.evo.length - 1].to.name}</span>}
+            <span className={'method-chip m-' + e.method}>{METHOD_INFO[e.method].short}</span>
+          </span>
+          <span className="compact-line2">
+            Lv{e.currentLv}→{e.targetLv}
+            <span>必要 <b>{fmt(candy.candy)}</b></span>
+            <span>不足 <b className={shortageNow > 0 ? 'warn' : 'ok'}>{fmt(shortageNow)}</b></span>
+            <span>かけら <b>{fmt(candy.shards)}</b></span>
+          </span>
+        </button>
+        <div className="entry-tools">
+          <button type="button" className="icon" disabled={index === 0} onClick={() => onMove(-1)} aria-label="上へ">▲</button>
+          <button type="button" className="icon" disabled={index === count - 1} onClick={() => onMove(1)} aria-label="下へ">▼</button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={'card entry' + (e.enabled ? '' : ' off')}>
       <div className="entry-head">
@@ -49,6 +81,7 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
           <button type="button" className="icon" disabled={index === count - 1} onClick={() => onMove(1)} aria-label="下へ">▼</button>
           <button type="button" className="icon" onClick={onDuplicate} aria-label="複製" title="複製">⧉</button>
           <button type="button" className="icon danger" onClick={onRemove} aria-label="削除" title="削除">✕</button>
+          <button type="button" className="icon" onClick={() => onChange({ collapsed: true })} aria-label="たたむ" title="たたむ">⌃</button>
         </div>
       </div>
 
@@ -136,6 +169,7 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
       )}
 
       <input className="memo" placeholder="メモ" value={e.memo} onChange={(ev) => onChange({ memo: ev.target.value })} />
+      <button type="button" className="collapse-btn" onClick={() => onChange({ collapsed: true })}>入力を閉じて1行表示にする ⌃</button>
     </div>
   );
 }

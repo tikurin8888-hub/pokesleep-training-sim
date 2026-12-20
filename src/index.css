@@ -212,3 +212,15 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .ticket-input { width: 260px; }
 .small-note { font-size: .75rem; }
 .result-tools .seg { flex-basis: 100%; }
+
+.entry.compact { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; margin-bottom: 6px; }
+.compact-body { flex: 1; min-width: 0; background: none; border: 0; text-align: left; padding: 2px 0; color: inherit; display: flex; flex-direction: column; gap: 2px; }
+.compact-line1 { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.compact-line1 .type-dot { margin-right: 0; }
+.compact-line2 { display: flex; gap: 10px; flex-wrap: wrap; font-size: .76rem; color: var(--muted); }
+.compact-line2 b { color: var(--ink); }
+.compact-line2 b.warn { color: var(--warn); }
+.compact-line2 b.ok { color: var(--ok); }
+.method-chip { font-size: .68rem; font-weight: bold; border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; }
+.collapse-btn { display: block; width: 100%; margin-top: 8px; background: none; border: 0; color: var(--brand-2); font-size: .8rem; padding: 4px; }
+.bulk-sep { margin-left: 6px; }
