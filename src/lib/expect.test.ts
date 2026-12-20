@@ -69,3 +69,16 @@ describe('おやすみリボン', () => {
     expect(b.current!.helpCount).toBeGreaterThan(a.current!.helpCount);
   });
 });
+
+describe('nitoyon さんの初期設定にそろえる', () => {
+  test('料理換算・げんき回復をそろえると nitoyon と同じ値（ハピナスLv60）', () => {
+    const s = { ...defaultExpectSettings(), fieldIndex: -1, fieldBonus: 85, useRecipe: true, recipeLevel: 30, recipeBonus: 25, recipeUsage: 80, e4eCount: 3, e4eEnergy: 18 };
+    const e = newIvEntry('Blissey', { currentLv: 60, targetLv: 60, skillLevel: 3, nature: 'Rash', ribbon: 2,
+      subSkills: ['Energy Recovery Bonus', 'Helping Speed S', 'Inventory Up S', 'Ingredient Finder M', 'Ingredient Finder S'] });
+    const r = computeIv(e, s).current!;
+    expect(Math.round(r.berryEnergy)).toBe(10849);
+    expect(Math.round(r.ingEnergy)).toBe(33546);
+    expect(r.ingCount.toFixed(1)).toBe('87.1');
+    expect(Math.round(r.total)).toBe(44395);
+  });
+});

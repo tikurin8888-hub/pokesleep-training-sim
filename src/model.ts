@@ -87,6 +87,18 @@ export interface ExpectSettings {
   tapMinutes: number;
   /** 他メンバーのおてつだいボーナス数（0〜4） */
   helpBonusCount: number;
+  /** 食材を料理に使う前提で換算する */
+  useRecipe: boolean;
+  /** レシピLv（平均） */
+  recipeLevel: number;
+  /** レシピボーナス(%) */
+  recipeBonus: number;
+  /** 食材のうち料理に使う割合(%) */
+  recipeUsage: number;
+  /** チームのげんきオール等で回復する回数（1日） */
+  e4eCount: number;
+  /** 1回あたりの回復量 */
+  e4eEnergy: number;
   /** 並べ替え */
   sortBy: 'none' | 'total' | 'berry' | 'ing' | 'skill';
   /** 並べ替えに使うレベル */
@@ -101,6 +113,12 @@ export const defaultExpectSettings = (): ExpectSettings => ({
   sleepHours: 8.5,
   tapMinutes: 180,
   helpBonusCount: 0,
+  useRecipe: false,
+  recipeLevel: 30,
+  recipeBonus: 25,
+  recipeUsage: 80,
+  e4eCount: 0,
+  e4eEnergy: 18,
   sortBy: 'total',
   sortLevel: 'target',
 });

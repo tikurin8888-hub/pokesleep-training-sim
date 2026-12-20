@@ -24,7 +24,11 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
     version: 1,
     entries: Array.isArray(d.entries) ? d.entries : [],
     ivEntries: Array.isArray(d.ivEntries) ? d.ivEntries : [],
-    expect: { ...defaultExpectSettings(), ...(d.expect ?? {}) },
+    expect: (() => {
+      const ex = { ...defaultExpectSettings(), ...(d.expect ?? {}) };
+      if (!(ex.tapMinutes > 0)) ex.tapMinutes = 180; // 「タップしない」は廃止
+      return ex;
+    })(),
     inventory: {
       universal: { ...base.inventory.universal, ...(d.inventory?.universal ?? {}) },
       type: { ...(d.inventory?.type ?? {}) },
