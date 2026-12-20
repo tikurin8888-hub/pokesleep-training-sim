@@ -53,7 +53,7 @@ export function ExpectTab({ data, update }: Props) {
 
   // ---- スクショ読み取り
   const fileRef = useRef<HTMLInputElement>(null);
-  const [reading, setReading] = useState<{ done: number; total: number } | null>(null);
+  const [reading, setReading] = useState<{ done: number; total: number; stage?: string } | null>(null);
   const [readErrors, setReadErrors] = useState<string[]>([]);
   const readFiles = async (files: File[]) => {
     if (files.length === 0) return;
@@ -63,7 +63,7 @@ export function ExpectTab({ data, update }: Props) {
     const errors: string[] = [];
     for (let i = 0; i < files.length; i++) {
       try {
-        const r = await readScreenshot(files[i]);
+        const r = await readScreenshot(files[i], (stage) => setReading({ done: i, total: files.length, stage }));
         if (!r.speciesName) {
           errors.push(`${files[i].name}: ポケモンの詳細画面として読み取れませんでした`);
         } else {
@@ -106,7 +106,7 @@ export function ExpectTab({ data, update }: Props) {
             <PokemonPicker onPick={(key) => add(key)} />
             <div className="bulk">
               <button type="button" className="shot-btn" disabled={!!reading} onClick={() => fileRef.current?.click()}>
-                {reading ? `📷 読み取り中… ${reading.done}/${reading.total}` : '📷 スクショから追加（複数可）'}
+                {reading ? `📷 読み取り中… ${reading.done}/${reading.total}${reading.stage ? `（${reading.stage}）` : ''}` : '📷 スクショから追加（複数可）'}
               </button>
               <input ref={fileRef} type="file" accept="image/*" multiple hidden
                 onChange={(ev) => { const fs = Array.from(ev.target.files ?? []); ev.target.value = ''; readFiles(fs); }} />

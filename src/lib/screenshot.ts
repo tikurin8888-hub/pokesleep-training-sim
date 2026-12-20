@@ -135,8 +135,19 @@ const PROMPT = () => `これはスマホゲーム「Pokémon Sleep（ポケモ�
 let appCheckInstance: import('firebase/app-check').AppCheck | null = null;
 let modelCache: { name: string; model: import('firebase/ai').GenerativeModel }[] | null = null;
 
-async function getModels() {
+/** 一定時間で打ち切る */
+function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${label}が${Math.round(ms / 1000)}秒たっても終わりませんでした（timeout）`)), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
+type Stage = (text: string) => void;
+
+async function getModels(onStage?: Stage) {
   if (modelCache) return modelCache;
+  onStage?.('準備中');
   const [{ firebaseApp }, ai, appCheck, { appCheckSiteKey }] = await Promise.all([
     import('./storage'), import('firebase/ai'), import('firebase/app-check'), import('../firebase-config'),
   ]);
@@ -145,8 +156,9 @@ async function getModels() {
   // 不正利用対策（App Check / Fraud Defense = reCAPTCHA Enterprise）。AI Logic はこのトークンが無いと断られる
   const check = appCheckInstance ??= appCheck.initializeAppCheck(app, { provider: new appCheck.ReCaptchaEnterpriseProvider(appCheckSiteKey), isTokenAutoRefreshEnabled: true });
   // 先にトークンを取り、失敗したら原因が分かるエラーにする
+  onStage?.('App Check 確認中');
   try {
-    await appCheck.getToken(check);
+    await withTimeout(appCheck.getToken(check), 20000, 'App Check の確認');
   } catch (err) {
     throw new Error('App Check トークン取得に失敗: ' + String((err as Error)?.message ?? err));
   }
@@ -170,19 +182,21 @@ async function getModels() {
     model: ai.getGenerativeModel(instance, {
       model: name,
       generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0 },
-    }),
+    }, { timeout: 60000 }),
   }));
   return modelCache;
 }
 
 /** 1枚読み取る */
-export async function readScreenshot(file: File): Promise<ScreenshotRead> {
+export async function readScreenshot(file: File, onStage?: Stage): Promise<ScreenshotRead> {
+  onStage?.('画像を縮小中');
   const data = await toJpegBase64(file);
-  const models = await getModels();
+  const models = await getModels(onStage);
   const errors: string[] = [];
   for (const m of models) {
     try {
-      const res = await m.model.generateContent([PROMPT(), { type: 'inlineData', inlineData: { mimeType: 'image/jpeg', data } }]);
+      onStage?.(`${m.name} で読み取り中`);
+      const res = await withTimeout(m.model.generateContent([PROMPT(), { type: 'inlineData', inlineData: { mimeType: 'image/jpeg', data } }]), 65000, '読み取り');
       const json = JSON.parse(res.response.text()) as Partial<ScreenshotRead>;
       return {
         speciesName: json.speciesName ?? '',
