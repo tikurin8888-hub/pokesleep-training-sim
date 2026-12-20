@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { IvEntry } from '../model';
 import { TYPE_COLOR, TYPE_LABEL } from '../data/types';
 import { POKEMON } from '../data/pokemon';
@@ -65,6 +66,7 @@ function LevelBlock({ title, r, evolved }: { title: string; r: LevelResult; evol
 export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, onSendToTraining }: Props) {
   const e = result.entry;
   const p = pokemonInfo(e.pokemon);
+  const [editSpecies, setEditSpecies] = useState(false);
   const maxSkill = maxSkillLevel(e.pokemon);
   const pd = POKEMON.find((x) => x.key === e.pokemon);
   const evoTargets = pd ? evolutionTargets(pd).filter((t) => pokemonInfo(t.target.key)) : [];
@@ -110,11 +112,24 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
           {result.specialty && <span className="muted small-note">{result.specialty}タイプ</span>}
         </div>
         <div className="entry-tools">
+          <button type="button" className="icon" onClick={() => setEditSpecies((v) => !v)} aria-label="ポケモンを変更" title="ポケモンを変更">✎</button>
           <button type="button" className="icon" onClick={onDuplicate} aria-label="複製" title="複製">⧉</button>
           <button type="button" className="icon danger" onClick={onRemove} aria-label="削除" title="削除">✕</button>
           <button type="button" className="icon" onClick={() => onChange({ collapsed: true })} aria-label="たたむ" title="たたむ">⌃</button>
         </div>
       </div>
+
+      {editSpecies && !e.check && (
+        <div className="check-box">
+          <label className="sel">
+            <span className="num-label">ポケモンを変更（性格・サブスキルなどはそのまま）</span>
+            <select value={e.pokemon} onChange={(ev) => onChange({ pokemon: ev.target.value, ingredient: 'AAA', evolveTo: null })}>
+              {POKEMON.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
+            </select>
+          </label>
+          <button type="button" className="btn" onClick={() => setEditSpecies(false)}>閉じる</button>
+        </div>
+      )}
 
       {e.check && (
         <div className="check-box">
@@ -158,6 +173,13 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
               <option value="">進化させない（{jaName(e.pokemon)}のまま）</option>
               {evoTargets.map((t) => <option key={t.target.key} value={t.target.key}>{t.target.name}に進化</option>)}
             </select>
+            {e.evolveTo && (
+              <button type="button" className="btn small" onClick={() => {
+                // 実際に進化させた: 種族を進化先に変え、メインスキルLvを進化回数ぶん上げる
+                const steps = evoTargets.find((t) => t.target.key === e.evolveTo)?.steps.length ?? 1;
+                onChange({ pokemon: e.evolveTo!, evolveTo: null, skillLevel: Math.min(maxSkillLevel(e.evolveTo!), e.skillLevel + steps) });
+              }}>✓ 進化させた（この個体を{jaName(e.evolveTo)}にする）</button>
+            )}
           </label>
         )}
         <label className="sel wide2">
