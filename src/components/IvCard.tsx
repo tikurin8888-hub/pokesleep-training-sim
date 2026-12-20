@@ -13,6 +13,9 @@ interface Props {
   onChange: (patch: Partial<IvEntry>) => void;
   onRemove: () => void;
   onDuplicate: () => void;
+  /** 育成リストに入っているか */
+  inTraining: boolean;
+  onSendToTraining: () => void;
 }
 
 export const f0 = (n: number) => Math.round(n).toLocaleString('ja-JP');
@@ -56,7 +59,7 @@ function LevelBlock({ title, r, unit, convertible }: { title: string; r: LevelRe
   );
 }
 
-export function IvCard({ result, onChange, onRemove, onDuplicate }: Props) {
+export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, onSendToTraining }: Props) {
   const e = result.entry;
   const p = pokemonInfo(e.pokemon);
   const maxSkill = maxSkillLevel(e.pokemon);
@@ -73,6 +76,7 @@ export function IvCard({ result, onChange, onRemove, onDuplicate }: Props) {
             <strong>{result.name}</strong>
             <span className="muted small-note">{result.specialty}</span>
             {e.check && <span className="warn small-note">要確認</span>}
+            {inTraining && <span className="method-chip m-normal">育成中</span>}
           </span>
           <span className="compact-line2">
             {c && t ? (
@@ -158,8 +162,10 @@ export function IvCard({ result, onChange, onRemove, onDuplicate }: Props) {
                 onChange({ subSkills: next });
               }}>
                 <option value="">（なし）</option>
-                {SUBSKILL_LIST.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                {SUBSKILL_LIST.filter((s) => s.key === v || !e.subSkills.some((x, j) => j !== i && x === s.key))
+                  .map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
               </select>
+              {v && e.subSkills.some((x, j) => j !== i && x === v) && <span className="warn small-note">同じサブスキルが他の枠にもあります</span>}
             </label>
           );
         })}
@@ -175,6 +181,10 @@ export function IvCard({ result, onChange, onRemove, onDuplicate }: Props) {
       )}
 
       <input className="memo" placeholder="メモ" value={e.memo} onChange={(ev) => onChange({ memo: ev.target.value })} />
+      <div className="send-row">
+        {inTraining && <span className="muted small-note">育成リストに入っています</span>}
+        <button type="button" className="btn ghost send-btn" onClick={onSendToTraining}>{inTraining ? 'もう一度 育成リストへ送る' : '→ 育成リストへ送る'}</button>
+      </div>
       <button type="button" className="collapse-btn" onClick={() => onChange({ collapsed: true })}>入力を閉じて1行表示にする ⌃</button>
     </div>
   );
