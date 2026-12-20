@@ -25,6 +25,8 @@ export interface Entry {
   evolveCandy?: number | null;
   /** 一覧で折りたたみ表示にする */
   collapsed?: boolean;
+  /** 個体期待値タブから取り込んだときの個体ID */
+  fromIv?: string;
 }
 
 export interface Inventory {
@@ -155,4 +157,19 @@ export const newEntry = (pokemon: string): Entry => ({
   method: 'normal',
   enabled: true,
   memo: '',
+});
+
+/** 性格（英名）→ EXP補正（せいかくのEXP獲得量↑↓） */
+const EXP_UP = ['Timid', 'Hasty', 'Jolly', 'Naive'];
+const EXP_DOWN = ['Relaxed', 'Brave', 'Sassy', 'Quiet'];
+export const expNatureOf = (nature: string): Nature => (EXP_UP.includes(nature) ? 'up' : EXP_DOWN.includes(nature) ? 'down' : 'none');
+
+/** 個体期待値の個体 → 育成リストの1匹 */
+export const entryFromIv = (iv: IvEntry): Entry => ({
+  ...newEntry(iv.pokemon),
+  currentLv: iv.currentLv,
+  targetLv: Math.max(iv.targetLv, iv.currentLv + 1),
+  nature: expNatureOf(iv.nature),
+  memo: iv.memo,
+  fromIv: iv.id,
 });

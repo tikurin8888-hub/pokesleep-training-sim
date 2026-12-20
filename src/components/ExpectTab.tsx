@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { newIvEntry, type AppData, type ExpectSettings, type IvEntry } from '../model';
+import { entryFromIv, newIvEntry, type AppData, type ExpectSettings, type IvEntry } from '../model';
 import { POKEMON } from '../data/pokemon';
 import { TYPE_COLOR, TYPE_LABEL, type PokemonType } from '../data/types';
 import { FIELDS, NATURE_LIST, SUBSKILL_LEVELS, SUBSKILL_LIST, computeIv, defaultSkillLevel, favoriteBerries, favoriteSelectable, isExpert, sortValue, type IvResult } from '../lib/expect';
@@ -154,6 +154,10 @@ export function ExpectTab({ data, update }: Props) {
                 key={r.entry.id}
                 result={r}
                 onChange={(p) => patch(r.entry.id, p)}
+                inTraining={data.entries.some((t) => t.fromIv === r.entry.id)}
+                onSendToTraining={() => {
+                  update((d) => ({ ...d, entries: [...d.entries.map((t) => ({ ...t, collapsed: true })), entryFromIv(r.entry)] }));
+                }}
                 onRemove={() => { if (confirm(`${r.name} を削除しますか？`)) setIv((es) => es.filter((e) => e.id !== r.entry.id)); }}
                 onDuplicate={() => setIv((es) => {
                   const i = es.findIndex((e) => e.id === r.entry.id);

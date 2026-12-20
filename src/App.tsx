@@ -1,11 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { newEntry, type AppData, type Entry, type Method, type Settings } from './model';
+import { entryFromIv, newEntry, type AppData, type Entry, type Method, type Settings } from './model';
 import { compute, EXP_MODE_LABEL, fmt, type ExpMode } from './lib/compute';
 import { cloudAvailable, loadLocal, normalize, saveCloud, saveLocal, signIn, signOutCloud, watchCloud, watchUser, type CloudUser } from './lib/storage';
 import { EntryCard } from './components/EntryCard';
 import { InventoryPanel } from './components/InventoryPanel';
 import { NumberInput } from './components/NumberInput';
 import { PokemonPicker } from './components/PokemonPicker';
+import { POKEMON } from './data/pokemon';
+import { TYPE_COLOR } from './data/types';
 import { SummaryTable } from './components/SummaryTable';
 import { MAX_LEVEL, METHOD_INFO } from './lib/calc';
 import { saveNodeAsPng } from './lib/saveImage';
@@ -26,6 +28,7 @@ export default function App() {
   const [view, setView] = useState<View>('list');
   const [expMode, setExpMode] = useState<ExpMode>('sleep');
   const [showOff, setShowOff] = useState(false);
+  const [showIvImport, setShowIvImport] = useState(false);
   const [user, setUser] = useState<CloudUser | null>(null);
   const [sync, setSync] = useState<SyncState>('local');
   const [syncError, setSyncError] = useState('');
@@ -145,8 +148,8 @@ export default function App() {
           )}
         </div>
         <nav className="tabs">
-          <button type="button" className={tab === 'training' ? 'on' : ''} onClick={() => setTab('training')}>育成計算</button>
           <button type="button" className={tab === 'expect' ? 'on' : ''} onClick={() => setTab('expect')}>個体の期待値</button>
+          <button type="button" className={tab === 'training' ? 'on' : ''} onClick={() => setTab('training')}>育成計算</button>
           <button type="button" className={tab === 'data' ? 'on' : ''} onClick={() => setTab('data')}>データ</button>
         </nav>
       </header>
@@ -164,6 +167,30 @@ export default function App() {
               <section className={'view-list' + (view === 'list' ? ' active' : '')}>
                 <h2>育成リスト <small>上にあるほど万能アメの優先度が高い</small></h2>
                 <PokemonPicker onPick={(key) => setEntries((es) => [...es.map((e) => ({ ...e, collapsed: true })), newEntry(key)])} />
+                {data.ivEntries.length > 0 && (
+                  <div className="bulk">
+                    <button type="button" onClick={() => setShowIvImport((v) => !v)}>個体の期待値から取り込む{showIvImport ? ' ▲' : ' ▼'}</button>
+                  </div>
+                )}
+                {showIvImport && (
+                  <div className="card import-list">
+                    <p className="note">ポケモン・現在Lv・目標Lv・メモ・性格のEXP補正をコピーします。</p>
+                    <ul>
+                      {data.ivEntries.map((iv) => {
+                        const p = POKEMON.find((x) => x.key === iv.pokemon);
+                        const already = data.entries.some((e) => e.fromIv === iv.id);
+                        return (
+                          <li key={iv.id}>
+                            {p && <span className="type-dot" style={{ background: TYPE_COLOR[p.type] }} />}
+                            <span className="grow">{p?.name ?? iv.pokemon} <small className="muted">Lv{iv.currentLv}→{iv.targetLv}{iv.memo ? `・${iv.memo}` : ''}</small></span>
+                            {already && <small className="muted">取り込み済み</small>}
+                            <button type="button" className="btn" onClick={() => { setEntries((es) => [...es.map((e) => ({ ...e, collapsed: true })), entryFromIv(iv)]); setShowIvImport(false); }}>取り込む</button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
                 {data.entries.length > 0 && (
                   <div className="bulk">
                     <span>まとめてON:</span>

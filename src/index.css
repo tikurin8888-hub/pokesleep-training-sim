@@ -270,3 +270,5 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .chip.vis.on { text-decoration: none; color: var(--ink); border-color: var(--brand-2); background: #eef2ff; font-weight: normal; }
 .chip.vis small { color: var(--muted); margin-left: 3px; }
 .vis-btns { display: flex; gap: 12px; }
+.send-row { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; }
+.send-btn { color: var(--brand-2) !important; }
