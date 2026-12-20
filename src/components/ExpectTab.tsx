@@ -2,9 +2,10 @@ import { useMemo, useRef, useState } from 'react';
 import { newIvEntry, type AppData, type ExpectSettings, type IvEntry } from '../model';
 import { POKEMON } from '../data/pokemon';
 import { TYPE_COLOR, TYPE_LABEL, type PokemonType } from '../data/types';
-import { FIELDS, computeIv, defaultSkillLevel, favoriteBerries, favoriteSelectable, isExpert, sortValue, type IvResult } from '../lib/expect';
+import { FIELDS, NATURE_LIST, SUBSKILL_LEVELS, SUBSKILL_LIST, computeIv, defaultSkillLevel, favoriteBerries, favoriteSelectable, isExpert, sortValue, type IvResult } from '../lib/expect';
 import { saveNodeAsPng } from '../lib/saveImage';
 import { IvCard, f0, f1 } from './IvCard';
+import { SUBSKILL_SHORT } from '../data/expectLabels';
 import { NumberInput } from './NumberInput';
 import { PokemonPicker } from './PokemonPicker';
 
@@ -181,7 +182,25 @@ export function ExpectTab({ data, update }: Props) {
               )}
               <button type="button" className="btn" disabled={saving || results.length === 0} onClick={saveImage}>{saving ? '作成中…' : '📷 リストを画像で保存'}</button>
             </div>
-            <CompareTable ref={tableRef} rows={sorted} s={s} fieldName={fieldName} favs={favs} />
+            {results.length > 0 && (
+              <div className="vis-row">
+                <span className="num-label">比較に表示（タップで切替）</span>
+                <div className="vis-chips">
+                  {results.map((r) => (
+                    <button key={r.entry.id} type="button" className={'chip vis' + (r.entry.hidden ? '' : ' on')}
+                      onClick={() => patch(r.entry.id, { hidden: !r.entry.hidden })}>
+                      {r.type && <span className="type-dot" style={{ background: TYPE_COLOR[r.type] }} />}
+                      {r.name}<small>Lv{r.entry.currentLv}{r.entry.memo ? `・${r.entry.memo}` : ''}</small>
+                    </button>
+                  ))}
+                </div>
+                <div className="vis-btns">
+                  <button type="button" className="link" onClick={() => setIv((es) => es.map((e) => ({ ...e, hidden: false })))}>全部表示</button>
+                  <button type="button" className="link" onClick={() => setIv((es) => es.map((e) => ({ ...e, hidden: true })))}>全部非表示</button>
+                </div>
+              </div>
+            )}
+            <CompareTable ref={tableRef} rows={sorted.filter((r) => !r.entry.hidden)} s={s} fieldName={fieldName} favs={favs} />
 
             <h2>計算の前提 <small>全個体に共通</small></h2>
             <div className="card settings">
@@ -251,6 +270,30 @@ export function ExpectTab({ data, update }: Props) {
   );
 }
 
+const NATURE_SHORT = Object.fromEntries(NATURE_LIST.map((n) => [n.key, n.label]));
+
+/** 比較表の名前欄に出す個体の詳細（スキルLv・性格・サブスキル） */
+function IvDetail({ r }: { r: IvResult }) {
+  const e = r.entry;
+  const sk0 = r.current?.skillLevel ?? e.skillLevel;
+  const sk1 = r.target?.skillLevel ?? sk0;
+  return (
+    <span className="iv-detail">
+      <span>スキルLv{sk0}{sk1 !== sk0 ? `→${sk1}` : ''}</span>
+      <span>{NATURE_SHORT[e.nature] ?? e.nature}</span>
+      <span className="iv-subs">
+        {SUBSKILL_LEVELS.map((lv, i) => {
+          const k = e.subSkills[i];
+          if (!k) return null;
+          const color = SUBSKILL_LIST.find((x) => x.key === k)?.color ?? 'white';
+          const locked = e.targetLv < lv;
+          return <span key={lv} className={'sub-tag sub-' + color + (locked ? ' locked' : '')} title={`Lv${lv}`}>{SUBSKILL_SHORT[k] ?? k}</span>;
+        })}
+      </span>
+    </span>
+  );
+}
+
 interface TableProps { rows: IvResult[]; s: ExpectSettings; fieldName: string; favs: PokemonType[] }
 
 function CompareTable({ ref, rows, s, fieldName, favs }: TableProps & { ref: React.Ref<HTMLDivElement> }) {
@@ -282,6 +325,7 @@ function CompareTable({ ref, rows, s, fieldName, favs }: TableProps & { ref: Rea
                       {r.type && <span className="type-dot" style={{ background: TYPE_COLOR[r.type] }} />}
                       {r.name}
                       <span className="memo-mini">{r.specialty}・{r.skillLabel}{r.entry.memo ? `・${r.entry.memo}` : ''}</span>
+                      <IvDetail r={r} />
                     </td>
                   )}
                   <td className="r nowrap">{lv.level}</td>

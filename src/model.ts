@@ -61,6 +61,8 @@ export interface IvEntry {
   ingredient: string;
   memo: string;
   collapsed?: boolean;
+  /** 比較リストに表示しない */
+  hidden?: boolean;
   /** スクショ読み取りで確認が必要な点（確認したら消す） */
   check?: string[];
 }

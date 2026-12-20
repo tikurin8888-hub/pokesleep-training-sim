@@ -123,3 +123,13 @@ export const INGREDIENT_SHORT: Record<string, string> = {
   cacao: 'カカオ', tail: 'シッポ', soy: '大豆', corn: 'コーン', coffee: 'コーヒー', pumpkin: 'カボチャ',
   avocado: 'アボカド', nuts: 'ナッツ',
 };
+
+/** 比較表用の短いサブスキル名 */
+export const SUBSKILL_SHORT: Record<string, string> = {
+  'Berry Finding S': 'きのみS', 'Dream Shard Bonus': 'かけらB', 'Energy Recovery Bonus': 'げんきB',
+  'Helping Bonus': 'おてボ', 'Research EXP Bonus': 'リサーチB', 'Skill Level Up M': 'スキルLvM',
+  'Sleep EXP Bonus': '睡眠EXPB', 'Helping Speed M': 'おてスピM', 'Ingredient Finder M': '食材M',
+  'Inventory Up L': '所持数L', 'Inventory Up M': '所持数M', 'Skill Level Up S': 'スキルLvS',
+  'Skill Trigger M': 'スキル確率M', 'Helping Speed S': 'おてスピS', 'Ingredient Finder S': '食材S',
+  'Inventory Up S': '所持数S', 'Skill Trigger S': 'スキル確率S',
+};
