@@ -5,6 +5,7 @@ import { defaultEvolutionTarget, getPokemon } from '../data/evolution';
 import { TYPE_COLOR, TYPE_LABEL, type PokemonType } from '../data/types';
 import { E4E_ENERGIES, FIELDS, NATURE_LIST, RECIPE_BONUSES, RIBBON_LABELS, SUBSKILL_LEVELS, SUBSKILL_LIST, computeIv, defaultSkillLevel, favoriteBerries, favoriteSelectable, isExpert, sortValue, type IvResult } from '../lib/expect';
 import { saveNodeAsPng } from '../lib/saveImage';
+import { candyFamily } from '../lib/compute';
 import { IvCard, f0, f1 } from './IvCard';
 import { SUBSKILL_SHORT } from '../data/expectLabels';
 import { NumberInput } from './NumberInput';
@@ -157,7 +158,7 @@ export function ExpectTab({ data, update }: Props) {
                 onChange={(p) => patch(r.entry.id, p)}
                 inTraining={data.entries.some((t) => t.fromIv === r.entry.id)}
                 onSendToTraining={() => {
-                  update((d) => ({ ...d, entries: [...d.entries.map((t) => ({ ...t, collapsed: true })), entryFromIv(r.entry)] }));
+                  update((d) => ({ ...d, entries: [...d.entries.map((t) => ({ ...t, collapsed: true })), (() => { const ne = entryFromIv(r.entry); const same = d.entries.find((t) => candyFamily(t.pokemon) === candyFamily(ne.pokemon)); return same ? { ...ne, ownCandy: same.ownCandy } : ne; })()] }));
                 }}
                 onRemove={() => { if (confirm(`${r.name} を削除しますか？`)) setIv((es) => es.filter((e) => e.id !== r.entry.id)); }}
                 onDuplicate={() => setIv((es) => {

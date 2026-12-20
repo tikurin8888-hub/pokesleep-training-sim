@@ -107,3 +107,19 @@ describe('進化させて計算', () => {
     expect(e.evolveTo).toBe('Luxio');
   });
 });
+
+describe('同じ系統のアメは共通', () => {
+  test('ヨーギラスとバンギラスで手持ちアメを上から順に使う', async () => {
+    const { compute } = await import('./compute');
+    const { newEntry } = await import('../model');
+    const { normalize } = await import('./storage');
+    const a = { ...newEntry('Larvitar'), currentLv: 10, targetLv: 15, ownCandy: 100 };
+    const b = { ...newEntry('Tyranitar'), currentLv: 50, targetLv: 55, ownCandy: 100 };
+    const data = normalize({ entries: [a, b] });
+    const r = compute(data);
+    const [ra, rb] = r.rows;
+    expect(ra.candy.ownUsed).toBe(Math.min(100, ra.candy.candy));
+    expect(rb.candy.ownUsed).toBe(Math.min(100 - ra.candy.ownUsed!, rb.candy.candy));
+    expect(rb.candy.shortage).toBe(rb.candy.candy - rb.candy.ownUsed!);
+  });
+});

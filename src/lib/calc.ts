@@ -78,6 +78,8 @@ export interface CandyResult {
   shards: number;
   /** 手持ちアメを引いた不足数 */
   shortage: number;
+  /** 手持ちアメのうちこのポケモンに使う分（同じ系統で共有するとき） */
+  ownUsed?: number;
 }
 
 export function calcCandy(entry: Entry, pokemon: PokemonData | undefined, evoCandy = 0): CandyResult {

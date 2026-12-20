@@ -6,6 +6,12 @@ import { allocate, calcCandy, napDays, sleepDays, type Allocation, type CandyRes
 
 export const POKEMON_BY_KEY = new Map(POKEMON.map((p) => [p.key, p]));
 
+/** アメを共有する進化系統（ヨーギラス・サナギラス・バンギラスは同じ） */
+export const candyFamily = (key: string) => {
+  const p = POKEMON_BY_KEY.get(key);
+  return p ? String(p.ancestor ?? p.id) : key;
+};
+
 export type ExpMode = 'sleep' | 'incense' | 'nap' | 'napTicket' | 'napFull';
 export const EXP_MODE_LABEL: Record<ExpMode, string> = {
   sleep: '通常睡眠',
@@ -54,6 +60,16 @@ export function compute(data: AppData): Computed {
     const evoCandy = evo.length ? entry.evolveCandy ?? evo.reduce((a, s) => a + s.candy, 0) : 0;
     return { entry, pokemon, evo, candy: calcCandy(entry, pokemon, evoCandy) };
   });
+  // 同じ系統の手持ちアメは共通の1つの山。オンのポケモンがリストの上から順に使う
+  const pool = new Map<string, number>();
+  for (const b of base) {
+    if (!b.entry.enabled || !b.candy.valid) continue;
+    const fam = candyFamily(b.entry.pokemon);
+    const left = pool.get(fam) ?? Math.max(0, b.entry.ownCandy || 0);
+    const use = Math.min(left, b.candy.candy);
+    pool.set(fam, left - use);
+    b.candy = { ...b.candy, ownUsed: use, shortage: b.candy.candy - use };
+  }
   const { byId, remaining } = allocate(
     base.map((b) => ({ id: b.entry.id, type: b.pokemon?.type, shortage: b.candy.shortage, enabled: b.entry.enabled })),
     data.inventory,
@@ -79,7 +95,7 @@ export function compute(data: AppData): Computed {
   const totals: Totals = {
     count: on.length,
     candy: sum((r) => r.candy.candy),
-    own: sum((r) => Math.min(r.entry.ownCandy, r.candy.candy)),
+    own: sum((r) => r.candy.ownUsed ?? Math.min(r.entry.ownCandy, r.candy.candy)),
     shortage: sum((r) => r.candy.shortage),
     gained: sum((r) => Math.min(r.alloc?.gained ?? 0, r.candy.shortage)),
     shortageAfter: sum((r) => r.alloc?.shortageAfter ?? r.candy.shortage),
