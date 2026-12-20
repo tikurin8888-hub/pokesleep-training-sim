@@ -3,7 +3,7 @@ import { TYPE_COLOR, TYPE_LABEL } from '../data/types';
 import { POKEMON } from '../data/pokemon';
 import { MAX_LEVEL } from '../lib/calc';
 import {
-  INGREDIENT_JA, INGREDIENT_TYPES, NATURE_LIST, SUBSKILL_LEVELS, SUBSKILL_LIST,
+  INGREDIENT_JA, INGREDIENT_TYPES, RIBBON_LABELS, NATURE_LIST, SUBSKILL_LEVELS, SUBSKILL_LIST,
   maxSkillLevel, pokemonInfo, type IvResult, type LevelResult,
 } from '../lib/expect';
 import { NumberInput } from './NumberInput';
@@ -141,6 +141,12 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
           </select>
         </label>
         <label className="sel wide2">
+          <span className="num-label">おやすみリボン（一緒に眠った時間）</span>
+          <select value={e.ribbon ?? 0} onChange={(ev) => onChange({ ribbon: Number(ev.target.value) })}>
+            {RIBBON_LABELS.map((l, i) => <option key={i} value={i}>{l}</option>)}
+          </select>
+        </label>
+        <label className="sel wide2">
           <span className="num-label">食材（Lv1 / 30 / 60）</span>
           <select value={e.ingredient} onChange={(ev) => onChange({ ingredient: ev.target.value })} disabled={!p}>
             {ingredientOptions(e.pokemon).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -162,8 +168,12 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
                 onChange({ subSkills: next });
               }}>
                 <option value="">（なし）</option>
-                {SUBSKILL_LIST.filter((s) => s.key === v || !e.subSkills.some((x, j) => j !== i && x === s.key))
-                  .map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                {([['gold', '金スキル'], ['blue', '青スキル'], ['white', '白スキル']] as const).map(([c, label]) => (
+                  <optgroup key={c} label={`―――― ${label} ――――`}>
+                    {SUBSKILL_LIST.filter((s) => s.color === c && (s.key === v || !e.subSkills.some((x, j) => j !== i && x === s.key)))
+                      .map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                  </optgroup>
+                ))}
               </select>
               {v && e.subSkills.some((x, j) => j !== i && x === v) && <span className="warn small-note">同じサブスキルが他の枠にもあります</span>}
             </label>
