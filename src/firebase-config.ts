@@ -9,6 +9,6 @@ export const firebaseConfig: Record<string, string> | null = {
   appId: '1:77672803568:web:9c8e46d4670f182bc4e635',
 };
 
-// App Check（reCAPTCHA v3）のサイトキー。スクショ読み取り（Firebase AI Logic）で使う。公開されても問題ない値。
+// App Check（Fraud Defense / reCAPTCHA Enterprise）のサイトキー。スクショ読み取り（Firebase AI Logic）で使う。公開されても問題ない値。
 // 空のときはスクショ読み取りが App Check で断られる。
 export const appCheckSiteKey = '6LfNSkwuAAAAANFsxrIu8oqD7qys7R0QYkeKKEeR';

@@ -141,8 +141,8 @@ async function getModels() {
   ]);
   const app = await firebaseApp();
   if (!appCheckSiteKey) throw new Error('App Check のサイトキーが未設定です');
-  // 不正利用対策（App Check / reCAPTCHA v3）。AI Logic はこのトークンが無いと断られる
-  appCheck.initializeAppCheck(app, { provider: new appCheck.ReCaptchaV3Provider(appCheckSiteKey), isTokenAutoRefreshEnabled: true });
+  // 不正利用対策（App Check / Fraud Defense = reCAPTCHA Enterprise）。AI Logic はこのトークンが無いと断られる
+  appCheck.initializeAppCheck(app, { provider: new appCheck.ReCaptchaEnterpriseProvider(appCheckSiteKey), isTokenAutoRefreshEnabled: true });
   const instance = ai.getAI(app, { backend: new ai.GoogleAIBackend() });
   const S = ai.Schema;
   const schema = S.object({
