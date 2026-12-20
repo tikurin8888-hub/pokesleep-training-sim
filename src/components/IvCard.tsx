@@ -158,8 +158,10 @@ export function IvCard({ result, onChange, onRemove, onDuplicate }: Props) {
                 onChange({ subSkills: next });
               }}>
                 <option value="">（なし）</option>
-                {SUBSKILL_LIST.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                {SUBSKILL_LIST.filter((s) => s.key === v || !e.subSkills.some((x, j) => j !== i && x === s.key))
+                  .map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
               </select>
+              {v && e.subSkills.some((x, j) => j !== i && x === v) && <span className="warn small-note">同じサブスキルが他の枠にもあります</span>}
             </label>
           );
         })}
