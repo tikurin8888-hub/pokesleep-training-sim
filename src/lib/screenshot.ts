@@ -132,6 +132,7 @@ const PROMPT = () => `これはスマホゲーム「Pokémon Sleep（ポケモ�
 - confidence: 読み取りの確かさ high / medium / low
 該当する画面でなければ speciesName を空文字にしてください。`;
 
+let appCheckInstance: import('firebase/app-check').AppCheck | null = null;
 let modelCache: { name: string; model: import('firebase/ai').GenerativeModel }[] | null = null;
 
 async function getModels() {
@@ -142,7 +143,13 @@ async function getModels() {
   const app = await firebaseApp();
   if (!appCheckSiteKey) throw new Error('App Check のサイトキーが未設定です');
   // 不正利用対策（App Check / Fraud Defense = reCAPTCHA Enterprise）。AI Logic はこのトークンが無いと断られる
-  appCheck.initializeAppCheck(app, { provider: new appCheck.ReCaptchaEnterpriseProvider(appCheckSiteKey), isTokenAutoRefreshEnabled: true });
+  const check = appCheckInstance ??= appCheck.initializeAppCheck(app, { provider: new appCheck.ReCaptchaEnterpriseProvider(appCheckSiteKey), isTokenAutoRefreshEnabled: true });
+  // 先にトークンを取り、失敗したら原因が分かるエラーにする
+  try {
+    await appCheck.getToken(check);
+  } catch (err) {
+    throw new Error('App Check トークン取得に失敗: ' + String((err as Error)?.message ?? err));
+  }
   const instance = ai.getAI(app, { backend: new ai.GoogleAIBackend() });
   const S = ai.Schema;
   const schema = S.object({
@@ -201,11 +208,13 @@ export async function readScreenshot(file: File): Promise<ScreenshotRead> {
 /** エラーを日本語の説明にする */
 export function explainError(e: unknown): string {
   const msg = String((e as Error)?.message ?? e);
-  if (/api-not-enabled|firebasevertexai|firebaseml|AI Logic|has not been used|SERVICE_DISABLED|PERMISSION_DENIED/i.test(msg))
-    return 'Firebase で AI Logic（Gemini Developer API）がまだ有効になっていないようです。設定手順はデータタブにあります。';
+  const detail = `（詳細: ${msg.replace(/\s+/g, ' ').slice(0, 300)}）`;
   if (/App Check のサイトキーが未設定/.test(msg)) return 'App Check（reCAPTCHA）の設定がまだのため読み取りできません。';
-  if (/app-check|App Check|appCheck/i.test(msg)) return 'App Check（不正利用対策）の確認に失敗しました。reCAPTCHA のドメイン設定を確認してください。';
-  if (/429|quota|exhausted/i.test(msg)) return '今日の無料枠の上限に達したようです。時間をおいて試してください。';
+  if (/app.?check|recaptcha/i.test(msg))
+    return 'App Check（不正利用対策）の確認に失敗しました。Firebase の App Check 設定と、Google Cloud の reCAPTCHA Enterprise API が有効か確認してください。' + detail;
+  if (/429|quota|exhausted/i.test(msg)) return '今日の無料枠の上限に達したようです。時間をおいて試してください。' + detail;
+  if (/api-not-enabled|SERVICE_DISABLED|has not been used/i.test(msg))
+    return '必要な API が有効になっていないようです。' + detail;
   if (/Firebase が未設定/.test(msg)) return 'Firebase が未設定のため読み取りできません。';
-  return '読み取りに失敗しました: ' + msg.slice(0, 200);
+  return '読み取りに失敗しました' + detail;
 }

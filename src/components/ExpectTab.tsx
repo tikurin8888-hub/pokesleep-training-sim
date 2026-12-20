@@ -72,7 +72,7 @@ export function ExpectTab({ data, update }: Props) {
         }
       } catch (err) {
         errors.push(`${files[i].name}: ${explainError(err)}`);
-        if (/無料枠|有効になっていない|未設定/.test(errors[errors.length - 1])) break;
+        if (/無料枠|有効になっていない|未設定|App Check/.test(errors[errors.length - 1])) break;
       }
       setReading({ done: i + 1, total: files.length });
     }
