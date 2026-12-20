@@ -112,6 +112,12 @@ export function maxSkillLevel(key: string): number {
 export interface IngredientOut { name: string; label: string; short: string; count: number; energy: number }
 
 export interface LevelResult {
+  /** この時点の姿（進化後で計算するときは進化先） */
+  pokemon: string;
+  name: string;
+  skillLabel: string;
+  unit: string;
+  convertible: boolean;
   level: number;
   skillLevel: number;
   helpCount: number;
@@ -190,6 +196,11 @@ function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
   const skillEnergy = convertible ? r.skillStrength + r.skillStrength2 : 0;
   const ingredients = r.ingredients.map((x) => ({ name: x.name, label: INGREDIENT_JA[x.name] ?? x.name, short: INGREDIENT_SHORT[x.name] ?? x.name, count: x.count, energy: x.strength }));
   return {
+    pokemon: iv.pokemonName,
+    name: jaName(iv.pokemonName),
+    skillLabel: SKILL_JA[skill] ?? skill,
+    unit: skillUnit(skill),
+    convertible,
     level: iv.level,
     skillLevel: iv.skillLevel,
     helpCount: r.total.all,
@@ -221,7 +232,11 @@ export function computeIv(e: IvEntry, s: ExpectSettings): IvResult {
   try {
     const iv = buildIv(e);
     const current = calcLevel(iv, s);
-    const target = e.targetLv === e.currentLv ? current : calcLevel(iv.changeLevel(e.targetLv), s);
+    let tIv = e.targetLv === e.currentLv ? iv : iv.changeLevel(e.targetLv);
+    // 進化後で計算（スキルLvは進化回数ぶん上がる。nitoyon の clone が処理）
+    const evo = e.evolveTo && e.evolveTo !== e.pokemon && pokemonInfo(e.evolveTo) ? e.evolveTo : null;
+    if (evo) tIv = tIv.clone({ pokemonName: evo });
+    const target = tIv === iv ? current : calcLevel(tIv, s);
     return { ...base, ok: true, current, target };
   } catch (err) {
     return { ...base, ok: false, error: String((err as Error)?.message ?? err), current: null, target: null };

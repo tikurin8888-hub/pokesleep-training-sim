@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { entryFromIv, newIvEntry, type AppData, type ExpectSettings, type IvEntry } from '../model';
 import { POKEMON } from '../data/pokemon';
+import { defaultEvolutionTarget, getPokemon } from '../data/evolution';
 import { TYPE_COLOR, TYPE_LABEL, type PokemonType } from '../data/types';
 import { E4E_ENERGIES, FIELDS, NATURE_LIST, RECIPE_BONUSES, RIBBON_LABELS, SUBSKILL_LEVELS, SUBSKILL_LIST, computeIv, defaultSkillLevel, favoriteBerries, favoriteSelectable, isExpert, sortValue, type IvResult } from '../lib/expect';
 import { saveNodeAsPng } from '../lib/saveImage';
@@ -46,7 +47,7 @@ export function ExpectTab({ data, update }: Props) {
     const src = data.entries.filter((e) => ids.includes(e.id));
     setIv((es) => [
       ...es.map((e) => ({ ...e, collapsed: true })),
-      ...src.map((t) => newIvEntry(t.pokemon, { skillLevel: defaultSkillLevel(t.pokemon), currentLv: t.currentLv, targetLv: Math.max(t.targetLv, t.currentLv), memo: t.memo, collapsed: src.length > 1 })),
+      ...src.map((t) => newIvEntry(t.pokemon, { skillLevel: defaultSkillLevel(t.pokemon), currentLv: t.currentLv, targetLv: Math.max(t.targetLv, t.currentLv), memo: t.memo, evolveTo: t.evolve ? (t.evolveTo ?? (getPokemon(t.pokemon) ? defaultEvolutionTarget(getPokemon(t.pokemon)!) : null)) : null, collapsed: src.length > 1 })),
     ]);
     setShowImport(false);
   };
@@ -348,7 +349,7 @@ function CompareTable({ ref, rows, s, fieldName, favs }: TableProps & { ref: Rea
           <tbody>
             {rows.length === 0 && <tr><td colSpan={6} className="muted center">個体がまだありません</td></tr>}
             {rows.map((r) => {
-              const levels = !r.current || !r.target ? [] : r.entry.targetLv === r.entry.currentLv ? [r.current] : [r.current, r.target];
+              const levels = !r.current || !r.target ? [] : r.target === r.current ? [r.current] : [r.current, r.target];
               if (levels.length === 0) {
                 return <tr key={r.entry.id}><td className="name">{r.name}</td><td colSpan={5} className="warn">{r.error}</td></tr>;
               }
@@ -363,11 +364,11 @@ function CompareTable({ ref, rows, s, fieldName, favs }: TableProps & { ref: Rea
                       <IvDetail r={r} />
                     </td>
                   )}
-                  <td className="r nowrap">{lv.level}</td>
+                  <td className="r nowrap">{lv.level}{lv.pokemon !== r.entry.pokemon && <span className="memo-mini">{lv.name}</span>}</td>
                   <td className={'r' + (i === key && s.sortBy === 'total' ? ' sortkey' : '')}><b>{f0(lv.total)}</b></td>
                   <td className={'r' + (i === key && s.sortBy === 'berry' ? ' sortkey' : '')}>{f0(lv.berryEnergy)}<span className="memo-mini">{f1(lv.berryCount)}個</span></td>
                   <td className={'r' + (i === key && s.sortBy === 'ing' ? ' sortkey' : '')}>{f0(lv.ingEnergy)}<span className="memo-mini">{lv.ingredients.map((x) => `${x.short}${f1(x.count)}`).join(' ')}</span></td>
-                  <td className={'r' + (i === key && s.sortBy === 'skill' ? ' sortkey' : '')}>{f1(lv.skillCount)}回<span className="memo-mini">{r.skillConvertible ? f0(lv.skillEnergy) : '換算なし'}</span></td>
+                  <td className={'r' + (i === key && s.sortBy === 'skill' ? ' sortkey' : '')}>{f1(lv.skillCount)}回<span className="memo-mini">{lv.convertible ? f0(lv.skillEnergy) : '換算なし'}</span></td>
                 </tr>
               ));
             })}

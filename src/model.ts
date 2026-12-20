@@ -69,6 +69,8 @@ export interface IvEntry {
   hidden?: boolean;
   /** スクショ読み取りで確認が必要な点（確認したら消す） */
   check?: string[];
+  /** 目標Lvで進化後の姿として計算する（PokemonData.key）。未設定ならそのまま */
+  evolveTo?: string | null;
 }
 
 /** 個体期待値タブの共通設定 */
@@ -191,5 +193,6 @@ export const entryFromIv = (iv: IvEntry): Entry => ({
   targetLv: Math.max(iv.targetLv, iv.currentLv + 1),
   nature: expNatureOf(iv.nature),
   memo: iv.memo,
+  ...(iv.evolveTo ? { evolve: true, evolveTo: iv.evolveTo } : {}),
   fromIv: iv.id,
 });

@@ -1,10 +1,12 @@
+import { useState } from 'react';
 import type { IvEntry } from '../model';
 import { TYPE_COLOR, TYPE_LABEL } from '../data/types';
 import { POKEMON } from '../data/pokemon';
+import { evolutionTargets } from '../data/evolution';
 import { MAX_LEVEL } from '../lib/calc';
 import {
   INGREDIENT_JA, INGREDIENT_TYPES, RIBBON_LABELS, NATURE_LIST, SUBSKILL_LEVELS, SUBSKILL_LIST,
-  maxSkillLevel, pokemonInfo, type IvResult, type LevelResult,
+  jaName, maxSkillLevel, pokemonInfo, type IvResult, type LevelResult,
 } from '../lib/expect';
 import { NumberInput } from './NumberInput';
 
@@ -34,11 +36,13 @@ function ingredientOptions(key: string) {
     .map((t) => ({ value: t, label: `${t}：${t.split('').map(nameOf).join(' / ')}` }));
 }
 
-function LevelBlock({ title, r, unit, convertible }: { title: string; r: LevelResult; unit: string; convertible: boolean }) {
+function LevelBlock({ title, r, evolved }: { title: string; r: LevelResult; evolved?: boolean }) {
+  const { unit, convertible } = r;
   return (
     <div className="iv-level">
       <div className="iv-level-head">
         <b>{title} Lv{r.level}</b>
+        {evolved && <span className="chip">{r.name}</span>}
         <span className="muted">スキルLv{r.skillLevel}</span>
         <span className="iv-total">総合 <b>{f0(r.total)}</b></span>
       </div>
@@ -50,7 +54,7 @@ function LevelBlock({ title, r, unit, convertible }: { title: string; r: LevelRe
             <span key={x.name} className="chip">{x.label} {f1(x.count)}</span>
           ))}
         </b><small>{f0(r.ingEnergy)}</small></div>
-        <div className="kv wide"><span>スキル</span><b>{f1(r.skillCount)}回</b>
+        <div className="kv wide"><span>スキル</span><b>{f1(r.skillCount)}回</b>{evolved && <small>{r.skillLabel}</small>}
           {unit && <small>効果 {unit === '%' ? f1(r.skillValue) : f0(r.skillValue)}{unit === '%' ? '%' : ` ${unit}`}</small>}
           {convertible ? <small>→ エナジー {f0(r.skillEnergy)}</small> : <small>（エナジーには含めない）</small>}
         </div>
@@ -62,7 +66,10 @@ function LevelBlock({ title, r, unit, convertible }: { title: string; r: LevelRe
 export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, onSendToTraining }: Props) {
   const e = result.entry;
   const p = pokemonInfo(e.pokemon);
+  const [editSpecies, setEditSpecies] = useState(false);
   const maxSkill = maxSkillLevel(e.pokemon);
+  const pd = POKEMON.find((x) => x.key === e.pokemon);
+  const evoTargets = pd ? evolutionTargets(pd).filter((t) => pokemonInfo(t.target.key)) : [];
   const typeName = result.type ? TYPE_LABEL[result.type] : '';
 
   if (e.collapsed) {
@@ -82,7 +89,7 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
             {c && t ? (
               <>
                 <span>Lv{c.level} 総合 <b>{f0(c.total)}</b></span>
-                <span>Lv{t.level} 総合 <b>{f0(t.total)}</b></span>
+                <span>Lv{t.level}{t.pokemon !== e.pokemon ? `（${t.name}）` : ''} 総合 <b>{f0(t.total)}</b></span>
               </>
             ) : <span className="warn">{result.error}</span>}
             {e.memo && <span>{e.memo}</span>}
@@ -105,11 +112,24 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
           {result.specialty && <span className="muted small-note">{result.specialty}タイプ</span>}
         </div>
         <div className="entry-tools">
+          <button type="button" className="icon" onClick={() => setEditSpecies((v) => !v)} aria-label="ポケモンを変更" title="ポケモンを変更">✎</button>
           <button type="button" className="icon" onClick={onDuplicate} aria-label="複製" title="複製">⧉</button>
           <button type="button" className="icon danger" onClick={onRemove} aria-label="削除" title="削除">✕</button>
           <button type="button" className="icon" onClick={() => onChange({ collapsed: true })} aria-label="たたむ" title="たたむ">⌃</button>
         </div>
       </div>
+
+      {editSpecies && !e.check && (
+        <div className="check-box">
+          <label className="sel">
+            <span className="num-label">ポケモンを変更（性格・サブスキルなどはそのまま）</span>
+            <select value={e.pokemon} onChange={(ev) => onChange({ pokemon: ev.target.value, ingredient: 'AAA', evolveTo: null })}>
+              {POKEMON.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
+            </select>
+          </label>
+          <button type="button" className="btn" onClick={() => setEditSpecies(false)}>閉じる</button>
+        </div>
+      )}
 
       {e.check && (
         <div className="check-box">
@@ -117,7 +137,7 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
           {e.check.length > 0 && <ul>{e.check.map((c, i) => <li key={i}>{c}</li>)}</ul>}
           <label className="sel">
             <span className="num-label">ポケモン（違う場合は選び直し）</span>
-            <select value={e.pokemon} onChange={(ev) => onChange({ pokemon: ev.target.value, ingredient: 'AAA' })}>
+            <select value={e.pokemon} onChange={(ev) => onChange({ pokemon: ev.target.value, ingredient: 'AAA', evolveTo: null })}>
               {POKEMON.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
             </select>
           </label>
@@ -146,6 +166,22 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
             {RIBBON_LABELS.map((l, i) => <option key={i} value={i}>{l}</option>)}
           </select>
         </label>
+        {evoTargets.length > 0 && (
+          <label className="sel wide2">
+            <span className="num-label">目標Lvでの姿（進化させて計算）</span>
+            <select value={e.evolveTo ?? ''} onChange={(ev) => onChange({ evolveTo: ev.target.value || null })}>
+              <option value="">進化させない（{jaName(e.pokemon)}のまま）</option>
+              {evoTargets.map((t) => <option key={t.target.key} value={t.target.key}>{t.target.name}に進化</option>)}
+            </select>
+            {e.evolveTo && (
+              <button type="button" className="btn small" onClick={() => {
+                // 実際に進化させた: 種族を進化先に変え、メインスキルLvを進化回数ぶん上げる
+                const steps = evoTargets.find((t) => t.target.key === e.evolveTo)?.steps.length ?? 1;
+                onChange({ pokemon: e.evolveTo!, evolveTo: null, skillLevel: Math.min(maxSkillLevel(e.evolveTo!), e.skillLevel + steps) });
+              }}>✓ 進化させた（この個体を{jaName(e.evolveTo)}にする）</button>
+            )}
+          </label>
+        )}
         <label className="sel wide2">
           <span className="num-label">食材（Lv1 / 30 / 60）</span>
           <select value={e.ingredient} onChange={(ev) => onChange({ ingredient: ev.target.value })} disabled={!p}>
@@ -183,8 +219,8 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
 
       {result.ok && result.current && result.target ? (
         <div className="entry-result iv-result">
-          <LevelBlock title="現在" r={result.current} unit={result.unit} convertible={result.skillConvertible} />
-          {e.targetLv !== e.currentLv && <LevelBlock title="目標" r={result.target} unit={result.unit} convertible={result.skillConvertible} />}
+          <LevelBlock title="現在" r={result.current} />
+          {result.target !== result.current && <LevelBlock title="目標" r={result.target} evolved={result.target.pokemon !== e.pokemon} />}
         </div>
       ) : (
         <div className="entry-result warn">{result.error}</div>
