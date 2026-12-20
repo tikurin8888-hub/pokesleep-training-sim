@@ -56,6 +56,9 @@ export const NATURE_LIST: { key: string; label: string }[] = Nature.allNatures.m
   return { key: n.name, label: `${NATURE_JA[n.name] ?? n.name}（${eff}）` };
 });
 
+/** おやすみリボン（一緒に眠った時間） */
+export const RIBBON_LABELS = ['200時間未満', '200〜500時間', '500〜1000時間', '1000〜2000時間', '2000時間以上'];
+
 /** サブスキル（金→青→白） */
 export const SUBSKILL_LIST: { key: string; label: string; color: 'gold' | 'blue' | 'white' }[] = SubSkill.allSubSkills.map((s) => ({
   key: s.name,
@@ -141,6 +144,7 @@ export function buildIv(e: IvEntry): PokemonIv {
     skillLevel: e.skillLevel,
     ingredient: (INGREDIENT_TYPES.includes(e.ingredient as IngredientType) ? e.ingredient : 'AAA') as IngredientType,
     nature: new Nature(e.nature || 'Serious'),
+    ribbon: Math.max(0, Math.min(4, Math.trunc(e.ribbon ?? 0))) as 0 | 1 | 2 | 3 | 4,
     subSkills: new SubSkillList({ lv10: subs[0] ?? null, lv25: subs[1] ?? null, lv50: subs[2] ?? null, lv70: subs[3] ?? null, lv80: subs[4] ?? null }),
   });
 }

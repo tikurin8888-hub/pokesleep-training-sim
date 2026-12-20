@@ -60,3 +60,12 @@ describe('スクショ読み取り結果の変換', () => {
     expect(matchIngredientType('Bulbasaur', ['あまいミツ', 'あんみんトマト', 'ほっこりポテト'])).toBe('ABC');
   });
 });
+
+describe('おやすみリボン', () => {
+  test('リボンで進化前のおてつだい回数・所持数が増える', () => {
+    const s = defaultExpectSettings();
+    const a = computeIv(newIvEntry('Bulbasaur', { currentLv: 30, targetLv: 30 }), s);
+    const b = computeIv(newIvEntry('Bulbasaur', { currentLv: 30, targetLv: 30, ribbon: 4 }), s);
+    expect(b.current!.helpCount).toBeGreaterThan(a.current!.helpCount);
+  });
+});

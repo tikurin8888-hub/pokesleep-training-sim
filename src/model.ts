@@ -63,6 +63,8 @@ export interface IvEntry {
   ingredient: string;
   memo: string;
   collapsed?: boolean;
+  /** おやすみリボン（一緒に眠った時間 0:200h未満 1:200〜500h 2:500〜1000h 3:1000〜2000h 4:2000h以上） */
+  ribbon?: number;
   /** 比較リストに表示しない */
   hidden?: boolean;
   /** スクショ読み取りで確認が必要な点（確認したら消す） */

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { entryFromIv, newIvEntry, type AppData, type ExpectSettings, type IvEntry } from '../model';
 import { POKEMON } from '../data/pokemon';
 import { TYPE_COLOR, TYPE_LABEL, type PokemonType } from '../data/types';
-import { FIELDS, NATURE_LIST, SUBSKILL_LEVELS, SUBSKILL_LIST, computeIv, defaultSkillLevel, favoriteBerries, favoriteSelectable, isExpert, sortValue, type IvResult } from '../lib/expect';
+import { FIELDS, NATURE_LIST, RIBBON_LABELS, SUBSKILL_LEVELS, SUBSKILL_LIST, computeIv, defaultSkillLevel, favoriteBerries, favoriteSelectable, isExpert, sortValue, type IvResult } from '../lib/expect';
 import { saveNodeAsPng } from '../lib/saveImage';
 import { IvCard, f0, f1 } from './IvCard';
 import { SUBSKILL_SHORT } from '../data/expectLabels';
@@ -285,6 +285,7 @@ function IvDetail({ r }: { r: IvResult }) {
     <span className="iv-detail">
       <span>スキルLv{sk0}{sk1 !== sk0 ? `→${sk1}` : ''}</span>
       <span>{NATURE_SHORT[e.nature] ?? e.nature}</span>
+      {(e.ribbon ?? 0) > 0 && <span>リボン {RIBBON_LABELS[e.ribbon ?? 0]}</span>}
       <span className="iv-subs">
         {SUBSKILL_LEVELS.map((lv, i) => {
           const k = e.subSkills[i];
