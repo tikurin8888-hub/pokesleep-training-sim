@@ -44,9 +44,80 @@ export interface Settings {
   napTickets: number;
 }
 
+/** 個体期待値タブの1匹 */
+export interface IvEntry {
+  id: string;
+  /** PokemonData.key（英名） */
+  pokemon: string;
+  currentLv: number;
+  targetLv: number;
+  /** 性格（英名 例: 'Serious'） */
+  nature: string;
+  /** サブスキル（Lv10/25/50/70/80 の5枠、英名。未設定は null） */
+  subSkills: (string | null)[];
+  /** 現在Lvでのメインスキルレベル（ゲーム画面の値） */
+  skillLevel: number;
+  /** 食材構成（'AAA' 〜 'ABC'） */
+  ingredient: string;
+  memo: string;
+  collapsed?: boolean;
+  /** スクショ読み取りで確認が必要な点（確認したら消す） */
+  check?: string[];
+}
+
+/** 個体期待値タブの共通設定 */
+export interface ExpectSettings {
+  /** フィールド番号（0:ワカクサ本島 … 8:シアンの砂浜EX） */
+  fieldIndex: number;
+  /** フィールドボーナス(%) */
+  fieldBonus: number;
+  /** ワカクサ本島で選ぶ好きなきのみ（3つ。EXは1つ目がメインきのみ） */
+  favoriteType: PokemonType[];
+  /** EX フィールドの効果 */
+  expertEffect: 'berry' | 'ing' | 'skill';
+  /** 睡眠時間（時間、最大8.5） */
+  sleepHours: number;
+  /** 起きている間にタップする間隔（分）。0 はタップしない */
+  tapMinutes: number;
+  /** 他メンバーのおてつだいボーナス数（0〜4） */
+  helpBonusCount: number;
+  /** 並べ替え */
+  sortBy: 'none' | 'total' | 'berry' | 'ing' | 'skill';
+  /** 並べ替えに使うレベル */
+  sortLevel: 'current' | 'target';
+}
+
+export const defaultExpectSettings = (): ExpectSettings => ({
+  fieldIndex: 0,
+  fieldBonus: 0,
+  favoriteType: ['normal', 'fire', 'water'],
+  expertEffect: 'berry',
+  sleepHours: 8.5,
+  tapMinutes: 180,
+  helpBonusCount: 0,
+  sortBy: 'total',
+  sortLevel: 'target',
+});
+
+export const newIvEntry = (pokemon: string, from?: Partial<IvEntry>): IvEntry => ({
+  id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
+  pokemon,
+  currentLv: 10,
+  targetLv: 30,
+  nature: 'Serious',
+  subSkills: [null, null, null, null, null],
+  skillLevel: 1,
+  ingredient: 'AAA',
+  memo: '',
+  ...from,
+});
+
 export interface AppData {
   version: 1;
   entries: Entry[];
+  /** 個体期待値タブの個体リスト */
+  ivEntries: IvEntry[];
+  expect: ExpectSettings;
   inventory: Inventory;
   settings: Settings;
   updatedAt: number;
@@ -64,6 +135,8 @@ export const defaultSettings = (): Settings => ({
 export const emptyData = (): AppData => ({
   version: 1,
   entries: [],
+  ivEntries: [],
+  expect: defaultExpectSettings(),
   inventory: { universal: { S: 0, M: 0, L: 0 }, type: {} },
   settings: defaultSettings(),
   updatedAt: 0,

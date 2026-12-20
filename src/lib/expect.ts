@@ -1,0 +1,222 @@
+// 個体（性格・サブスキル・メインスキル）からの1日あたり期待値計算。
+// 計算本体は nitoyon/pokesleep-tool（MIT License）を src/vendor/nitoyon に取り込んで利用している。
+import type { ExpectSettings, IvEntry } from '../model';
+import type { PokemonType } from '../data/types';
+import { INGREDIENT_JA, INGREDIENT_SHORT, NATURE_JA, SKILL_JA, SUBSKILL_JA } from '../data/expectLabels';
+import pokemons from '../vendor/nitoyon/data/pokemons';
+import { POKEMON } from '../data/pokemon';
+import { getFavoriteBerries } from '../vendor/nitoyon/data/fields';
+import { NoTap } from '../vendor/nitoyon/util/Energy';
+import { getMaxSkillLevel, type MainSkillName } from '../vendor/nitoyon/util/MainSkill';
+import Nature from '../vendor/nitoyon/util/Nature';
+import PokemonIv, { type IngredientType } from '../vendor/nitoyon/util/PokemonIv';
+import PokemonStrength, { isSkillStrengthZero } from '../vendor/nitoyon/util/PokemonStrength';
+import { createStrengthParameter } from '../vendor/nitoyon/util/StrengthParameter';
+import SubSkill, { type SubSkillType } from '../vendor/nitoyon/util/SubSkill';
+import SubSkillList from '../vendor/nitoyon/util/SubSkillList';
+
+export { INGREDIENT_JA, NATURE_JA, SKILL_JA, SUBSKILL_JA };
+
+/** サブスキル解放レベル（5枠） */
+export const SUBSKILL_LEVELS = [10, 25, 50, 70, 80] as const;
+
+export const FIELDS: { index: number; name: string }[] = [
+  { index: 0, name: 'ワカクサ本島' },
+  { index: 1, name: 'シアンの砂浜' },
+  { index: 2, name: 'トープ洞窟' },
+  { index: 3, name: 'ウノハナ雪原' },
+  { index: 4, name: 'ラピスラズリ湖畔' },
+  { index: 5, name: 'ゴールド旧発電所' },
+  { index: 6, name: 'アンバー渓谷' },
+  { index: 7, name: 'ワカクサ本島EX' },
+  { index: 8, name: 'シアンの砂浜EX' },
+];
+
+export const isExpert = (fieldIndex: number) => fieldIndex === 7 || fieldIndex === 8;
+
+/** 好きなきのみを自分で選ぶフィールドか（ワカクサ本島・EX） */
+export const favoriteSelectable = (fieldIndex: number) => isExpert(fieldIndex) || getFavoriteBerries(fieldIndex).length !== 3;
+
+/** フィールドで実際に使う好きなきのみ */
+export function favoriteBerries(s: ExpectSettings): PokemonType[] {
+  return favoriteSelectable(s.fieldIndex) ? s.favoriteType : (getFavoriteBerries(s.fieldIndex) as PokemonType[]);
+}
+
+export const INGREDIENT_TYPES: IngredientType[] = ['AAA', 'AAB', 'AAC', 'ABA', 'ABB', 'ABC'];
+
+/** 性格（補正なし→上昇/下降の順） */
+export const NATURE_LIST: { key: string; label: string }[] = Nature.allNatures.map((n) => {
+  const up = n.upEffect;
+  const down = n.downEffect;
+  const short: Record<string, string> = {
+    'Speed of help': 'おてスピ', 'Energy recovery': 'げんき', 'EXP gains': 'EXP',
+    'Main skill chance': 'スキル', 'Ingredient finding': '食材',
+  };
+  const eff = n.isNeautral ? '補正なし' : `${short[up] ?? up}↑ ${short[down] ?? down}↓`;
+  return { key: n.name, label: `${NATURE_JA[n.name] ?? n.name}（${eff}）` };
+});
+
+/** サブスキル（金→青→白） */
+export const SUBSKILL_LIST: { key: string; label: string; color: 'gold' | 'blue' | 'white' }[] = SubSkill.allSubSkills.map((s) => ({
+  key: s.name,
+  label: SUBSKILL_JA[s.name] ?? s.name,
+  color: s.isGold ? 'gold' : s.isBlue ? 'blue' : 'white',
+}));
+
+/** 総合エナジーに加算するスキル（エナジーに直結するもの） */
+const NOT_CONVERTIBLE: string[] = [
+  'Cooking Power-Up S', 'Cooking Power-Up S (Minus)', 'Cooking Assist S', 'Cooking Assist S (Bulk Up)',
+  'Cooking Advance S', 'Cooking Advance S (Mystical Fire)', 'Extra Helpful S', 'Helper Boost',
+  'Skillful Help S', 'Berry Zone', 'Berry Zone (Psystrike)', 'Versatile', 'Energizing Cheer S (Heal Pulse)',
+];
+export const isSkillConvertible = (skill: string) =>
+  !isSkillStrengthZero(skill as MainSkillName) && !NOT_CONVERTIBLE.includes(skill);
+
+/** スキル効果量の単位 */
+export function skillUnit(skill: string): string {
+  if (skill.startsWith('Charge Strength') || skill.startsWith('Berry Burst')) return 'エナジー';
+  if (skill.startsWith('Ingredient')) return '食材';
+  if (skill.startsWith('Dream Shard')) return 'かけら';
+  if (skill.startsWith('Charge Energy') || skill.startsWith('Energizing Cheer') || skill.startsWith('Energy for Everyone')) return 'げんき';
+  if (skill.startsWith('Cooking Power-Up')) return '鍋の容量';
+  if (skill.startsWith('Tasty Chance')) return '%';
+  if (skill === 'Extra Helpful S' || skill === 'Helper Boost' || skill === 'Skillful Help S') return 'おてつだい';
+  return '';
+}
+
+export function pokemonInfo(key: string) {
+  return pokemons.find((p) => p.name === key);
+}
+
+/** 日本語名（育成リストと共通のポケモンデータから） */
+export const jaName = (key: string) => POKEMON.find((x) => x.key === key)?.name ?? key;
+
+/** 進化回数に応じたメインスキルLvの初期値 */
+export const defaultSkillLevel = (key: string) => Math.max(1, (pokemonInfo(key)?.evolutionCount ?? 0) + 1);
+
+export function maxSkillLevel(key: string): number {
+  const p = pokemonInfo(key);
+  return p ? getMaxSkillLevel(p.skill) : 8;
+}
+
+export interface IngredientOut { name: string; label: string; short: string; count: number; energy: number }
+
+export interface LevelResult {
+  level: number;
+  skillLevel: number;
+  helpCount: number;
+  berryCount: number;
+  berryEnergy: number;
+  ingredients: IngredientOut[];
+  ingCount: number;
+  ingEnergy: number;
+  skillCount: number;
+  skillValue: number;
+  skillEnergy: number;
+  total: number;
+}
+
+export interface IvResult {
+  entry: IvEntry;
+  ok: boolean;
+  error?: string;
+  name: string;
+  type: PokemonType | null;
+  specialty: string;
+  skill: string;
+  skillLabel: string;
+  skillConvertible: boolean;
+  unit: string;
+  current: LevelResult | null;
+  target: LevelResult | null;
+}
+
+const SPECIALTY_JA: Record<string, string> = { Berries: 'きのみ', Ingredients: '食材', Skills: 'スキル', All: 'オール' };
+
+export function buildIv(e: IvEntry): PokemonIv {
+  const subs = e.subSkills.map((s) => (s ? new SubSkill(s as SubSkillType) : null));
+  return new PokemonIv({
+    pokemonName: e.pokemon,
+    level: e.currentLv,
+    skillLevel: e.skillLevel,
+    ingredient: (INGREDIENT_TYPES.includes(e.ingredient as IngredientType) ? e.ingredient : 'AAA') as IngredientType,
+    nature: new Nature(e.nature || 'Serious'),
+    subSkills: new SubSkillList({ lv10: subs[0] ?? null, lv25: subs[1] ?? null, lv50: subs[2] ?? null, lv70: subs[3] ?? null, lv80: subs[4] ?? null }),
+  });
+}
+
+function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
+  const sleepScore = Math.max(0, Math.min(100, (s.sleepHours / 8.5) * 100));
+  const param = createStrengthParameter({
+    period: 24,
+    fieldIndex: s.fieldIndex,
+    fieldBonus: s.fieldBonus,
+    favoriteType: favoriteBerries(s),
+    expertEffect: s.expertEffect,
+    helpBonusCount: Math.max(0, Math.min(4, s.helpBonusCount)) as 0 | 1 | 2 | 3 | 4,
+    e4eCount: 0,
+    recoveryBonusCount: 0,
+    sleepScore,
+    tapFrequencyAwake: s.tapMinutes > 0 ? s.tapMinutes : NoTap,
+    tapFrequencyAsleep: NoTap,
+    // 料理は考慮しない（食材そのもののエナジーのみ）
+    recipeBonus: 0,
+    recipeUsage: { help: 0, draw: 0, plus: 0, magnet: 0 },
+    // 自分のおてつだいボーナスが他メンバーに与える分は含めない（個体単体）
+    addHelpingBonusEffect: false,
+    level: 0,
+  });
+  const r = new PokemonStrength(iv, param).calculate();
+  const skill = iv.pokemon.skill;
+  const convertible = isSkillConvertible(skill);
+  const skillEnergy = convertible ? r.skillStrength + r.skillStrength2 : 0;
+  const ingredients = r.ingredients.map((x) => ({ name: x.name, label: INGREDIENT_JA[x.name] ?? x.name, short: INGREDIENT_SHORT[x.name] ?? x.name, count: x.count, energy: x.strength }));
+  return {
+    level: iv.level,
+    skillLevel: iv.skillLevel,
+    helpCount: r.total.all,
+    berryCount: r.berryCount,
+    berryEnergy: r.berryTotalStrength,
+    ingredients,
+    ingCount: ingredients.reduce((a, x) => a + x.count, 0),
+    ingEnergy: r.ingStrength,
+    skillCount: r.skillCount,
+    skillValue: r.skillValue,
+    skillEnergy,
+    total: r.berryTotalStrength + r.ingStrength + skillEnergy,
+  };
+}
+
+export function computeIv(e: IvEntry, s: ExpectSettings): IvResult {
+  const p = pokemonInfo(e.pokemon);
+  const base = {
+    entry: e,
+    name: jaName(e.pokemon),
+    type: (p?.type ?? null) as PokemonType | null,
+    specialty: p ? SPECIALTY_JA[p.specialty] ?? p.specialty : '',
+    skill: p?.skill ?? '',
+    skillLabel: p ? SKILL_JA[p.skill] ?? p.skill : '',
+    skillConvertible: p ? isSkillConvertible(p.skill) : false,
+    unit: p ? skillUnit(p.skill) : '',
+  };
+  if (!p) return { ...base, ok: false, error: 'このポケモンの期待値データがありません', current: null, target: null };
+  try {
+    const iv = buildIv(e);
+    const current = calcLevel(iv, s);
+    const target = e.targetLv === e.currentLv ? current : calcLevel(iv.changeLevel(e.targetLv), s);
+    return { ...base, ok: true, current, target };
+  } catch (err) {
+    return { ...base, ok: false, error: String((err as Error)?.message ?? err), current: null, target: null };
+  }
+}
+
+export function sortValue(r: IvResult, s: ExpectSettings): number {
+  const lv = s.sortLevel === 'current' ? r.current : r.target;
+  if (!lv) return -1;
+  switch (s.sortBy) {
+    case 'berry': return lv.berryEnergy;
+    case 'ing': return lv.ingEnergy;
+    case 'skill': return lv.skillCount;
+    default: return lv.total;
+  }
+}

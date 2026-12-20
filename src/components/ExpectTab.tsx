@@ -1,0 +1,300 @@
+import { useMemo, useRef, useState } from 'react';
+import { newIvEntry, type AppData, type ExpectSettings, type IvEntry } from '../model';
+import { POKEMON } from '../data/pokemon';
+import { TYPE_COLOR, TYPE_LABEL, type PokemonType } from '../data/types';
+import { FIELDS, computeIv, defaultSkillLevel, favoriteBerries, favoriteSelectable, isExpert, sortValue, type IvResult } from '../lib/expect';
+import { saveNodeAsPng } from '../lib/saveImage';
+import { IvCard, f0, f1 } from './IvCard';
+import { NumberInput } from './NumberInput';
+import { PokemonPicker } from './PokemonPicker';
+
+interface Props {
+  data: AppData;
+  update: (fn: (d: AppData) => AppData) => void;
+}
+
+type View = 'list' | 'result';
+
+const TYPES = Object.keys(TYPE_LABEL) as PokemonType[];
+
+const SORT_LABEL: Record<ExpectSettings['sortBy'], string> = {
+  total: '総合', berry: 'きのみ', ing: '食材', skill: 'スキル回数', none: '入力順',
+};
+
+const TAP_OPTIONS = [0, 30, 60, 90, 120, 180, 240, 300, 360];
+
+export function ExpectTab({ data, update }: Props) {
+  const [view, setView] = useState<View>('list');
+  const [showImport, setShowImport] = useState(false);
+  const s = data.expect;
+
+  const setIv = (fn: (es: IvEntry[]) => IvEntry[]) => update((d) => ({ ...d, ivEntries: fn(d.ivEntries) }));
+  const patch = (id: string, p: Partial<IvEntry>) => setIv((es) => es.map((e) => (e.id === id ? { ...e, ...p } : e)));
+  const setS = (p: Partial<ExpectSettings>) => update((d) => ({ ...d, expect: { ...d.expect, ...p } }));
+
+  const results = useMemo(() => data.ivEntries.map((e) => computeIv(e, s)), [data.ivEntries, s]);
+  const sorted = useMemo(() => {
+    if (s.sortBy === 'none') return results;
+    return [...results].sort((a, b) => sortValue(b, s) - sortValue(a, s));
+  }, [results, s]);
+
+  const add = (key: string) =>
+    setIv((es) => [...es.map((e) => ({ ...e, collapsed: true })), newIvEntry(key, { skillLevel: defaultSkillLevel(key) })]);
+
+  const importFromTraining = (ids: string[]) => {
+    const src = data.entries.filter((e) => ids.includes(e.id));
+    setIv((es) => [
+      ...es.map((e) => ({ ...e, collapsed: true })),
+      ...src.map((t) => newIvEntry(t.pokemon, { skillLevel: defaultSkillLevel(t.pokemon), currentLv: t.currentLv, targetLv: Math.max(t.targetLv, t.currentLv), memo: t.memo, collapsed: src.length > 1 })),
+    ]);
+    setShowImport(false);
+  };
+
+  // ---- スクショ読み取り
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState<{ done: number; total: number } | null>(null);
+  const [readErrors, setReadErrors] = useState<string[]>([]);
+  const readFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    const { readScreenshot, toIvEntry, explainError } = await import('../lib/screenshot');
+    setReadErrors([]);
+    setReading({ done: 0, total: files.length });
+    const errors: string[] = [];
+    for (let i = 0; i < files.length; i++) {
+      try {
+        const r = await readScreenshot(files[i]);
+        if (!r.speciesName) {
+          errors.push(`${files[i].name}: ポケモンの詳細画面として読み取れませんでした`);
+        } else {
+          const { entry, warnings } = toIvEntry(r);
+          setIv((es) => [...es.map((e) => ({ ...e, collapsed: true })), newIvEntry(entry.pokemon, { ...entry, check: warnings })]);
+        }
+      } catch (err) {
+        errors.push(`${files[i].name}: ${explainError(err)}`);
+        if (/無料枠|有効になっていない|未設定/.test(errors[errors.length - 1])) break;
+      }
+      setReading({ done: i + 1, total: files.length });
+    }
+    setReadErrors(errors);
+    setReading(null);
+    setView('list');
+  };
+
+  const tableRef = useRef<HTMLDivElement>(null);
+  const [saving, setSaving] = useState(false);
+  const saveImage = async () => {
+    if (!tableRef.current) return;
+    setSaving(true);
+    try { await saveNodeAsPng(tableRef.current, 'pokesleep-iv'); } finally { setSaving(false); }
+  };
+
+  const favs = favoriteBerries(s);
+  const selectable = favoriteSelectable(s.fieldIndex);
+  const fieldName = FIELDS.find((f) => f.index === s.fieldIndex)?.name ?? '';
+
+  return (
+    <>
+      <nav className="views">
+        <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>個体リスト<small>{data.ivEntries.length}</small></button>
+        <button type="button" className={view === 'result' ? 'on' : ''} onClick={() => setView('result')}>比較・前提</button>
+      </nav>
+      <main className="layout">
+        <div className="col-main">
+          <section className={'view-list' + (view === 'list' ? ' active' : '')}>
+            <h2>個体リスト <small>性格・サブスキル・メインスキルから1日あたりの期待値を計算</small></h2>
+            <PokemonPicker onPick={(key) => add(key)} />
+            <div className="bulk">
+              <button type="button" className="shot-btn" disabled={!!reading} onClick={() => fileRef.current?.click()}>
+                {reading ? `📷 読み取り中… ${reading.done}/${reading.total}` : '📷 スクショから追加（複数可）'}
+              </button>
+              <input ref={fileRef} type="file" accept="image/*" multiple hidden
+                onChange={(ev) => { const fs = Array.from(ev.target.files ?? []); ev.target.value = ''; readFiles(fs); }} />
+              <button type="button" onClick={() => setShowImport((v) => !v)}>育成リストから取り込む{showImport ? ' ▲' : ' ▼'}</button>
+              {data.ivEntries.length > 0 && (
+                <>
+                  <span className="bulk-sep">表示:</span>
+                  <button type="button" onClick={() => setIv((es) => es.map((e) => ({ ...e, collapsed: true })))}>全部たたむ</button>
+                  <button type="button" onClick={() => setIv((es) => es.map((e) => ({ ...e, collapsed: false })))}>全部ひらく</button>
+                </>
+              )}
+            </div>
+            {readErrors.length > 0 && (
+              <div className="card warn-box">
+                {readErrors.map((m, i) => <div key={i}>{m}</div>)}
+                <button type="button" className="link" onClick={() => setReadErrors([])}>閉じる</button>
+              </div>
+            )}
+            {showImport && (
+              <div className="card import-list">
+                {data.entries.length === 0 ? <p className="muted">育成リストにポケモンがいません。</p> : (
+                  <>
+                    <p className="note">ポケモン・現在Lv・目標Lv・メモをコピーします。性格・サブスキル・スキルLvはコピー後に入力してください。</p>
+                    <ul>
+                      {data.entries.map((t) => {
+                        const p = POKEMON.find((x) => x.key === t.pokemon);
+                        const already = data.ivEntries.some((e) => e.pokemon === t.pokemon && e.currentLv === t.currentLv);
+                        return (
+                          <li key={t.id}>
+                            {p && <span className="type-dot" style={{ background: TYPE_COLOR[p.type] }} />}
+                            <span className="grow">{p?.name ?? t.pokemon} <small className="muted">Lv{t.currentLv}→{t.targetLv}{t.memo ? `・${t.memo}` : ''}</small></span>
+                            {already && <small className="muted">取り込み済み</small>}
+                            <button type="button" className="btn" onClick={() => importFromTraining([t.id])}>取り込む</button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <button type="button" className="link" onClick={() => importFromTraining(data.entries.map((e) => e.id))}>全部取り込む</button>
+                  </>
+                )}
+              </div>
+            )}
+            {results.map((r) => (
+              <IvCard
+                key={r.entry.id}
+                result={r}
+                onChange={(p) => patch(r.entry.id, p)}
+                onRemove={() => { if (confirm(`${r.name} を削除しますか？`)) setIv((es) => es.filter((e) => e.id !== r.entry.id)); }}
+                onDuplicate={() => setIv((es) => {
+                  const i = es.findIndex((e) => e.id === r.entry.id);
+                  return [...es.slice(0, i + 1), { ...r.entry, id: newIvEntry(r.entry.pokemon).id }, ...es.slice(i + 1)];
+                })}
+              />
+            ))}
+            {data.ivEntries.length === 0 && <p className="muted">上の欄にポケモン名を入れて追加するか、育成リストから取り込んでください。</p>}
+          </section>
+        </div>
+
+        <div className="col-side">
+          <section className={'view-result' + (view === 'result' ? ' active' : '')}>
+            <h2>比較リスト</h2>
+            <div className="result-tools">
+              <div className="seg small">
+                {(Object.keys(SORT_LABEL) as ExpectSettings['sortBy'][]).map((k) => (
+                  <button key={k} type="button" className={s.sortBy === k ? 'on' : ''} onClick={() => setS({ sortBy: k })}>{SORT_LABEL[k]}</button>
+                ))}
+              </div>
+              {s.sortBy !== 'none' && (
+                <div className="seg small lv-seg">
+                  <button type="button" className={s.sortLevel === 'current' ? 'on' : ''} onClick={() => setS({ sortLevel: 'current' })}>現在Lvで並替</button>
+                  <button type="button" className={s.sortLevel === 'target' ? 'on' : ''} onClick={() => setS({ sortLevel: 'target' })}>目標Lvで並替</button>
+                </div>
+              )}
+              <button type="button" className="btn" disabled={saving || results.length === 0} onClick={saveImage}>{saving ? '作成中…' : '📷 リストを画像で保存'}</button>
+            </div>
+            <CompareTable ref={tableRef} rows={sorted} s={s} fieldName={fieldName} favs={favs} />
+
+            <h2>計算の前提 <small>全個体に共通</small></h2>
+            <div className="card settings">
+              <label className="sel">
+                <span className="num-label">フィールド</span>
+                <select value={s.fieldIndex} onChange={(ev) => setS({ fieldIndex: Number(ev.target.value) })}>
+                  {FIELDS.map((f) => <option key={f.index} value={f.index}>{f.name}</option>)}
+                </select>
+              </label>
+              <div>
+                <span className="num-label">好きなきのみ{isExpert(s.fieldIndex) ? '（1つ目がメインきのみ）' : ''}</span>
+                {selectable ? (
+                  <div className="fav-row">
+                    {[0, 1, 2].map((i) => (
+                      <select key={i} value={s.favoriteType[i] ?? 'normal'} onChange={(ev) => {
+                        const next = [...s.favoriteType];
+                        next[i] = ev.target.value as PokemonType;
+                        setS({ favoriteType: next });
+                      }}>
+                        {TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+                      </select>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="fav-row">
+                    {favs.map((t) => <span key={t} className="type-badge" style={{ background: TYPE_COLOR[t] }}>{TYPE_LABEL[t]}</span>)}
+                    <small className="muted">（フィールドで決まり）</small>
+                  </div>
+                )}
+              </div>
+              {isExpert(s.fieldIndex) && (
+                <div>
+                  <span className="num-label">EXの効果</span>
+                  <div className="seg small">
+                    {([['berry', 'きのみ'], ['ing', '食材'], ['skill', 'スキル']] as const).map(([k, l]) => (
+                      <button key={k} type="button" className={s.expertEffect === k ? 'on' : ''} onClick={() => setS({ expertEffect: k })}>{l}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <NumberInput label="フィールドボーナス（%）" value={s.fieldBonus} min={0} max={100} step={5} onChange={(v) => setS({ fieldBonus: v ?? 0 })} />
+              <label className="sel">
+                <span className="num-label">睡眠時間（睡眠スコア {Math.round(Math.min(100, (s.sleepHours / 8.5) * 100))}）</span>
+                <select value={s.sleepHours} onChange={(ev) => setS({ sleepHours: Number(ev.target.value) })}>
+                  {Array.from({ length: 12 }, (_, i) => 8.5 - i * 0.5).map((h) => <option key={h} value={h}>{h}時間</option>)}
+                </select>
+              </label>
+              <label className="sel">
+                <span className="num-label">起きている間にタップする間隔</span>
+                <select value={s.tapMinutes} onChange={(ev) => setS({ tapMinutes: Number(ev.target.value) })}>
+                  {TAP_OPTIONS.map((m) => <option key={m} value={m}>{m === 0 ? 'タップしない' : m < 60 ? `${m}分ごと` : `${m / 60}時間ごと`}</option>)}
+                </select>
+              </label>
+              <NumberInput label="他メンバーのおてつだいボーナス数（0〜4）" value={s.helpBonusCount} min={0} max={4} onChange={(v) => setS({ helpBonusCount: v ?? 0 })} />
+              <p className="note">
+                1日（24時間）あたりの期待値です。げんきは睡眠での回復だけで計算し、げんき回復スキルや料理による回復は含めません。
+                食材は料理に使わず、食材そのもののエナジー（フィールドボーナス込み）で換算します。
+                メインスキルは、エナジーチャージ・食材ゲット・食材セレクト・きのみバーストなどエナジーに直結するものだけ総合に加算し、げんき回復・ゆめのかけら・料理系などは回数と効果量の表示だけです。
+                本人のおてつだいボーナスは本人の速度にだけ反映します。
+                計算方法は <a href="https://github.com/nitoyon/pokesleep-tool" target="_blank" rel="noreferrer">nitoyon/pokesleep-tool</a> を利用しています。
+              </p>
+            </div>
+          </section>
+        </div>
+      </main>
+    </>
+  );
+}
+
+interface TableProps { rows: IvResult[]; s: ExpectSettings; fieldName: string; favs: PokemonType[] }
+
+function CompareTable({ ref, rows, s, fieldName, favs }: TableProps & { ref: React.Ref<HTMLDivElement> }) {
+  return (
+    <div className="summary" ref={ref}>
+      <div className="summary-title">
+        個体の期待値（1日あたり）
+        <small>{fieldName}{favs.length ? `（${favs.map((t) => TYPE_LABEL[t]).join('・')}）` : ''} ボーナス{s.fieldBonus}%・睡眠{s.sleepHours}h</small>
+      </div>
+      <div className="table-wrap">
+        <table className="iv-table">
+          <thead>
+            <tr>
+              <th>ポケモン</th><th className="r">Lv</th><th className="r">総合</th><th className="r">きのみ</th><th className="r">食材</th><th className="r">スキル</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && <tr><td colSpan={6} className="muted center">個体がまだありません</td></tr>}
+            {rows.map((r) => {
+              const levels = !r.current || !r.target ? [] : r.entry.targetLv === r.entry.currentLv ? [r.current] : [r.current, r.target];
+              if (levels.length === 0) {
+                return <tr key={r.entry.id}><td className="name">{r.name}</td><td colSpan={5} className="warn">{r.error}</td></tr>;
+              }
+              const key = s.sortLevel === 'current' ? 0 : levels.length - 1;
+              return levels.map((lv, i) => (
+                <tr key={r.entry.id + i} className={i === 0 && levels.length > 1 ? 'iv-first' : ''}>
+                  {i === 0 && (
+                    <td className="name" rowSpan={levels.length}>
+                      {r.type && <span className="type-dot" style={{ background: TYPE_COLOR[r.type] }} />}
+                      {r.name}
+                      <span className="memo-mini">{r.specialty}・{r.skillLabel}{r.entry.memo ? `・${r.entry.memo}` : ''}</span>
+                    </td>
+                  )}
+                  <td className="r nowrap">{lv.level}</td>
+                  <td className={'r' + (i === key && s.sortBy === 'total' ? ' sortkey' : '')}><b>{f0(lv.total)}</b></td>
+                  <td className={'r' + (i === key && s.sortBy === 'berry' ? ' sortkey' : '')}>{f0(lv.berryEnergy)}<span className="memo-mini">{f1(lv.berryCount)}個</span></td>
+                  <td className={'r' + (i === key && s.sortBy === 'ing' ? ' sortkey' : '')}>{f0(lv.ingEnergy)}<span className="memo-mini">{lv.ingredients.map((x) => `${x.short}${f1(x.count)}`).join(' ')}</span></td>
+                  <td className={'r' + (i === key && s.sortBy === 'skill' ? ' sortkey' : '')}>{f1(lv.skillCount)}回<span className="memo-mini">{r.skillConvertible ? f0(lv.skillEnergy) : '換算なし'}</span></td>
+                </tr>
+              ));
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

@@ -1,4 +1,4 @@
-import { emptyData, defaultSettings, type AppData } from '../model';
+import { emptyData, defaultSettings, defaultExpectSettings, type AppData } from '../model';
 import { firebaseConfig } from '../firebase-config';
 
 const LOCAL_KEY = 'pokesleep-training-sim:v1';
@@ -23,6 +23,8 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
   return {
     version: 1,
     entries: Array.isArray(d.entries) ? d.entries : [],
+    ivEntries: Array.isArray(d.ivEntries) ? d.ivEntries : [],
+    expect: { ...defaultExpectSettings(), ...(d.expect ?? {}) },
     inventory: {
       universal: { ...base.inventory.universal, ...(d.inventory?.universal ?? {}) },
       type: { ...(d.inventory?.type ?? {}) },
@@ -44,6 +46,7 @@ export interface CloudUser {
 }
 
 type FB = {
+  app: import('firebase/app').FirebaseApp;
   auth: import('firebase/auth').Auth;
   db: import('firebase/firestore').Firestore;
   authMod: typeof import('firebase/auth');
@@ -64,10 +67,15 @@ function fb(): Promise<FB> {
       const app = initializeApp(firebaseConfig);
       const auth = authMod.getAuth(app);
       const db = fsMod.getFirestore(app);
-      return { auth, db, authMod, fsMod };
+      return { app, auth, db, authMod, fsMod };
     })();
   }
   return fbPromise;
+}
+
+/** 初期化済みの FirebaseApp（スクショ読み取りなどで使う） */
+export async function firebaseApp() {
+  return (await fb()).app;
 }
 
 export async function watchUser(cb: (u: CloudUser | null) => void): Promise<() => void> {
