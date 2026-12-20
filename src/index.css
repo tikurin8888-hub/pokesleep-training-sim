@@ -252,3 +252,9 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .iv-table td { vertical-align: top; }
 .iv-table tr.iv-first td { border-bottom-style: dashed; }
 .iv-table td.sortkey { background: #eef2ff; }
+.check-box { background: #fff4e6; border: 1px solid #ffc078; border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: .82rem; display: grid; gap: 6px; }
+.check-box ul { margin: 0; padding-left: 1.2em; color: var(--warn); }
+.check-box .btn { justify-self: start; }
+.warn-box { border-color: #ffa8a8; background: #fff5f5; color: var(--warn); font-size: .82rem; }
+.shot-btn { font-weight: bold; border-color: var(--brand-2) !important; color: var(--brand-2); }
+.steps { margin: 6px 0 0; padding-left: 1.4em; font-size: .88rem; line-height: 1.7; }

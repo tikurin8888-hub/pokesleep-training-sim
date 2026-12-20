@@ -50,6 +50,36 @@ export function ExpectTab({ data, update }: Props) {
     setShowImport(false);
   };
 
+  // ---- スクショ読み取り
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState<{ done: number; total: number } | null>(null);
+  const [readErrors, setReadErrors] = useState<string[]>([]);
+  const readFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    const { readScreenshot, toIvEntry, explainError } = await import('../lib/screenshot');
+    setReadErrors([]);
+    setReading({ done: 0, total: files.length });
+    const errors: string[] = [];
+    for (let i = 0; i < files.length; i++) {
+      try {
+        const r = await readScreenshot(files[i]);
+        if (!r.speciesName) {
+          errors.push(`${files[i].name}: ポケモンの詳細画面として読み取れませんでした`);
+        } else {
+          const { entry, warnings } = toIvEntry(r);
+          setIv((es) => [...es.map((e) => ({ ...e, collapsed: true })), newIvEntry(entry.pokemon, { ...entry, check: warnings })]);
+        }
+      } catch (err) {
+        errors.push(`${files[i].name}: ${explainError(err)}`);
+        if (/無料枠|有効になっていない|未設定/.test(errors[errors.length - 1])) break;
+      }
+      setReading({ done: i + 1, total: files.length });
+    }
+    setReadErrors(errors);
+    setReading(null);
+    setView('list');
+  };
+
   const tableRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const saveImage = async () => {
@@ -74,6 +104,11 @@ export function ExpectTab({ data, update }: Props) {
             <h2>個体リスト <small>性格・サブスキル・メインスキルから1日あたりの期待値を計算</small></h2>
             <PokemonPicker onPick={(key) => add(key)} />
             <div className="bulk">
+              <button type="button" className="shot-btn" disabled={!!reading} onClick={() => fileRef.current?.click()}>
+                {reading ? `📷 読み取り中… ${reading.done}/${reading.total}` : '📷 スクショから追加（複数可）'}
+              </button>
+              <input ref={fileRef} type="file" accept="image/*" multiple hidden
+                onChange={(ev) => { const fs = Array.from(ev.target.files ?? []); ev.target.value = ''; readFiles(fs); }} />
               <button type="button" onClick={() => setShowImport((v) => !v)}>育成リストから取り込む{showImport ? ' ▲' : ' ▼'}</button>
               {data.ivEntries.length > 0 && (
                 <>
@@ -83,6 +118,12 @@ export function ExpectTab({ data, update }: Props) {
                 </>
               )}
             </div>
+            {readErrors.length > 0 && (
+              <div className="card warn-box">
+                {readErrors.map((m, i) => <div key={i}>{m}</div>)}
+                <button type="button" className="link" onClick={() => setReadErrors([])}>閉じる</button>
+              </div>
+            )}
             {showImport && (
               <div className="card import-list">
                 {data.entries.length === 0 ? <p className="muted">育成リストにポケモンがいません。</p> : (

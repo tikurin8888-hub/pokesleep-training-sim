@@ -1,5 +1,6 @@
 import type { IvEntry } from '../model';
 import { TYPE_COLOR, TYPE_LABEL } from '../data/types';
+import { POKEMON } from '../data/pokemon';
 import { MAX_LEVEL } from '../lib/calc';
 import {
   INGREDIENT_JA, INGREDIENT_TYPES, NATURE_LIST, SUBSKILL_LEVELS, SUBSKILL_LIST,
@@ -71,6 +72,7 @@ export function IvCard({ result, onChange, onRemove, onDuplicate }: Props) {
             {result.type && <span className="type-dot" style={{ background: TYPE_COLOR[result.type] }} />}
             <strong>{result.name}</strong>
             <span className="muted small-note">{result.specialty}</span>
+            {e.check && <span className="warn small-note">要確認</span>}
           </span>
           <span className="compact-line2">
             {c && t ? (
@@ -104,6 +106,20 @@ export function IvCard({ result, onChange, onRemove, onDuplicate }: Props) {
           <button type="button" className="icon" onClick={() => onChange({ collapsed: true })} aria-label="たたむ" title="たたむ">⌃</button>
         </div>
       </div>
+
+      {e.check && (
+        <div className="check-box">
+          <b>📷 スクショから読み取りました。内容を確認してください。</b>
+          {e.check.length > 0 && <ul>{e.check.map((c, i) => <li key={i}>{c}</li>)}</ul>}
+          <label className="sel">
+            <span className="num-label">ポケモン（違う場合は選び直し）</span>
+            <select value={e.pokemon} onChange={(ev) => onChange({ pokemon: ev.target.value, ingredient: 'AAA' })}>
+              {POKEMON.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
+            </select>
+          </label>
+          <button type="button" className="btn" onClick={() => onChange({ check: undefined })}>確認OK</button>
+        </div>
+      )}
 
       <div className="entry-grid">
         <NumberInput label="現在Lv" value={e.currentLv} min={1} max={MAX_LEVEL}

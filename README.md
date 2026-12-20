@@ -43,6 +43,11 @@ python3 scripts/gen-pokemon.py pokemon.json ja.json > src/data/pokemon.ts
 
 Firebase 未設定のときは、データはブラウザ（localStorage）にだけ保存される。
 
+### スクショ読み取り（個体の期待値タブ）
+
+Firebase AI Logic（Gemini Developer API の無料枠）を使う。コンソールの「AI → AI Logic → 始める」で **Gemini Developer API** を選んで有効化する（請求先の登録は不要。無料枠の上限を超えるとエラーになるだけ）。
+モデルは `src/lib/screenshot.ts` の `MODELS` を上から順に試す。
+
 ## 開発
 
 ```sh

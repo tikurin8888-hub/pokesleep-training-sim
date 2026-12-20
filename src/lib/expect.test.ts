@@ -32,3 +32,31 @@ describe('computeIv', () => {
     expect(computeIv(newIvEntry('Nope'), defaultExpectSettings()).ok).toBe(false);
   });
 });
+
+import { toIvEntry, matchIngredientType, matchSpecies } from './screenshot';
+
+describe('スクショ読み取り結果の変換', () => {
+  test('種族・性格・サブスキル・食材を対応づける', () => {
+    const { entry, warnings } = toIvEntry({
+      speciesName: 'リザードン', nickname: 'ひのこ', level: 32, mainSkill: '食材ゲットS', skillLevel: 4,
+      nature: 'さみしがり', subSkills: ['おてつだいスピードM', '食材確率アップＭ', 'スキルレベルアップS', '', ''],
+      ingredients: ['マメミート', 'マメミート', 'げきからハーブ'], confidence: 'high',
+    });
+    expect(entry.pokemon).toBe('Charizard');
+    expect(entry.nature).toBe('Lonely');
+    expect(entry.subSkills).toEqual(['Helping Speed M', 'Ingredient Finder M', 'Skill Level Up S', null, null]);
+    expect(entry.currentLv).toBe(32);
+    expect(entry.skillLevel).toBe(4);
+    expect(entry.memo).toBe('ひのこ');
+    expect(['AAA', 'AAB', 'ABB', 'ABA', 'AAC', 'ABC']).toContain(entry.ingredient);
+    console.log(entry.ingredient, warnings);
+  });
+  test('分からないものは警告', () => {
+    const { warnings } = toIvEntry({ speciesName: 'なぞのポケモン', nickname: '', level: 10, mainSkill: '', skillLevel: 0, nature: '', subSkills: [], ingredients: [], confidence: 'low' });
+    expect(warnings.length).toBeGreaterThan(1);
+  });
+  test('ひらがなでも種族が分かる', () => {
+    expect(matchSpecies('ぴかちゅう')).toBe('Pikachu');
+    expect(matchIngredientType('Bulbasaur', ['あまいミツ', 'あんみんトマト', 'ほっこりポテト'])).toBe('ABC');
+  });
+});

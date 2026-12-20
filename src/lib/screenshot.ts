@@ -1,0 +1,204 @@
+// スクショ（ポケモンの個体詳細画面）を Gemini（Firebase AI Logic）で読み取り、個体データにする
+import type { IvEntry } from '../model';
+import { POKEMON } from '../data/pokemon';
+import { INGREDIENT_JA, NATURE_JA, SKILL_JA, SUBSKILL_JA } from '../data/expectLabels';
+import { defaultSkillLevel, maxSkillLevel, pokemonInfo } from './expect';
+import { MAX_LEVEL } from './calc';
+
+/** Gemini が返す読み取り結果 */
+export interface ScreenshotRead {
+  speciesName: string;
+  nickname: string;
+  level: number;
+  mainSkill: string;
+  skillLevel: number;
+  nature: string;
+  subSkills: string[];
+  ingredients: string[];
+  confidence: string;
+}
+
+/** 試すモデル（上から順に。見つからない・上限のときは次へ） */
+const MODELS = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-flash-lite-latest'];
+
+const toKatakana = (s: string) => s.replace(/[\u3041-\u3096]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
+const norm = (s: string) =>
+  toKatakana(s.normalize('NFKC')).replace(/[\s・()（）]/g, '').toLowerCase();
+
+const byJa = (table: Record<string, string>, ja: string) => {
+  const n = norm(ja);
+  if (!n) return null;
+  const hit = Object.entries(table).find(([, v]) => norm(v) === n);
+  return hit ? hit[0] : null;
+};
+
+/** 種族名（日本語）→ PokemonData.key。スキル・食材が合う候補を優先 */
+export function matchSpecies(name: string, skillJa?: string, ingredientsJa?: string[]): string | null {
+  const n = norm(name);
+  if (!n) return null;
+  let cands = POKEMON.filter((p) => norm(p.name) === n);
+  if (cands.length === 0) cands = POKEMON.filter((p) => norm(p.name).startsWith(n) || n.startsWith(norm(p.name).replace(/\(.*/, '')));
+  if (cands.length <= 1) return cands[0]?.key ?? null;
+  const score = (key: string) => {
+    const info = pokemonInfo(key);
+    if (!info) return 0;
+    let sc = 0;
+    if (skillJa && norm(SKILL_JA[info.skill] ?? '') === norm(skillJa)) sc += 2;
+    const ings = [info.ing1?.name, info.ing2?.name, info.ing3?.name].filter(Boolean).map((x) => norm(INGREDIENT_JA[x!] ?? ''));
+    for (const i of ingredientsJa ?? []) if (ings.includes(norm(i))) sc += 1;
+    if (norm(POKEMON.find((p) => p.key === key)?.name ?? '') === n) sc += 1;
+    return sc;
+  };
+  return [...cands].sort((a, b) => score(b.key) - score(a.key))[0].key;
+}
+
+/** 食材名（Lv1/30/60の順）→ 'AAB' などの食材構成 */
+export function matchIngredientType(key: string, ingredientsJa: string[]): string | null {
+  const info = pokemonInfo(key);
+  if (!info) return null;
+  const letter = (ja: string) => {
+    const n = norm(ja);
+    if (!n) return null;
+    if (info.ing1 && norm(INGREDIENT_JA[info.ing1.name] ?? '') === n) return 'A';
+    if (info.ing2 && norm(INGREDIENT_JA[info.ing2.name] ?? '') === n) return 'B';
+    if (info.ing3 && norm(INGREDIENT_JA[info.ing3.name] ?? '') === n) return 'C';
+    return null;
+  };
+  const l = ingredientsJa.slice(0, 3).map(letter);
+  const s1 = 'A';
+  const s2 = l[1] === 'A' || l[1] === 'B' ? l[1] : null;
+  const s3 = l[2] === 'A' || l[2] === 'B' || l[2] === 'C' ? l[2] : null;
+  if (!s2 && !s3) return null;
+  return s1 + (s2 ?? 'A') + (s3 ?? 'A');
+}
+
+/** 読み取り結果 → 個体データ（と確認が必要な点） */
+export function toIvEntry(r: ScreenshotRead): { entry: Partial<IvEntry> & { pokemon: string }; warnings: string[] } {
+  const warnings: string[] = [];
+  const key = matchSpecies(r.speciesName, r.mainSkill, r.ingredients);
+  if (!key) warnings.push(`ポケモン「${r.speciesName || '?'}」が特定できませんでした`);
+  const pokemon = key ?? POKEMON[0].key;
+  const level = Math.max(1, Math.min(MAX_LEVEL, Math.round(r.level) || 1));
+  const nature = byJa(NATURE_JA, r.nature);
+  if (!nature) warnings.push(`性格「${r.nature || '?'}」が読み取れませんでした`);
+  const subSkills: (string | null)[] = [0, 1, 2, 3, 4].map((i) => {
+    const ja = r.subSkills[i] ?? '';
+    if (!ja.trim()) return null;
+    const k = byJa(SUBSKILL_JA, ja);
+    if (!k) warnings.push(`サブスキル「${ja}」が読み取れませんでした`);
+    return k;
+  });
+  const ingredient = key ? matchIngredientType(key, r.ingredients) : null;
+  if (key && !ingredient) warnings.push('食材構成が読み取れなかったので AAA にしています');
+  const maxSkill = maxSkillLevel(pokemon);
+  const skillLevel = r.skillLevel >= 1 ? Math.min(maxSkill, Math.round(r.skillLevel)) : defaultSkillLevel(pokemon);
+  if (r.confidence === 'low') warnings.push('画像が読み取りにくかったため、内容を確認してください');
+  const memo = r.nickname && norm(r.nickname) !== norm(POKEMON.find((p) => p.key === pokemon)?.name ?? '') ? r.nickname : '';
+  return {
+    entry: {
+      pokemon,
+      currentLv: level,
+      targetLv: Math.max(level, 30),
+      nature: nature ?? 'Serious',
+      subSkills,
+      skillLevel,
+      ingredient: ingredient ?? 'AAA',
+      memo,
+    },
+    warnings,
+  };
+}
+
+/** 画像を長辺1600pxまで縮小して base64(JPEG) にする */
+async function toJpegBase64(file: File): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * scale);
+  canvas.height = Math.round(bmp.height * scale);
+  canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+}
+
+const PROMPT = () => `これはスマホゲーム「Pokémon Sleep（ポケモンスリープ）」のポケモンの個体詳細画面のスクリーンショットです。次の項目を読み取ってJSONで返してください。
+- speciesName: ポケモンの種族名（日本語）。名前欄がニックネームの場合は、画像のポケモンの見た目・きのみ・メインスキル・食材から種族を判断し、次の一覧から選ぶ: ${POKEMON.map((p) => p.name).join('、')}
+- nickname: 名前欄に表示されている文字（そのまま）
+- level: レベル（数字）
+- mainSkill: メインスキル名（例: エナジーチャージS）
+- skillLevel: メインスキルのレベル（数字。読めなければ0）
+- nature: せいかく（例: いじっぱり）
+- subSkills: サブスキル名を解放レベルの低い順（Lv10, 25, 50, 75/70, 100/80 の枠の順）に5つ。未解放（グレー表示や鍵）でも名前が見えていれば入れる。見えない枠は空文字
+- ingredients: 食材名を左から順に3つ（Lv1, Lv30, Lv60 の枠）。見えない・未解放でアイコンだけの場合も食材名が分かれば入れる。分からなければ空文字
+- confidence: 読み取りの確かさ high / medium / low
+該当する画面でなければ speciesName を空文字にしてください。`;
+
+let modelCache: { name: string; model: import('firebase/ai').GenerativeModel }[] | null = null;
+
+async function getModels() {
+  if (modelCache) return modelCache;
+  const [{ firebaseApp }, ai] = await Promise.all([import('./storage'), import('firebase/ai')]);
+  const app = await firebaseApp();
+  const instance = ai.getAI(app, { backend: new ai.GoogleAIBackend() });
+  const S = ai.Schema;
+  const schema = S.object({
+    properties: {
+      speciesName: S.string(),
+      nickname: S.string(),
+      level: S.integer(),
+      mainSkill: S.string(),
+      skillLevel: S.integer(),
+      nature: S.string(),
+      subSkills: S.array({ items: S.string() }),
+      ingredients: S.array({ items: S.string() }),
+      confidence: S.enumString({ enum: ['high', 'medium', 'low'] }),
+    },
+  });
+  modelCache = MODELS.map((name) => ({
+    name,
+    model: ai.getGenerativeModel(instance, {
+      model: name,
+      generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0 },
+    }),
+  }));
+  return modelCache;
+}
+
+/** 1枚読み取る */
+export async function readScreenshot(file: File): Promise<ScreenshotRead> {
+  const data = await toJpegBase64(file);
+  const models = await getModels();
+  let lastErr: unknown = null;
+  for (const m of models) {
+    try {
+      const res = await m.model.generateContent([PROMPT(), { type: 'inlineData', inlineData: { mimeType: 'image/jpeg', data } }]);
+      const json = JSON.parse(res.response.text()) as Partial<ScreenshotRead>;
+      return {
+        speciesName: json.speciesName ?? '',
+        nickname: json.nickname ?? '',
+        level: Number(json.level) || 0,
+        mainSkill: json.mainSkill ?? '',
+        skillLevel: Number(json.skillLevel) || 0,
+        nature: json.nature ?? '',
+        subSkills: json.subSkills ?? [],
+        ingredients: json.ingredients ?? [],
+        confidence: json.confidence ?? 'medium',
+      };
+    } catch (e) {
+      lastErr = e;
+      const msg = String((e as Error)?.message ?? e);
+      // モデルが無い・上限超え・一時エラーのときだけ次のモデルを試す
+      if (!/404|not found|429|quota|exhausted|503|unavailable|overloaded/i.test(msg)) break;
+    }
+  }
+  throw lastErr;
+}
+
+/** エラーを日本語の説明にする */
+export function explainError(e: unknown): string {
+  const msg = String((e as Error)?.message ?? e);
+  if (/api-not-enabled|firebasevertexai|firebaseml|AI Logic|has not been used|SERVICE_DISABLED|PERMISSION_DENIED/i.test(msg))
+    return 'Firebase で AI Logic（Gemini Developer API）がまだ有効になっていないようです。設定手順はデータタブにあります。';
+  if (/429|quota|exhausted/i.test(msg)) return '今日の無料枠の上限に達したようです。時間をおいて試してください。';
+  if (/Firebase が未設定/.test(msg)) return 'Firebase が未設定のため読み取りできません。';
+  return '読み取りに失敗しました: ' + msg.slice(0, 200);
+}

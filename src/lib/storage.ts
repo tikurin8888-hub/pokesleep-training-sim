@@ -46,6 +46,7 @@ export interface CloudUser {
 }
 
 type FB = {
+  app: import('firebase/app').FirebaseApp;
   auth: import('firebase/auth').Auth;
   db: import('firebase/firestore').Firestore;
   authMod: typeof import('firebase/auth');
@@ -66,10 +67,15 @@ function fb(): Promise<FB> {
       const app = initializeApp(firebaseConfig);
       const auth = authMod.getAuth(app);
       const db = fsMod.getFirestore(app);
-      return { auth, db, authMod, fsMod };
+      return { app, auth, db, authMod, fsMod };
     })();
   }
   return fbPromise;
+}
+
+/** 初期化済みの FirebaseApp（スクショ読み取りなどで使う） */
+export async function firebaseApp() {
+  return (await fb()).app;
 }
 
 export async function watchUser(cb: (u: CloudUser | null) => void): Promise<() => void> {

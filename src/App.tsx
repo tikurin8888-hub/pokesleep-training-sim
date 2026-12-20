@@ -303,6 +303,15 @@ function DataTab({ data, onImport, user }: { data: AppData; onImport: (d: AppDat
         )}
       </section>
       <section className="card">
+        <h2>スクショ読み取りの準備（最初に1回だけ）</h2>
+        <p>「個体の期待値」タブのスクショ読み取りは、Firebase の AI Logic（Gemini Developer API の無料枠）を使います。支払い方法を登録しない限り料金はかかりません。</p>
+        <ol className="steps">
+          <li><a href="https://console.firebase.google.com/project/pokesleep-training-sim/ailogic" target="_blank" rel="noreferrer">Firebase コンソールの AI Logic</a> を開く（左メニューの「AI」→「AI Logic」）</li>
+          <li>「始める（Get started）」を押し、<b>Gemini Developer API</b> を選んで有効にする（請求先の登録は不要）</li>
+          <li>このアプリに戻ってスクショを選ぶ</li>
+        </ol>
+      </section>
+      <section className="card">
         <h2>ファイルでバックアップ</h2>
         <p>ログインしなくても、JSONファイルで書き出し・読み込みができます。</p>
         <div className="row-btns">
