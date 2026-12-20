@@ -209,3 +209,6 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .entry-name { flex-wrap: wrap; row-gap: 2px; }
 .entry-name strong { flex: none; overflow: visible; }
 @media (max-width: 599px) { .top h1 { font-size: .92rem; } }
+.ticket-input { width: 260px; }
+.small-note { font-size: .75rem; }
+.result-tools .seg { flex-basis: 100%; }

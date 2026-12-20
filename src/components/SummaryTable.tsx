@@ -10,12 +10,13 @@ interface Props {
   ownedShards: number;
   /** 万能アメ・タイプアメの割当を表示する */
   showAlloc: boolean;
+  napTickets: number;
 }
 
 const METHOD_SHORT = { normal: '通常', mini: 'ミニ', boost: 'アメブ' } as const;
 const short = (c: CandyCounts, p: string) => (['L', 'M', 'S'] as const).filter((s) => c[s] > 0).map((s) => `${p}${s}${c[s]}`);
 
-export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTable({ computed, expMode, showOff, ownedShards, showAlloc }, ref) {
+export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTable({ computed, expMode, showOff, ownedShards, showAlloc, napTickets }, ref) {
   const rows = computed.rows.filter((r) => showOff || r.entry.enabled);
   const t = computed.totals;
   return (
@@ -33,7 +34,7 @@ export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTa
               {showAlloc && <th>割当</th>}
               <th className="r">不足</th>
               <th className="r">かけら</th>
-              <th className="r">{EXP_MODE_LABEL[expMode]}</th>
+              <th className="r">{expMode === 'napTicket' ? `島チケ${napTickets}枚` : expMode === 'napFull' ? '島チケフル' : EXP_MODE_LABEL[expMode]}</th>
             </tr>
           </thead>
           <tbody>

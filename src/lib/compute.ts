@@ -6,12 +6,13 @@ import { allocate, calcCandy, napDays, sleepDays, type Allocation, type CandyRes
 
 export const POKEMON_BY_KEY = new Map(POKEMON.map((p) => [p.key, p]));
 
-export type ExpMode = 'sleep' | 'incense' | 'nap' | 'napTicket';
+export type ExpMode = 'sleep' | 'incense' | 'nap' | 'napTicket' | 'napFull';
 export const EXP_MODE_LABEL: Record<ExpMode, string> = {
   sleep: '通常睡眠',
   incense: 'おこう',
   nap: 'おひるね島',
   napTicket: '島＋チケット',
+  napFull: '島＋チケフル',
 };
 
 export interface Row {
@@ -25,6 +26,8 @@ export interface Row {
   incense: SleepResult;
   nap: number;
   napTicket: number;
+  /** ずっとチケットを使った場合の日数 */
+  napFull: number;
 }
 
 export interface Totals {
@@ -67,6 +70,7 @@ export function compute(data: AppData): Computed {
       incense: sleepDays(exp, n, s, 'everyday'),
       nap: napDays(exp, n, 0),
       napTicket: napDays(exp, n, s.napTickets),
+      napFull: napDays(exp, n, Infinity),
     };
   });
   const on = rows.filter((r) => r.entry.enabled && r.candy.valid);
@@ -97,6 +101,8 @@ export function expModeText(r: Row, mode: ExpMode): string {
       return `${fmtDays(r.nap)}`;
     case 'napTicket':
       return `${fmtDays(r.napTicket)}`;
+    case 'napFull':
+      return `${fmtDays(r.napFull)}・${fullTickets(r.napFull)}枚`;
   }
 }
 
@@ -106,3 +112,6 @@ export function fmtDays(d: number) {
 }
 
 export const fmt = (n: number) => n.toLocaleString('ja-JP');
+
+/** ずっとチケットを使うときに必要な枚数（1枚=7日） */
+export const fullTickets = (days: number) => (isFinite(days) ? Math.max(1, Math.ceil(days / 7 - 1e-9)) : 0);

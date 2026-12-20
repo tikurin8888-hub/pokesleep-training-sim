@@ -56,6 +56,10 @@ describe('sleepDays', () => {
 });
 
 describe('napDays', () => {
+  it('チケットフル = 十分な枚数を使った場合と同じ', () => {
+    expect(napDays(20000, 'none', Infinity)).toBe(napDays(20000, 'none', 99));
+    expect(napDays(20000, 'none', Infinity)).toBeCloseTo(20000 / 600, 5);
+  });
   it('チケットありは速い', () => {
     expect(napDays(10000, 'none', 1)).toBeLessThan(napDays(10000, 'none', 0));
   });

@@ -122,7 +122,7 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
           <div className="kv wide sleep">
             <span>EXP {fmt(candy.exp)} を寝て稼ぐと</span>
             <b>
-              {(['sleep', 'incense', 'nap', 'napTicket'] as ExpMode[]).map((m) => (
+              {(['sleep', 'incense', 'nap', 'napTicket', 'napFull'] as ExpMode[]).map((m) => (
                 <span key={m} className={'chip' + (m === expMode ? ' on' : '')}>
                   {m === 'sleep' && incenseOnGsd ? '通常睡眠(GSDおこう)' : m === 'napTicket' ? `島＋チケ${napTickets}枚` : EXP_MODE_LABEL[m]}{' '}
                   {expModeText(row, m)}

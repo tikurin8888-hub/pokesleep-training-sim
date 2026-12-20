@@ -234,16 +234,21 @@ export default function App() {
                       <button key={m} type="button" className={expMode === m ? 'on' : ''} onClick={() => setExpMode(m)}>{EXP_MODE_LABEL[m]}</button>
                     ))}
                   </div>
+                  {expMode === 'napTicket' && (
+                    <NumberInput className="ticket-input" label="リラックスチケット枚数（1枚=7日間EXP4倍）" value={s.napTickets} min={0} max={99}
+                      onChange={(v) => setSettings({ napTickets: v ?? 0 })} />
+                  )}
+                  {expMode === 'napFull' && <span className="muted small-note">島にいる間ずっとチケットを使った場合（カッコ内は必要枚数）</span>}
                   <label className="check"><input type="checkbox" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} />OFFも表示</label>
                   <button type="button" className="btn" disabled={saving} onClick={saveImage}>{saving ? '作成中…' : '📷 リストを画像で保存'}</button>
                 </div>
-                <SummaryTable ref={tableRef} computed={computed} expMode={expMode} showOff={showOff} ownedShards={s.ownedShards} showAlloc={s.useUniversal || s.useTypeCandy} />
+                <SummaryTable ref={tableRef} computed={computed} expMode={expMode} showOff={showOff} ownedShards={s.ownedShards} showAlloc={s.useUniversal || s.useTypeCandy} napTickets={s.napTickets} />
 
                 <h2>計算の設定</h2>
                 <div className="card settings">
                   <NumberInput label="手持ちのゆめのかけら" value={s.ownedShards} max={999999999} step={1000} onChange={(v) => setSettings({ ownedShards: v ?? 0 })} />
                   <NumberInput label="睡眠EXPボーナス持ちの数（チーム内）" value={s.sleepExpBonus} max={5} onChange={(v) => setSettings({ sleepExpBonus: v ?? 0 })} />
-                  <NumberInput label="おひるね島で使うチケット枚数（1枚=7日間EXP4倍）" value={s.napTickets} min={0} max={99} onChange={(v) => setSettings({ napTickets: v ?? 0 })} />
+                  <NumberInput label="おひるね島で使うリラックスチケット枚数（1枚=7日間EXP4倍）" value={s.napTickets} min={0} max={99} onChange={(v) => setSettings({ napTickets: v ?? 0 })} />
                   <label className="check">
                     <input type="checkbox" checked={s.incenseOnGsd} onChange={(e) => setSettings({ incenseOnGsd: e.target.checked })} />
                     通常睡眠でも GSD の3日間だけ せいちょうのおこうを使う
