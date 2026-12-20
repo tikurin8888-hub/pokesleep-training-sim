@@ -1,4 +1,4 @@
-import { emptyData, defaultSettings, type AppData } from '../model';
+import { emptyData, defaultSettings, defaultExpectSettings, type AppData } from '../model';
 import { firebaseConfig } from '../firebase-config';
 
 const LOCAL_KEY = 'pokesleep-training-sim:v1';
@@ -23,6 +23,8 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
   return {
     version: 1,
     entries: Array.isArray(d.entries) ? d.entries : [],
+    ivEntries: Array.isArray(d.ivEntries) ? d.ivEntries : [],
+    expect: { ...defaultExpectSettings(), ...(d.expect ?? {}) },
     inventory: {
       universal: { ...base.inventory.universal, ...(d.inventory?.universal ?? {}) },
       type: { ...(d.inventory?.type ?? {}) },

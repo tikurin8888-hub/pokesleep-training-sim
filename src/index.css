@@ -224,3 +224,31 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .method-chip { font-size: .68rem; font-weight: bold; border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; }
 .collapse-btn { display: block; width: 100%; margin-top: 8px; background: none; border: 0; color: var(--brand-2); font-size: .8rem; padding: 4px; }
 .bulk-sep { margin-left: 6px; }
+
+/* 個体の期待値タブ */
+.sel { display: block; min-width: 0; }
+.sel select, .fav-row select { width: 100%; font-size: 16px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+.sel-static { display: block; padding: 7px 2px; font-size: .9rem; font-weight: bold; }
+.entry-grid .wide2 { grid-column: span 2; }
+@media (min-width: 560px) { .entry-grid .wide2 { grid-column: span 1; } }
+.sub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; margin-top: 8px; }
+@media (min-width: 560px) { .sub-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.sub.sub-gold select { border-color: #f0c040; background: #fff9e6; }
+.sub.sub-blue select { border-color: #74a7f5; background: #eef5ff; }
+.iv-result { flex-direction: column; gap: 8px; }
+.iv-level + .iv-level { border-top: 1px dashed var(--line); padding-top: 8px; }
+.iv-level-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.iv-total { margin-left: auto; }
+.iv-total b { font-size: 1.1rem; color: var(--brand); }
+.iv-kvs { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.iv-kvs .kv b { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.fav-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.fav-row select { flex: 1; width: auto; }
+.import-list ul { list-style: none; margin: 0; padding: 0; }
+.import-list li { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: .85rem; }
+.import-list .grow { flex: 1; min-width: 0; }
+.import-list .btn { padding: 4px 10px; font-size: .78rem; }
+.lv-seg { flex: 1 1 200px !important; }
+.iv-table td { vertical-align: top; }
+.iv-table tr.iv-first td { border-bottom-style: dashed; }
+.iv-table td.sortkey { background: #eef2ff; }

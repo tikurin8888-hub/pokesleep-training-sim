@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { toPng } from 'html-to-image';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { newEntry, type AppData, type Entry, type Method, type Settings } from './model';
 import { compute, EXP_MODE_LABEL, fmt, type ExpMode } from './lib/compute';
 import { cloudAvailable, loadLocal, normalize, saveCloud, saveLocal, signIn, signOutCloud, watchCloud, watchUser, type CloudUser } from './lib/storage';
@@ -9,8 +8,12 @@ import { NumberInput } from './components/NumberInput';
 import { PokemonPicker } from './components/PokemonPicker';
 import { SummaryTable } from './components/SummaryTable';
 import { MAX_LEVEL, METHOD_INFO } from './lib/calc';
+import { saveNodeAsPng } from './lib/saveImage';
 
-type Tab = 'training' | 'data';
+
+const ExpectTab = lazy(() => import('./components/ExpectTab').then((m) => ({ default: m.ExpectTab })));
+
+type Tab = 'training' | 'expect' | 'data';
 type View = 'list' | 'candy' | 'result';
 type SyncState = 'local' | 'syncing' | 'synced' | 'error';
 
@@ -108,23 +111,9 @@ export default function App() {
     const node = tableRef.current;
     if (!node) return;
     setSaving(true);
-    node.classList.add('capturing');
     try {
-      const url = await toPng(node, { pixelRatio: 2, backgroundColor: '#ffffff' });
-      const name = `pokesleep-${new Date().toISOString().slice(0, 10)}.png`;
-      const blob = await (await fetch(url)).blob();
-      const file = new File([blob], name, { type: 'image/png' });
-      const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-      if (/iPhone|iPad|Android/i.test(navigator.userAgent) && nav.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file] }).catch(() => {});
-      } else {
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = name;
-        a.click();
-      }
+      await saveNodeAsPng(node);
     } finally {
-      node.classList.remove('capturing');
       setSaving(false);
     }
   };
@@ -157,6 +146,7 @@ export default function App() {
         </div>
         <nav className="tabs">
           <button type="button" className={tab === 'training' ? 'on' : ''} onClick={() => setTab('training')}>育成計算</button>
+          <button type="button" className={tab === 'expect' ? 'on' : ''} onClick={() => setTab('expect')}>個体の期待値</button>
           <button type="button" className={tab === 'data' ? 'on' : ''} onClick={() => setTab('data')}>データ</button>
         </nav>
       </header>
@@ -266,6 +256,12 @@ export default function App() {
             </div>
           </main>
         </>
+      )}
+
+      {tab === 'expect' && (
+        <Suspense fallback={<p className="muted center">読み込み中…</p>}>
+          <ExpectTab data={data} update={update} />
+        </Suspense>
       )}
 
       {tab === 'data' && <DataTab data={data} onImport={(d) => update(() => d)} user={user} />}
