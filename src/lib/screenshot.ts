@@ -15,6 +15,8 @@ export interface ScreenshotRead {
   nature: string;
   subSkills: string[];
   ingredients: string[];
+  /** 食材アイコン右下の個数（x2 など。Lv1/30/60の順、読めなければ0） */
+  ingredientCounts?: number[];
   confidence: string;
 }
 
@@ -53,7 +55,7 @@ export function matchSpecies(name: string, skillJa?: string, ingredientsJa?: str
 }
 
 /** 食材名（Lv1/30/60の順）→ 'AAB' などの食材構成 */
-export function matchIngredientType(key: string, ingredientsJa: string[]): string | null {
+export function matchIngredientType(key: string, ingredientsJa: string[], counts: number[] = []): string | null {
   const info = pokemonInfo(key);
   if (!info) return null;
   const letter = (ja: string) => {
@@ -64,7 +66,19 @@ export function matchIngredientType(key: string, ingredientsJa: string[]): strin
     if (info.ing3 && norm(INGREDIENT_JA[info.ing3.name] ?? '') === n) return 'C';
     return null;
   };
-  const l = ingredientsJa.slice(0, 3).map(letter);
+  const l = [0, 1, 2].map((i) => letter(ingredientsJa[i] ?? ''));
+  // 名前が読めない枠は、個数から候補が1つに決まれば採用（例: Lv30枠で x4 → c2 が4の食材）
+  const byCount = (slot: 1 | 2, n: number) => {
+    if (!n) return null;
+    const field = slot === 1 ? 'c2' : 'c3';
+    const cands = (slot === 1 ? (['A', 'B'] as const) : (['A', 'B', 'C'] as const)).filter((x) => {
+      const ing = x === 'A' ? info.ing1 : x === 'B' ? info.ing2 : info.ing3;
+      return (ing as Record<string, unknown> | undefined)?.[field] === n;
+    });
+    return cands.length === 1 ? cands[0] : null;
+  };
+  if (!l[1]) l[1] = byCount(1, Number(counts[1]) || 0);
+  if (!l[2]) l[2] = byCount(2, Number(counts[2]) || 0);
   const s1 = 'A';
   const s2 = l[1] === 'A' || l[1] === 'B' ? l[1] : null;
   const s3 = l[2] === 'A' || l[2] === 'B' || l[2] === 'C' ? l[2] : null;
@@ -88,7 +102,7 @@ export function toIvEntry(r: ScreenshotRead): { entry: Partial<IvEntry> & { poke
     if (!k) warnings.push(`サブスキル「${ja}」が読み取れませんでした`);
     return k;
   });
-  const ingredient = key ? matchIngredientType(key, r.ingredients) : null;
+  const ingredient = key ? matchIngredientType(key, r.ingredients, r.ingredientCounts) : null;
   if (key && !ingredient) warnings.push('食材構成が読み取れなかったので AAA にしています');
   const maxSkill = maxSkillLevel(pokemon);
   const skillLevel = r.skillLevel >= 1 ? Math.min(maxSkill, Math.round(r.skillLevel)) : defaultSkillLevel(pokemon);
@@ -128,7 +142,8 @@ const PROMPT = () => `これはスマホゲーム「Pokémon Sleep（ポケモ�
 - skillLevel: メインスキルのレベル（数字。読めなければ0）
 - nature: せいかく（例: いじっぱり）
 - subSkills: サブスキル名を解放レベルの低い順（Lv10, 25, 50, 75/70, 100/80 の枠の順）に5つ。未解放（グレー表示や鍵）でも名前が見えていれば入れる。見えない枠は空文字
-- ingredients: 食材名を左から順に3つ（Lv1, Lv30, Lv60 の枠）。見えない・未解放でアイコンだけの場合も食材名が分かれば入れる。分からなければ空文字
+- ingredients: 食材名を左から順に3つ（Lv1, Lv30, Lv60 の枠）。画面には名前が出ずアイコンだけなので、アイコンの見た目から次の一覧で選ぶ: ${Object.values(INGREDIENT_JA).join('、')}。一部が隠れていても分かれば入れる。分からなければ空文字
+- ingredientCounts: 各食材アイコン右下の個数（x2 なら 2）を左から3つ。読めなければ0
 - confidence: 読み取りの確かさ high / medium / low
 該当する画面でなければ speciesName を空文字にしてください。`;
 
@@ -174,6 +189,7 @@ async function getModels(onStage?: Stage) {
       nature: S.string(),
       subSkills: S.array({ items: S.string() }),
       ingredients: S.array({ items: S.string() }),
+      ingredientCounts: S.array({ items: S.integer() }),
       confidence: S.enumString({ enum: ['high', 'medium', 'low'] }),
     },
   });
@@ -207,6 +223,7 @@ export async function readScreenshot(file: File, onStage?: Stage): Promise<Scree
         nature: json.nature ?? '',
         subSkills: json.subSkills ?? [],
         ingredients: json.ingredients ?? [],
+        ingredientCounts: (json.ingredientCounts ?? []).map((n) => Number(n) || 0),
         confidence: json.confidence ?? 'medium',
       };
     } catch (e) {
