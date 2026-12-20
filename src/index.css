@@ -199,3 +199,13 @@ tfoot td { font-weight: bold; border-bottom: 0; border-top: 2px solid var(--ink)
 }
 .summary-title { font-weight: bold; font-size: .85rem; margin: 2px 4px 4px; }
 .summary-title small { font-weight: normal; color: var(--muted); margin-left: 6px; }
+
+.evo-to { font-size: .78rem; color: var(--brand-2); font-weight: bold; white-space: nowrap; }
+td .evo-to { margin-left: 3px; font-size: .7rem; }
+.evo-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 10px; margin: 0 0 8px; padding: 6px 8px; border-radius: 8px; background: var(--bg); }
+.evo-row.on { background: #eef2ff; }
+.evo-row select { font-size: 16px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; max-width: 100%; }
+.evo-row .evo-candy { width: 170px; }
+.entry-name { flex-wrap: wrap; row-gap: 2px; }
+.entry-name strong { flex: none; overflow: visible; }
+@media (max-width: 599px) { .top h1 { font-size: .92rem; } }

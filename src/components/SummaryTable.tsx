@@ -48,6 +48,7 @@ export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTa
                   <td className="name">
                     {r.pokemon && <span className="type-dot" style={{ background: TYPE_COLOR[r.pokemon.type] }} />}
                     {r.pokemon?.name ?? r.entry.pokemon}
+                    {r.evo.length > 0 && <span className="evo-to">→{r.evo[r.evo.length - 1].to.name}</span>}
                     {r.entry.memo && <small className="memo-mini">{r.entry.memo}</small>}
                   </td>
                   <td className="nowrap">{r.entry.currentLv}→{r.entry.targetLv}</td>

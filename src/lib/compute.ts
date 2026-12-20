@@ -1,6 +1,7 @@
 import { POKEMON } from '../data/pokemon';
 import type { PokemonData } from '../data/types';
 import type { AppData, Entry, Inventory } from '../model';
+import { defaultEvolutionTarget, evolutionPath, type EvoStep } from '../data/evolution';
 import { allocate, calcCandy, napDays, sleepDays, type Allocation, type CandyResult, type SleepResult } from './calc';
 
 export const POKEMON_BY_KEY = new Map(POKEMON.map((p) => [p.key, p]));
@@ -17,6 +18,8 @@ export interface Row {
   entry: Entry;
   pokemon: PokemonData | undefined;
   candy: CandyResult;
+  /** 進化させる場合の道のり（進化しないなら空） */
+  evo: EvoStep[];
   alloc: Allocation | undefined;
   sleep: SleepResult;
   incense: SleepResult;
@@ -44,7 +47,9 @@ export interface Computed {
 export function compute(data: AppData): Computed {
   const base = data.entries.map((entry) => {
     const pokemon = POKEMON_BY_KEY.get(entry.pokemon);
-    return { entry, pokemon, candy: calcCandy(entry, pokemon) };
+    const evo = entry.evolve && pokemon ? evolutionPath(pokemon, entry.evolveTo ?? defaultEvolutionTarget(pokemon)) : [];
+    const evoCandy = evo.length ? entry.evolveCandy ?? evo.reduce((a, s) => a + s.candy, 0) : 0;
+    return { entry, pokemon, evo, candy: calcCandy(entry, pokemon, evoCandy) };
   });
   const { byId, remaining } = allocate(
     base.map((b) => ({ id: b.entry.id, type: b.pokemon?.type, shortage: b.candy.shortage, enabled: b.entry.enabled })),

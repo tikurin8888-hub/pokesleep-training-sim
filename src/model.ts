@@ -17,6 +17,12 @@ export interface Entry {
   method: Method;
   enabled: boolean;
   memo: string;
+  /** 進化させる（進化に必要なアメも加算） */
+  evolve?: boolean;
+  /** 進化先（PokemonData.key）。null なら既定（最終進化） */
+  evolveTo?: string | null;
+  /** 進化アメの手入力（null なら自動） */
+  evolveCandy?: number | null;
 }
 
 export interface Inventory {

@@ -68,20 +68,25 @@ export interface CandyResult {
   valid: boolean;
   /** 目標までの必要EXP */
   exp: number;
-  /** 必要アメ */
+  /** 必要アメ（レベル上げ＋進化） */
   candy: number;
+  /** うちレベル上げに使うアメ */
+  levelCandy: number;
+  /** うち進化に使うアメ */
+  evoCandy: number;
   /** 必要ゆめのかけら */
   shards: number;
   /** 手持ちアメを引いた不足数 */
   shortage: number;
 }
 
-export function calcCandy(entry: Entry, pokemon: PokemonData | undefined): CandyResult {
-  const empty: CandyResult = { valid: false, exp: 0, candy: 0, shards: 0, shortage: 0 };
+export function calcCandy(entry: Entry, pokemon: PokemonData | undefined, evoCandy = 0): CandyResult {
+  const empty: CandyResult = { valid: false, exp: 0, candy: 0, levelCandy: 0, evoCandy: 0, shards: 0, shortage: 0 };
   if (!pokemon) return empty;
   const src = clampLv(entry.currentLv);
   const dst = clampLv(entry.targetLv);
-  if (dst <= src) return { ...empty, valid: true };
+  const own = Math.max(0, entry.ownCandy || 0);
+  if (dst <= src) return { ...empty, valid: true, candy: evoCandy, evoCandy, shortage: Math.max(0, evoCandy - own) };
 
   const firstLevelExp = expBetween(src, src + 1, pokemon.exp);
   const toNext = entry.expToNext == null ? firstLevelExp : Math.max(1, Math.min(firstLevelExp, entry.expToNext));
@@ -100,7 +105,8 @@ export function calcCandy(entry: Entry, pokemon: PokemonData | undefined): Candy
     shards += SHARDS_PER_CANDY[lv + 1] * c * shardMul;
     carry = per * c - need;
   }
-  return { valid: true, exp, candy, shards, shortage: Math.max(0, candy - Math.max(0, entry.ownCandy || 0)) };
+  const total = candy + evoCandy;
+  return { valid: true, exp, candy: total, levelCandy: candy, evoCandy, shards, shortage: Math.max(0, total - own) };
 }
 
 // ---------------------------------------------------------------- 睡眠

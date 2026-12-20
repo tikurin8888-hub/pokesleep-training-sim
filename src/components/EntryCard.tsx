@@ -1,5 +1,6 @@
 import type { Entry, Method, Nature } from '../model';
 import { TYPE_COLOR, TYPE_LABEL } from '../data/types';
+import { defaultEvolutionTarget, evolutionTargets } from '../data/evolution';
 import { MAX_LEVEL, METHOD_INFO, NATURE_LABEL, expBetween, type CandyCounts } from '../lib/calc';
 import { EXP_MODE_LABEL, expModeText, fmt, type ExpMode, type Row } from '../lib/compute';
 import { NumberInput } from './NumberInput';
@@ -25,6 +26,10 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
   const levelExp = p ? expBetween(e.currentLv, e.currentLv + 1, p.exp) : 0;
   const allocParts = alloc ? [...countsText(alloc.type, 'タイプ'), ...countsText(alloc.universal, '万能')] : [];
   const typeName = p ? TYPE_LABEL[p.type] : '';
+  const targets = p ? evolutionTargets(p) : [];
+  const targetKey = e.evolveTo ?? (p ? defaultEvolutionTarget(p) : null);
+  const autoEvoCandy = row.evo.reduce((a, s) => a + s.candy, 0);
+  const evoUncertain = row.evo.some((s) => s.uncertain);
 
   return (
     <div className={'card entry' + (e.enabled ? '' : ' off')}>
@@ -36,6 +41,7 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
         <div className="entry-name">
           <span className="order">{index + 1}</span>
           <strong>{p?.name ?? e.pokemon}</strong>
+          {row.evo.length > 0 && <span className="evo-to">→ {row.evo[row.evo.length - 1].to.name}</span>}
           {p && <span className="type-badge" style={{ background: TYPE_COLOR[p.type] }}>{typeName}</span>}
         </div>
         <div className="entry-tools">
@@ -53,6 +59,29 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
           </button>
         ))}
       </div>
+
+      {targets.length > 0 && (
+        <div className={'evo-row' + (e.evolve ? ' on' : '')}>
+          <label className="check">
+            <input type="checkbox" checked={!!e.evolve} onChange={(ev) => onChange({ evolve: ev.target.checked })} />
+            進化させる
+          </label>
+          {e.evolve && (
+            <>
+              <select value={targetKey ?? ''} onChange={(ev) => onChange({ evolveTo: ev.target.value, evolveCandy: null })}>
+                {targets.map((t) => (
+                  <option key={t.target.key} value={t.target.key}>
+                    {t.target.name}（アメ{t.steps.map((s) => s.candy).join('+')}{t.steps.length > 1 ? `=${t.steps.reduce((a, s) => a + s.candy, 0)}` : ''}）
+                  </option>
+                ))}
+              </select>
+              <NumberInput className="evo-candy" label={evoUncertain && e.evolveCandy == null ? '進化アメ（推定値・要確認）' : '進化アメ'}
+                value={e.evolveCandy ?? null} allowEmpty placeholder={String(autoEvoCandy)} min={0} max={9999} step={10}
+                onChange={(v) => onChange({ evolveCandy: v })} />
+            </>
+          )}
+        </div>
+      )}
 
       <div className="entry-grid">
         <NumberInput label="現在Lv" value={e.currentLv} min={1} max={MAX_LEVEL - 1}
@@ -75,7 +104,8 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
 
       {candy.valid ? (
         <div className="entry-result">
-          <div className="kv"><span>必要アメ</span><b>{fmt(candy.candy)}</b></div>
+          <div className="kv"><span>必要アメ</span><b>{fmt(candy.candy)}</b>
+            {candy.evoCandy > 0 && <small className="muted">（Lv {fmt(candy.levelCandy)}＋進化 {fmt(candy.evoCandy)}）</small>}</div>
           <div className="kv"><span>不足</span><b className={candy.shortage > 0 ? 'warn' : 'ok'}>{fmt(candy.shortage)}</b></div>
           <div className="kv"><span>ゆめのかけら</span><b>{fmt(candy.shards)}</b></div>
           {alloc && (alloc.gained > 0 || candy.shortage > 0) && (

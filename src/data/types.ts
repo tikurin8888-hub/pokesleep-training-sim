@@ -15,6 +15,12 @@ export interface PokemonData {
   type: PokemonType;
   exp: ExpType;
   ancestor: number | null;
+  /** これまでの進化回数 */
+  evoCount: number;
+  /** 残りの進化回数 */
+  evoLeft: number;
+  /** フォルム（アローラ・ヒスイ・サイズ違いなど） */
+  form: string | null;
 }
 
 export const TYPE_LABEL: Record<PokemonType, string> = {
