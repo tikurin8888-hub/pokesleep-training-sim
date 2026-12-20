@@ -26,16 +26,15 @@ const STAGE2_EQUIV = new Set([
 const UNCERTAIN = new Set([
   'Whimsicott', 'Honchkrow', 'Mismagius', 'Weavile', 'Slowking', 'Steelix',
   'Gourgeist (Small)', 'Gourgeist (Medium)', 'Gourgeist (Large)', 'Gourgeist (Jumbo)',
-  'Cetitan', 'Frosmoth', 'Chansey', 'Toxtricity (Amped)', 'Toxtricity (Low Key)',
+  'Cetitan', 'Frosmoth',
 ]);
 
 /** 区分ルールの例外（進化先 → アメ数） */
 const OVERRIDE: Record<string, number> = {
-  // ピンプク→ラッキーはベイビィ進化の例外（Wiki記載）。40と推定
-  Chansey: 40,
-  // エレズン→ストリンダーはレベル進化のため 1進化(40)と推定
-  'Toxtricity (Amped)': 40,
-  'Toxtricity (Low Key)': 40,
+  // ピンプク→ラッキー、エレズン→ストリンダーは 80（ゲーム内で確認済み 2026-12-20）
+  Chansey: 80,
+  'Toxtricity (Amped)': 80,
+  'Toxtricity (Low Key)': 80,
 };
 
 export interface EvoStep {

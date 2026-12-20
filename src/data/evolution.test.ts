@@ -22,6 +22,11 @@ describe('進化アメ', () => {
     expect(total('Riolu', 'Lucario')).toBe(80);
     expect(total('Vulpix', 'Ninetales')).toBe(80);
   });
+  it('ユーザー確認済みの例外', () => {
+    expect(total('Happiny', 'Chansey')).toBe(80);
+    expect(total('Happiny', 'Blissey')).toBe(160);
+    expect(total('Toxel', 'Toxtricity (Amped)')).toBe(80);
+  });
   it('1進化', () => {
     expect(total('Houndour', 'Houndoom')).toBe(40);
     expect(total('Slowpoke', 'Slowbro')).toBe(40);
