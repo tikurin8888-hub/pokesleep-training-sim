@@ -101,6 +101,11 @@ export default function App() {
     const fam = target && patch.ownCandy !== undefined ? candyFamily(target.pokemon) : null;
     return es.map((e) => (e.id === id ? { ...e, ...patch } : fam && candyFamily(e.pokemon) === fam ? { ...e, ownCandy: patch.ownCandy! } : e));
   });
+  /** 新しいポケモンを入れる（設定により先頭か末尾）。ほかはたたむ */
+  const insertNew = (es: Entry[], e: Entry): Entry[] => {
+    const rest = es.map((x) => ({ ...x, collapsed: true }));
+    return data.settings.addToTop ? [e, ...rest] : [...rest, e];
+  };
   /** 新しく入れるポケモンに、同じ系統の手持ちアメを引き継ぐ */
   const withFamilyCandy = (es: Entry[], e: Entry): Entry => {
     const same = es.find((x) => candyFamily(x.pokemon) === candyFamily(e.pokemon));
@@ -111,6 +116,13 @@ export default function App() {
     if (j < 0 || j >= es.length) return es;
     const c = [...es];
     [c[i], c[j]] = [c[j], c[i]];
+    return c;
+  });
+  const moveTo = (i: number, to: number) => setEntries((es) => {
+    if (to < 0 || to >= es.length || to === i) return es;
+    const c = [...es];
+    const [x] = c.splice(i, 1);
+    c.splice(to, 0, x);
     return c;
   });
   const setSettings = (patch: Partial<Settings>) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
@@ -176,7 +188,8 @@ export default function App() {
             <div className="col-main">
               <section className={'view-list' + (view === 'list' ? ' active' : '')}>
                 <h2>育成リスト <small>上にあるほど万能アメの優先度が高い</small></h2>
-                <PokemonPicker onPick={(key) => setEntries((es) => [...es.map((e) => ({ ...e, collapsed: true })), withFamilyCandy(es, newEntry(key))])} />
+                <PokemonPicker onPick={(key) => setEntries((es) => insertNew(es, withFamilyCandy(es, newEntry(key))))} />
+                <label className="check add-top"><input type="checkbox" checked={!!s.addToTop} onChange={(ev) => setSettings({ addToTop: ev.target.checked })} />追加したポケモンを一番上（優先順位1位）に入れる</label>
                 {data.ivEntries.length > 0 && (
                   <div className="bulk">
                     <button type="button" onClick={() => setShowIvImport((v) => !v)}>個体の期待値から取り込む{showIvImport ? ' ▲' : ' ▼'}</button>
@@ -194,7 +207,7 @@ export default function App() {
                             {p && <span className="type-dot" style={{ background: TYPE_COLOR[p.type] }} />}
                             <span className="grow">{p?.name ?? iv.pokemon} <small className="muted">Lv{iv.currentLv}→{iv.targetLv}{iv.memo ? `・${iv.memo}` : ''}</small></span>
                             {already && <small className="muted">取り込み済み</small>}
-                            <button type="button" className="btn" onClick={() => { setEntries((es) => [...es.map((e) => ({ ...e, collapsed: true })), withFamilyCandy(es, entryFromIv(iv))]); setShowIvImport(false); }}>取り込む</button>
+                            <button type="button" className="btn" onClick={() => { setEntries((es) => insertNew(es, withFamilyCandy(es, entryFromIv(iv)))); setShowIvImport(false); }}>取り込む</button>
                           </li>
                         );
                       })}
@@ -226,6 +239,7 @@ export default function App() {
                     napTickets={s.napTickets}
                     onChange={(p) => patchEntry(row.entry.id, p)}
                     onMove={(d) => move(i, d)}
+                    onMoveTo={(to) => moveTo(i, to)}
                     onRemove={() => { if (confirm(`${row.pokemon?.name ?? ''} を削除しますか？`)) setEntries((es) => es.filter((e) => e.id !== row.entry.id)); }}
                     onDuplicate={() => setEntries((es) => [...es.slice(0, i + 1), { ...row.entry, id: newEntry(row.entry.pokemon).id }, ...es.slice(i + 1)])}
                   />
