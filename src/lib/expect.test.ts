@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { computeIv } from './expect';
-import { defaultExpectSettings, newIvEntry } from '../model';
+import { defaultExpectSettings, entryFromIv, newIvEntry } from '../model';
 
 describe('computeIv', () => {
   test('ピカチュウ Lv10→60 の期待値が出る', () => {
@@ -85,5 +85,25 @@ describe('nitoyon さんの初期設定にそろえる', () => {
     expect(Math.round(r.ingEnergy)).toBe(33546);
     expect(r.ingCount.toFixed(1)).toBe('87.1');
     expect(Math.round(r.total)).toBe(44395);
+  });
+});
+
+describe('進化させて計算', () => {
+  test('コリンクLv10→目標Lv30でレントラーとして計算し、スキルLvも進化回数ぶん上がる', () => {
+    const s = defaultExpectSettings();
+    const base = newIvEntry('Shinx', { currentLv: 10, targetLv: 30, skillLevel: 1, nature: 'Serious' });
+    const plain = computeIv(base, s);
+    const evo = computeIv({ ...base, evolveTo: 'Luxray' }, s);
+    expect(plain.target?.pokemon).toBe('Shinx');
+    expect(evo.current?.pokemon).toBe('Shinx');
+    expect(evo.target?.pokemon).toBe('Luxray');
+    expect(evo.target?.name).toBe('レントラー');
+    expect(evo.target!.skillLevel).toBe(plain.target!.skillLevel + 2);
+    expect(evo.target!.total).toBeGreaterThan(plain.target!.total);
+  });
+  test('育成リストへ送ると「進化させる」も引き継ぐ', () => {
+    const e = entryFromIv(newIvEntry('Shinx', { currentLv: 10, targetLv: 30, evolveTo: 'Luxio' }));
+    expect(e.evolve).toBe(true);
+    expect(e.evolveTo).toBe('Luxio');
   });
 });
