@@ -158,7 +158,13 @@ export function ExpectTab({ data, update }: Props) {
                 onChange={(p) => patch(r.entry.id, p)}
                 inTraining={data.entries.some((t) => t.fromIv === r.entry.id)}
                 onSendToTraining={() => {
-                  update((d) => ({ ...d, entries: [...d.entries.map((t) => ({ ...t, collapsed: true })), (() => { const ne = entryFromIv(r.entry); const same = d.entries.find((t) => candyFamily(t.pokemon) === candyFamily(ne.pokemon)); return same ? { ...ne, ownCandy: same.ownCandy } : ne; })()] }));
+                  update((d) => {
+                  const ne0 = entryFromIv(r.entry);
+                  const same = d.entries.find((t) => candyFamily(t.pokemon) === candyFamily(ne0.pokemon));
+                  const ne = same ? { ...ne0, ownCandy: same.ownCandy } : ne0;
+                  const rest = d.entries.map((t) => ({ ...t, collapsed: true }));
+                  return { ...d, entries: d.settings.addToTop ? [ne, ...rest] : [...rest, ne] };
+                });
                 }}
                 onRemove={() => { if (confirm(`${r.name} を削除しますか？`)) setIv((es) => es.filter((e) => e.id !== r.entry.id)); }}
                 onDuplicate={() => setIv((es) => {

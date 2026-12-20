@@ -14,6 +14,8 @@ interface Props {
   napTickets: number;
   onChange: (patch: Partial<Entry>) => void;
   onMove: (dir: -1 | 1) => void;
+  /** 指定の順位（0始まり）へ移動 */
+  onMoveTo: (to: number) => void;
   onRemove: () => void;
   onDuplicate: () => void;
   /** アメを共通にしている同じ系統のポケモン名 */
@@ -23,7 +25,7 @@ interface Props {
 const countsText = (c: CandyCounts, prefix: string) =>
   (['L', 'M', 'S'] as const).filter((s) => c[s] > 0).map((s) => `${prefix}${s}×${c[s]}`);
 
-export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets, onChange, onMove, onRemove, onDuplicate, familyNames = [] }: Props) {
+export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets, onChange, onMove, onMoveTo, onRemove, onDuplicate, familyNames = [] }: Props) {
   const { entry: e, pokemon: p, candy, alloc } = row;
   const levelExp = p ? expBetween(e.currentLv, e.currentLv + 1, p.exp) : 0;
   const allocParts = alloc ? [...countsText(alloc.type, 'タイプ'), ...countsText(alloc.universal, '万能')] : [];
@@ -44,7 +46,9 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
         </label>
         <button type="button" className="compact-body" onClick={() => onChange({ collapsed: false })} title="タップで詳細を開く">
           <span className="compact-line1">
-            <span className="order">{index + 1}</span>
+            <select className="order-select" value={index} onChange={(ev) => onMoveTo(Number(ev.target.value))} title="優先順位を選んで移動">
+            {Array.from({ length: count }, (_, k) => <option key={k} value={k}>{k + 1}位</option>)}
+          </select>
             {p && <span className="type-dot" style={{ background: TYPE_COLOR[p.type] }} />}
             <strong>{p?.name ?? e.pokemon}</strong>
             {row.evo.length > 0 && <span className="evo-to">→{row.evo[row.evo.length - 1].to.name}</span>}
@@ -58,6 +62,7 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
           </span>
         </button>
         <div className="entry-tools">
+          <button type="button" className="icon" disabled={index === 0} onClick={() => onMoveTo(0)} aria-label="一番上へ" title="一番上へ（優先順位1位）">⤒</button>
           <button type="button" className="icon" disabled={index === 0} onClick={() => onMove(-1)} aria-label="上へ">▲</button>
           <button type="button" className="icon" disabled={index === count - 1} onClick={() => onMove(1)} aria-label="下へ">▼</button>
         </div>
@@ -73,12 +78,15 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
           <span />
         </label>
         <div className="entry-name">
-          <span className="order">{index + 1}</span>
+          <select className="order-select" value={index} onChange={(ev) => onMoveTo(Number(ev.target.value))} title="優先順位を選んで移動">
+            {Array.from({ length: count }, (_, k) => <option key={k} value={k}>{k + 1}位</option>)}
+          </select>
           <strong>{p?.name ?? e.pokemon}</strong>
           {row.evo.length > 0 && <span className="evo-to">→ {row.evo[row.evo.length - 1].to.name}</span>}
           {p && <span className="type-badge" style={{ background: TYPE_COLOR[p.type] }}>{typeName}</span>}
         </div>
         <div className="entry-tools">
+          <button type="button" className="icon" disabled={index === 0} onClick={() => onMoveTo(0)} aria-label="一番上へ" title="一番上へ（優先順位1位）">⤒</button>
           <button type="button" className="icon" disabled={index === 0} onClick={() => onMove(-1)} aria-label="上へ">▲</button>
           <button type="button" className="icon" disabled={index === count - 1} onClick={() => onMove(1)} aria-label="下へ">▼</button>
           <button type="button" className="icon" onClick={onDuplicate} aria-label="複製" title="複製">⧉</button>

@@ -44,6 +44,8 @@ export interface Settings {
   incenseOnGsd: boolean;
   /** おひるね島で使うチケット枚数（1枚=7日間EXP4倍） */
   napTickets: number;
+  /** 新しく追加したポケモンをリストの一番上（優先順位1位）に入れる */
+  addToTop?: boolean;
 }
 
 /** 個体期待値タブの1匹 */
