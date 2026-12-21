@@ -123,3 +123,21 @@ describe('同じ系統のアメは共通', () => {
     expect(rb.candy.shortage).toBe(rb.candy.candy - rb.candy.ownUsed!);
   });
 });
+
+describe('きのみバーストで NaN にならない', () => {
+  for (const name of ['Sceptile', 'Latios']) {
+    const cases: [string, Partial<ReturnType<typeof defaultExpectSettings>>][] = [
+      ['フィールド指定なし', { fieldIndex: -1 }],
+      ['好きなきのみ未選択', { fieldIndex: 0, favoriteType: [] }],
+    ];
+    for (const [label, patch] of cases) {
+      test(`${name} ${label}`, () => {
+        const e = newIvEntry(name, { currentLv: 30, targetLv: 60 });
+        const r = computeIv(e, { ...defaultExpectSettings(), ...patch });
+        expect(Number.isFinite(r.current?.total)).toBe(true);
+        expect(Number.isFinite(r.target?.total)).toBe(true);
+        expect(Number.isFinite(r.target?.skillValue)).toBe(true);
+      });
+    }
+  }
+});
