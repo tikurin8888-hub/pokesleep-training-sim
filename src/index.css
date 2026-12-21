@@ -295,3 +295,4 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .ing-list { display: inline-flex; flex-wrap: wrap; gap: 2px 6px; justify-content: flex-end; }
 .ing { white-space: nowrap; }
 .ing-icon { font-size: 1.05em; margin-right: 1px; }
+.ing-img { width: 18px; height: 18px; vertical-align: -4px; margin-right: 1px; }

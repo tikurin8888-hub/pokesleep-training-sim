@@ -36,12 +36,19 @@ function ingredientOptions(key: string) {
     .map((t) => ({ value: t, label: `${t}：${t.split('').map(nameOf).join(' / ')}` }));
 }
 
+/** 食材アイコン（public/ingredients の画像。読めなければ絵文字） */
+function IngIcon({ name, label, emoji }: { name: string; label: string; emoji: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <span className="ing-icon" aria-label={label}>{emoji || label}</span>;
+  return <img className="ing-img" src={`${import.meta.env.BASE_URL}ingredients/${name}.png`} alt={label} width={18} height={18} loading="lazy" onError={() => setFailed(true)} />;
+}
+
 /** 食材を「アイコン＋個数」で並べる（名前は長押し・ホバーで表示） */
 export function IngList({ items }: { items: LevelResult['ingredients'] }) {
   return (
     <span className="ing-list">
       {items.map((x) => (
-        <span key={x.name} className="ing" title={x.label}>{x.icon ? <span className="ing-icon" aria-label={x.label}>{x.icon}</span> : x.short}{f1(x.count)}</span>
+        <span key={x.name} className="ing" title={x.label}><IngIcon name={x.name} label={x.label} emoji={x.icon} />{f1(x.count)}</span>
       ))}
     </span>
   );
