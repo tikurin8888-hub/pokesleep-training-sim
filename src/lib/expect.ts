@@ -121,6 +121,10 @@ export interface LevelResult {
   level: number;
   skillLevel: number;
   helpCount: number;
+  /** おてつだい時間（秒。ゲームの個体画面と同じく自分のおてボのみ反映） */
+  helpSeconds: number;
+  /** 最大所持数 */
+  carryLimit: number;
   berryCount: number;
   berryEnergy: number;
   ingredients: IngredientOut[];
@@ -162,13 +166,34 @@ export function buildIv(e: IvEntry): PokemonIv {
   });
 }
 
+/**
+ * きのみバーストの仲間（nitoyon の自動編成と同じ考え方）。
+ * nitoyon は好きなきのみが1つもないと仲間2のタイプが決まらず NaN になるため、
+ * フィールド「指定なし」や好きなきのみ未選択のときはこちらで編成する。
+ */
+function berryBurstTeamFor(iv: PokemonIv, favorites: PokemonType[]) {
+  if (favorites.length > 0) return undefined;
+  const own = iv.pokemon.type as PokemonType;
+  const other: PokemonType = own === 'psychic' ? 'electric' : 'psychic';
+  const members = [
+    { type: own, level: iv.level },
+    { type: other, level: iv.level },
+    { type: 'steel' as PokemonType, level: iv.level },
+    { type: other, level: iv.level },
+  ];
+  return { auto: false, species: members.filter((m) => m.type === own).length, members };
+}
+
 function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
   const sleepScore = Math.max(0, Math.min(100, (s.sleepHours / 8.5) * 100));
+  const favorites = favoriteBerries(s).filter(Boolean);
+  const team = berryBurstTeamFor(iv, favorites);
   const param = createStrengthParameter({
+    ...(team ? { berryBurstTeam: team } : {}),
     period: 24,
     fieldIndex: s.fieldIndex,
     fieldBonus: s.fieldBonus,
-    favoriteType: favoriteBerries(s),
+    favoriteType: favorites,
     expertEffect: s.expertEffect,
     helpBonusCount: Math.max(0, Math.min(4, s.helpBonusCount)) as 0 | 1 | 2 | 3 | 4,
     // チームからのげんき回復（げんきオール等）。0 なら睡眠回復のみ
@@ -204,6 +229,8 @@ function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
     level: iv.level,
     skillLevel: iv.skillLevel,
     helpCount: r.total.all,
+    helpSeconds: Math.floor(iv.frequencyWithHelpingBonus(iv.hasHelpingBonusInActiveSubSkills ? 1 : 0)),
+    carryLimit: iv.carryLimit,
     berryCount: r.berryCount,
     berryEnergy: r.berryTotalStrength,
     ingredients,

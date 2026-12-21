@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useViewScroll } from './lib/useViewScroll';
 import { entryFromIv, newEntry, type AppData, type Entry, type Method, type Settings } from './model';
 import { candyFamily, compute, EXP_MODE_LABEL, fmt, type ExpMode } from './lib/compute';
 import { cloudAvailable, loadLocal, normalize, saveCloud, saveLocal, signIn, signOutCloud, watchCloud, watchUser, type CloudUser } from './lib/storage';
@@ -25,7 +26,7 @@ export default function App() {
   dataRef.current = data;
 
   const [tab, setTab] = useState<Tab>('training');
-  const [view, setView] = useState<View>('list');
+  const [view, setView] = useViewScroll<View>('list');
   const [expMode, setExpMode] = useState<ExpMode>('sleep');
   const [showOff, setShowOff] = useState(false);
   const [showIvImport, setShowIvImport] = useState(false);
