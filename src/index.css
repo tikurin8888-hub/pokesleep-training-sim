@@ -300,6 +300,11 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 /* 食材構成の選択（アイコン） */
 .entry-grid .wide-all { grid-column: 1 / -1; }
 .ing-choices { display: flex; flex-wrap: wrap; gap: 4px; }
+@media (max-width: 559px) {
+  .ing-choices { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .ing-choice { justify-content: center; padding: 3px 2px; }
+  .ing-choice .ing-img { width: 20px; height: 20px; }
+}
 .ing-choice {
   display: inline-flex; align-items: center; gap: 1px; padding: 3px 6px; border: 1px solid var(--line);
   border-radius: 8px; background: #fff; font-size: .8rem;
