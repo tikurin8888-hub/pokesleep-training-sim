@@ -37,6 +37,19 @@ export function ExpectTab({ data, update }: Props) {
   const setS = (p: Partial<ExpectSettings>) => update((d) => ({ ...d, expect: { ...d.expect, ...p } }));
 
   const results = useMemo(() => data.ivEntries.map((e) => computeIv(e, s)), [data.ivEntries, s]);
+  // 個体リストはゲームのボックスと同じく現在Lvの高い順（同じLvは登録順）。
+  // 開いているカードでLvを変えている最中に位置が飛ばないよう、並び直すのは
+  // 個体の追加・削除、カードの開閉のときだけ
+  const orderKey = data.ivEntries.map((e) => `${e.id}:${e.collapsed ? 1 : 0}`).join(',');
+  const lvOrder = useMemo(
+    () => [...data.ivEntries].sort((a, b) => b.currentLv - a.currentLv).map((e) => e.id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [orderKey],
+  );
+  const byLv = useMemo(() => {
+    const rank = new Map(lvOrder.map((id, i) => [id, i]));
+    return [...results].sort((a, b) => (rank.get(a.entry.id) ?? -1) - (rank.get(b.entry.id) ?? -1));
+  }, [results, lvOrder]);
   const sorted = useMemo(() => {
     if (s.sortBy === 'none') return results;
     return [...results].sort((a, b) => sortValue(b, s) - sortValue(a, s));
@@ -152,7 +165,7 @@ export function ExpectTab({ data, update }: Props) {
                 )}
               </div>
             )}
-            {results.map((r) => (
+            {byLv.map((r) => (
               <IvCard
                 key={r.entry.id}
                 result={r}
@@ -199,7 +212,7 @@ export function ExpectTab({ data, update }: Props) {
               <div className="vis-row">
                 <span className="num-label">比較に表示（タップで切替）</span>
                 <div className="vis-chips">
-                  {results.map((r) => (
+                  {byLv.map((r) => (
                     <button key={r.entry.id} type="button" className={'chip vis' + (r.entry.hidden ? '' : ' on')}
                       onClick={() => patch(r.entry.id, { hidden: !r.entry.hidden })}>
                       {r.type && <span className="type-dot" style={{ background: TYPE_COLOR[r.type] }} />}
