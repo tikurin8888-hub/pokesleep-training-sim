@@ -292,3 +292,6 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .iv-table td.name-row { text-align: left; padding-top: 8px; font-size: .82rem; border-bottom: none; }
 .iv-table td.name-row .iv-detail { flex-direction: row; flex-wrap: wrap; gap: 2px 8px; align-items: center; }
 .iv-table tr.name-tr + tr td { border-top: none; }
+.ing-list { display: inline-flex; flex-wrap: wrap; gap: 2px 6px; justify-content: flex-end; }
+.ing { white-space: nowrap; }
+.ing-icon { font-size: 1.05em; margin-right: 1px; }

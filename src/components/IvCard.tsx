@@ -36,6 +36,17 @@ function ingredientOptions(key: string) {
     .map((t) => ({ value: t, label: `${t}：${t.split('').map(nameOf).join(' / ')}` }));
 }
 
+/** 食材を「アイコン＋個数」で並べる（名前は長押し・ホバーで表示） */
+export function IngList({ items }: { items: LevelResult['ingredients'] }) {
+  return (
+    <span className="ing-list">
+      {items.map((x) => (
+        <span key={x.name} className="ing" title={x.label}>{x.icon ? <span className="ing-icon" aria-label={x.label}>{x.icon}</span> : x.short}{f1(x.count)}</span>
+      ))}
+    </span>
+  );
+}
+
 const sign = (d: number, f: (n: number) => string) => (d > 0 ? '+' + f(d) : d < 0 ? '−' + f(-d) : '±0');
 
 /** 現在Lvと目標Lvを1つの表で並べる（スマホでも横に収まるように） */
@@ -44,7 +55,7 @@ function IvCompare({ cur, tgt, pokemon }: { cur: LevelResult; tgt: LevelResult |
   const cols = tgt ? [cur, tgt] : [cur];
   const skillSub = (r: LevelResult) =>
     r.convertible ? f0(r.skillEnergy) : r.unit ? `${r.unit === '%' ? f1(r.skillValue) : f0(r.skillValue)}${r.unit === '%' ? '%' : r.unit}` : '';
-  const row = (label: string, main: (r: LevelResult) => string, num: (r: LevelResult) => number, small?: (r: LevelResult) => string, strong?: boolean, fmtD: (n: number) => string = f0) => (
+  const row = (label: string, main: (r: LevelResult) => string, num: (r: LevelResult) => number, small?: (r: LevelResult) => React.ReactNode, strong?: boolean, fmtD: (n: number) => string = f0) => (
     <tr className={strong ? 'total' : ''}>
       <th>{label}</th>
       {cols.map((r, i) => <td key={i}>{strong ? <b>{main(r)}</b> : main(r)}{small && small(r) && <small>{small(r)}</small>}</td>)}
@@ -64,7 +75,7 @@ function IvCompare({ cur, tgt, pokemon }: { cur: LevelResult; tgt: LevelResult |
       <tbody>
         {row('総合', (r) => f0(r.total), (r) => r.total, undefined, true)}
         {row('きのみ', (r) => f0(r.berryEnergy), (r) => r.berryEnergy, (r) => `${f1(r.berryCount)}個`)}
-        {row('食材', (r) => f0(r.ingEnergy), (r) => r.ingEnergy, (r) => r.ingredients.map((x) => `${x.short}${f1(x.count)}`).join(' '))}
+        {row('食材', (r) => f0(r.ingEnergy), (r) => r.ingEnergy, (r) => (r.ingredients.length ? <IngList items={r.ingredients} /> : ''))}
         {row('スキル', (r) => `${f1(r.skillCount)}回`, (r) => r.skillCount, skillSub, false, f1)}
         {row('おてつだい', (r) => `${f1(r.helpCount)}回`, (r) => r.helpCount, undefined, false, f1)}
       </tbody>

@@ -6,7 +6,7 @@ import { TYPE_COLOR, TYPE_LABEL, type PokemonType } from '../data/types';
 import { E4E_ENERGIES, FIELDS, NATURE_LIST, RECIPE_BONUSES, RIBBON_LABELS, SUBSKILL_LEVELS, SUBSKILL_LIST, computeIv, defaultSkillLevel, favoriteBerries, favoriteSelectable, isExpert, sortValue, type IvResult } from '../lib/expect';
 import { saveNodeAsPng } from '../lib/saveImage';
 import { candyFamily } from '../lib/compute';
-import { IvCard, f0, f1 } from './IvCard';
+import { IngList, IvCard, f0, f1 } from './IvCard';
 import { SUBSKILL_SHORT } from '../data/expectLabels';
 import { NumberInput } from './NumberInput';
 import { PokemonPicker } from './PokemonPicker';
@@ -376,7 +376,7 @@ function CompareTable({ ref, rows, s, fieldName, favs }: TableProps & { ref: Rea
                   <td className="r nowrap">{lv.level}{lv.pokemon !== r.entry.pokemon && <span className="memo-mini">{lv.name}</span>}</td>
                   <td className={'r' + (i === key && s.sortBy === 'total' ? ' sortkey' : '')}><b>{f0(lv.total)}</b></td>
                   <td className={'r' + (i === key && s.sortBy === 'berry' ? ' sortkey' : '')}>{f0(lv.berryEnergy)}<span className="memo-mini">{f1(lv.berryCount)}個</span></td>
-                  <td className={'r' + (i === key && s.sortBy === 'ing' ? ' sortkey' : '')}>{f0(lv.ingEnergy)}<span className="memo-mini">{lv.ingredients.map((x) => `${x.short}${f1(x.count)}`).join(' ')}</span></td>
+                  <td className={'r' + (i === key && s.sortBy === 'ing' ? ' sortkey' : '')}>{f0(lv.ingEnergy)}<span className="memo-mini"><IngList items={lv.ingredients} /></span></td>
                   <td className={'r' + (i === key && s.sortBy === 'skill' ? ' sortkey' : '')}>{f1(lv.skillCount)}回<span className="memo-mini">{lv.convertible ? f0(lv.skillEnergy) : '換算なし'}</span></td>
                 </tr>
                 )),

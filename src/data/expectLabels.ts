@@ -133,3 +133,10 @@ export const SUBSKILL_SHORT: Record<string, string> = {
   'Skill Trigger M': 'スキル確率M', 'Helping Speed S': 'おてスピS', 'Ingredient Finder S': '食材S',
   'Inventory Up S': '所持数S', 'Skill Trigger S': 'スキル確率S',
 };
+
+/** 表示用の食材アイコン（絵文字） */
+export const INGREDIENT_EMOJI: Record<string, string> = {
+  leek: '🥬', mushroom: '🍄', egg: '🥚', potato: '🥔', apple: '🍎', herb: '🌶️', sausage: '🥩', milk: '🥛',
+  honey: '🍯', oil: '🫒', ginger: '🫚', tomato: '🍅', cacao: '🍫', tail: '🍖', soy: '🫘', corn: '🌽',
+  coffee: '☕', pumpkin: '🎃', avocado: '🥑', nuts: '🥜',
+};
