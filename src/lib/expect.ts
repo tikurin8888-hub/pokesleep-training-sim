@@ -121,6 +121,10 @@ export interface LevelResult {
   level: number;
   skillLevel: number;
   helpCount: number;
+  /** おてつだい時間（秒。ゲームの個体画面と同じく自分のおてボのみ反映） */
+  helpSeconds: number;
+  /** 最大所持数 */
+  carryLimit: number;
   berryCount: number;
   berryEnergy: number;
   ingredients: IngredientOut[];
@@ -225,6 +229,8 @@ function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
     level: iv.level,
     skillLevel: iv.skillLevel,
     helpCount: r.total.all,
+    helpSeconds: Math.floor(iv.frequencyWithHelpingBonus(iv.hasHelpingBonusInActiveSubSkills ? 1 : 0)),
+    carryLimit: iv.carryLimit,
     berryCount: r.berryCount,
     berryEnergy: r.berryTotalStrength,
     ingredients,

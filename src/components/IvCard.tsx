@@ -8,6 +8,7 @@ import {
   INGREDIENT_JA, INGREDIENT_TYPES, RIBBON_LABELS, NATURE_LIST, SUBSKILL_LEVELS, SUBSKILL_LIST,
   jaName, maxSkillLevel, pokemonInfo, type IvResult, type LevelResult,
 } from '../lib/expect';
+import { INGREDIENT_EMOJI } from '../data/expectLabels';
 import { NumberInput } from './NumberInput';
 
 interface Props {
@@ -26,14 +27,17 @@ export const f1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString('ja-JP
 /** 食材構成の選択肢（例: AAB → リンゴ/リンゴ/トマト） */
 function ingredientOptions(key: string) {
   const p = pokemonInfo(key);
-  if (!p) return INGREDIENT_TYPES.map((t) => ({ value: t, label: t }));
-  const nameOf = (c: string) => {
+  if (!p) return INGREDIENT_TYPES.map((t) => ({ value: t, label: t, ings: [] as { name: string; label: string }[] }));
+  const ingOf = (c: string) => {
     const ing = c === 'A' ? p.ing1 : c === 'B' ? p.ing2 : p.ing3;
-    return ing ? INGREDIENT_JA[ing.name] ?? ing.name : null;
+    return ing ? { name: ing.name as string, label: INGREDIENT_JA[ing.name] ?? ing.name } : { name: '', label: '?' };
   };
   return INGREDIENT_TYPES
     .filter((t) => p.ing3 || !t.includes('C'))
-    .map((t) => ({ value: t, label: `${t}：${t.split('').map(nameOf).join(' / ')}` }));
+    .map((t) => {
+      const ings = t.split('').map(ingOf);
+      return { value: t, label: `${t}：${ings.map((x) => x.label).join(' / ')}`, ings };
+    });
 }
 
 /** 食材アイコン（public/ingredients の画像。読めなければ絵文字） */
@@ -53,6 +57,13 @@ export function IngList({ items }: { items: LevelResult['ingredients'] }) {
     </span>
   );
 }
+
+/** 秒 → 「50分33秒」 */
+export const fSec = (sec: number) => {
+  const t = Math.max(0, Math.floor(sec));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), ss = t % 60;
+  return (h ? `${h}時間` : '') + (h || m ? `${m}分` : '') + `${ss}秒`;
+};
 
 const sign = (d: number, f: (n: number) => string) => (d > 0 ? '+' + f(d) : d < 0 ? '−' + f(-d) : '±0');
 
@@ -85,6 +96,8 @@ function IvCompare({ cur, tgt, pokemon }: { cur: LevelResult; tgt: LevelResult |
         {row('食材', (r) => f0(r.ingEnergy), (r) => r.ingEnergy, (r) => (r.ingredients.length ? <IngList items={r.ingredients} /> : ''))}
         {row('スキル', (r) => `${f1(r.skillCount)}回`, (r) => r.skillCount, skillSub, false, f1)}
         {row('おてつだい', (r) => `${f1(r.helpCount)}回`, (r) => r.helpCount, undefined, false, f1)}
+        {row('おてつだい時間', (r) => fSec(r.helpSeconds), (r) => r.helpSeconds, undefined, false, fSec)}
+        {row('最大所持数', (r) => `${r.carryLimit}個`, (r) => r.carryLimit)}
       </tbody>
       {!cur.convertible && <caption>{cur.skillLabel}はエナジーに含めていません</caption>}
     </table>
@@ -235,12 +248,19 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
             )}
           </label>
         )}
-        <label className="sel wide2">
+        <div className="sel wide-all">
           <span className="num-label">食材（Lv1 / 30 / 60）</span>
-          <select value={e.ingredient} onChange={(ev) => onChange({ ingredient: ev.target.value })} disabled={!p}>
-            {ingredientOptions(e.pokemon).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </label>
+          <div className="ing-choices" role="radiogroup" aria-label="食材">
+            {ingredientOptions(e.pokemon).map((o) => (
+              <button key={o.value} type="button" role="radio" aria-checked={e.ingredient === o.value}
+                className={'ing-choice' + (e.ingredient === o.value ? ' on' : '')} title={o.label} disabled={!p}
+                onClick={() => onChange({ ingredient: o.value })}>
+                <small>{o.value}</small>
+                {o.ings.map((x, i) => <IngIcon key={i} name={x.name} label={x.label} emoji={INGREDIENT_EMOJI[x.name] ?? ''} />)}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       <div className="sub-grid">

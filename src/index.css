@@ -296,3 +296,15 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .ing { white-space: nowrap; }
 .ing-icon { font-size: 1.05em; margin-right: 1px; }
 .ing-img { width: 18px; height: 18px; vertical-align: -4px; margin-right: 1px; }
+
+/* 食材構成の選択（アイコン） */
+.entry-grid .wide-all { grid-column: 1 / -1; }
+.ing-choices { display: flex; flex-wrap: wrap; gap: 4px; }
+.ing-choice {
+  display: inline-flex; align-items: center; gap: 1px; padding: 3px 6px; border: 1px solid var(--line);
+  border-radius: 8px; background: #fff; font-size: .8rem;
+}
+.ing-choice small { color: #8a90a6; margin-right: 3px; font-size: .7rem; }
+.ing-choice .ing-img { width: 22px; height: 22px; vertical-align: middle; }
+.ing-choice.on { border-color: var(--brand); background: #eef2ff; box-shadow: 0 0 0 1px var(--brand) inset; }
+.ing-choice.on small { color: var(--brand); font-weight: bold; }

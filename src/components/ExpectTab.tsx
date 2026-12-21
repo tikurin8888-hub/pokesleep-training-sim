@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { useViewScroll } from '../lib/useViewScroll';
 import { entryFromIv, ivSnapshot, newIvEntry, type AppData, type ExpectSettings, type IvEntry } from '../model';
 import { POKEMON } from '../data/pokemon';
 import { defaultEvolutionTarget, getPokemon } from '../data/evolution';
@@ -27,7 +28,7 @@ const SORT_LABEL: Record<ExpectSettings['sortBy'], string> = {
 const TAP_OPTIONS = [30, 60, 90, 120, 180, 240, 300, 360];
 
 export function ExpectTab({ data, update }: Props) {
-  const [view, setView] = useState<View>('list');
+  const [view, setView] = useViewScroll<View>('list');
   const [showImport, setShowImport] = useState(false);
   const s = data.expect;
 
