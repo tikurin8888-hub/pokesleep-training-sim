@@ -277,3 +277,18 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .btn.small { margin-top: 6px; padding: 4px 10px; font-size: .8rem; }
 .order-select { font-size: .75rem; padding: 1px 2px; border-radius: 4px; border: 1px solid var(--line, #ccd); background: var(--bg); color: inherit; }
 .add-top { margin: 6px 0 2px; font-size: .8rem; }
+.iv-compare { width: 100%; border-collapse: collapse; margin: 8px 0 10px; font-size: .85rem; background: var(--bg); border-radius: 8px; overflow: hidden; table-layout: fixed; }
+.iv-compare th, .iv-compare td { padding: 5px 6px; text-align: right; vertical-align: top; border-bottom: 1px solid var(--line); }
+.iv-compare thead th { font-size: .78rem; white-space: nowrap; }
+.iv-compare tbody th { text-align: left; font-weight: normal; color: var(--muted); font-size: .75rem; width: 4.6em; }
+.iv-compare thead th:first-child { width: 4.6em; }
+.iv-compare small { display: block; color: var(--muted); font-size: .7rem; font-weight: normal; word-break: break-all; }
+.iv-compare small.evo { color: inherit; font-weight: bold; }
+.iv-compare tr.total td b { font-size: 1.05rem; }
+.iv-compare td.diff, .iv-compare thead th:last-child { width: 4.4em; color: var(--muted); font-size: .78rem; }
+.iv-compare caption { caption-side: bottom; text-align: left; font-size: .7rem; color: var(--muted); padding: 4px 6px; }
+.base-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
+.base-row .btn.small { margin-top: 0; }
+.iv-table td.name-row { text-align: left; padding-top: 8px; font-size: .82rem; border-bottom: none; }
+.iv-table td.name-row .iv-detail { flex-direction: row; flex-wrap: wrap; gap: 2px 8px; align-items: center; }
+.iv-table tr.name-tr + tr td { border-top: none; }
