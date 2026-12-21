@@ -130,6 +130,14 @@ export default function App() {
   const bulk = (m: Method | 'all' | 'none') =>
     setEntries((es) => es.map((e) => ({ ...e, enabled: m === 'all' ? true : m === 'none' ? false : e.method === m })));
 
+  // ---- ボックス表示: 選んでいる（開いている）ポケモンの詳細を下に出す
+  const selectedIdx = computed.rows.findIndex((r) => !r.entry.collapsed);
+  const entryDetailRef = useRef<HTMLDivElement>(null);
+  const selectEntry = (id: string | null) => {
+    setEntries((es) => es.map((e) => ({ ...e, collapsed: e.id !== id })));
+    if (id) setTimeout(() => entryDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
+
   // ---- 画像保存
   const tableRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
@@ -223,12 +231,35 @@ export default function App() {
                       <button key={m} type="button" className={'m-' + m} onClick={() => bulk(m)}>{METHOD_INFO[m].short}だけ</button>
                     ))}
                     <button type="button" onClick={() => bulk('none')}>全部OFF</button>
-                    <span className="bulk-sep">表示:</span>
-                    <button type="button" onClick={() => setEntries((es) => es.map((e) => ({ ...e, collapsed: true })))}>全部たたむ</button>
-                    <button type="button" onClick={() => setEntries((es) => es.map((e) => ({ ...e, collapsed: false })))}>全部ひらく</button>
                   </div>
                 )}
-                {computed.rows.map((row, i) => (
+                {computed.rows.length > 0 && (
+                  <div className="iv-box train-box" role="listbox" aria-label="育成ボックス（並び順=優先順位）">
+                    {computed.rows.map((row, i) => {
+                      const e = row.entry;
+                      const on = i === selectedIdx;
+                      const short = row.alloc?.shortageAfter ?? row.candy.shortage;
+                      const evo = row.evo.length > 0 ? row.evo[row.evo.length - 1].to.name : null;
+                      return (
+                        <button key={e.id} type="button" role="option" aria-selected={on}
+                          className={'iv-tile' + (on ? ' on' : '') + (e.enabled ? '' : ' off')}
+                          style={{ ['--tc' as string]: row.pokemon ? TYPE_COLOR[row.pokemon.type] : '#aab' }}
+                          title={`${i + 1}位 ${row.pokemon?.name ?? e.pokemon}${evo ? `→${evo}` : ''} Lv${e.currentLv}→${e.targetLv}${e.enabled ? '' : '（OFF）'}${e.memo ? `・${e.memo}` : ''}`}
+                          onClick={() => selectEntry(on ? null : e.id)}>
+                          <span className="t-rank">{i + 1}</span>
+                          <span className="t-lv">Lv.{e.currentLv}→{e.targetLv}</span>
+                          <span className="t-name">{row.pokemon?.name ?? e.pokemon}</span>
+                          <span className={'t-method m-' + e.method}>{METHOD_INFO[e.method].short}{e.enabled ? '' : '・OFF'}</span>
+                          <span className={'t-short' + (short > 0 ? ' warn' : ' ok')}>{short > 0 ? `不足${fmt(short)}` : '足りる'}</span>
+                          {e.memo && <span className="t-memo">{e.memo}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {computed.rows.length > 0 && selectedIdx < 0 && <p className="muted box-hint">ポケモンをタップすると、ここに詳細と入力欄が出ます。番号は優先順位です。</p>}
+                <div ref={entryDetailRef} className="iv-detail">
+                {selectedIdx >= 0 && ((row, i) => (
                   <EntryCard
                     key={row.entry.id}
                     row={row}
@@ -242,9 +273,10 @@ export default function App() {
                     onMove={(d) => move(i, d)}
                     onMoveTo={(to) => moveTo(i, to)}
                     onRemove={() => { if (confirm(`${row.pokemon?.name ?? ''} を削除しますか？`)) setEntries((es) => es.filter((e) => e.id !== row.entry.id)); }}
-                    onDuplicate={() => setEntries((es) => [...es.slice(0, i + 1), { ...row.entry, id: newEntry(row.entry.pokemon).id }, ...es.slice(i + 1)])}
+                    onDuplicate={() => setEntries((es) => [...es.slice(0, i + 1).map((e) => ({ ...e, collapsed: true })), { ...row.entry, id: newEntry(row.entry.pokemon).id, collapsed: false }, ...es.slice(i + 1)])}
                   />
-                ))}
+                ))(computed.rows[selectedIdx], selectedIdx)}
+                </div>
                 {data.entries.length === 0 && <p className="muted">上の欄にポケモン名を入れて追加してください（ひらがなでもOK）。</p>}
               </section>
 
