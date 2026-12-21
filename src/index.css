@@ -313,3 +313,24 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .ing-choice .ing-img { width: 22px; height: 22px; vertical-align: middle; }
 .ing-choice.on { border-color: var(--brand); background: #eef2ff; box-shadow: 0 0 0 1px var(--brand) inset; }
 .ing-choice.on small { color: var(--brand); font-weight: bold; }
+
+/* 個体ボックス（ゲームのボックス風。タップで下に詳細） */
+.iv-box {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; margin: 8px 0 10px;
+}
+.iv-tile {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 6px 3px 5px; min-height: 70px; border: 1px solid var(--line); border-top: 5px solid var(--tc);
+  border-radius: 10px; background: #fff; font-size: .78rem; line-height: 1.2; color: var(--ink);
+}
+.iv-tile .t-lv { font-size: .68rem; color: #5b6275; font-weight: bold; }
+.iv-tile .t-name { font-weight: bold; text-align: center; word-break: break-all; }
+.iv-tile .t-total { font-size: .7rem; color: #8a90a6; }
+.iv-tile .t-memo { font-size: .62rem; color: #8a90a6; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iv-tile .t-marks { position: absolute; top: 2px; right: 3px; display: flex; gap: 2px; }
+.iv-tile .t-marks i { font-style: normal; font-size: .58rem; border-radius: 4px; padding: 0 3px; color: #fff; }
+.iv-tile .t-train { background: var(--brand-2); }
+.iv-tile .t-warn { background: #e8590c; }
+.iv-tile.on { background: #eef2ff; border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand); }
+.box-hint { text-align: center; }
+.iv-detail { scroll-margin-top: 130px; }
