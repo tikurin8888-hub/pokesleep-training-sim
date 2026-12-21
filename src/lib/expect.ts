@@ -2,7 +2,7 @@
 // 計算本体は nitoyon/pokesleep-tool（MIT License）を src/vendor/nitoyon に取り込んで利用している。
 import type { ExpectSettings, IvEntry } from '../model';
 import type { PokemonType } from '../data/types';
-import { INGREDIENT_JA, INGREDIENT_SHORT, NATURE_JA, SKILL_JA, SUBSKILL_JA } from '../data/expectLabels';
+import { INGREDIENT_EMOJI, INGREDIENT_JA, INGREDIENT_SHORT, NATURE_JA, SKILL_JA, SUBSKILL_JA } from '../data/expectLabels';
 import pokemons from '../vendor/nitoyon/data/pokemons';
 import { POKEMON } from '../data/pokemon';
 import { getFavoriteBerries } from '../vendor/nitoyon/data/fields';
@@ -109,7 +109,7 @@ export function maxSkillLevel(key: string): number {
   return p ? getMaxSkillLevel(p.skill) : 8;
 }
 
-export interface IngredientOut { name: string; label: string; short: string; count: number; energy: number }
+export interface IngredientOut { name: string; label: string; short: string; count: number; energy: number; /** 絵文字アイコン */ icon: string }
 
 export interface LevelResult {
   /** この時点の姿（進化後で計算するときは進化先） */
@@ -194,7 +194,7 @@ function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
   const skill = iv.pokemon.skill;
   const convertible = isSkillConvertible(skill);
   const skillEnergy = convertible ? r.skillStrength + r.skillStrength2 : 0;
-  const ingredients = r.ingredients.map((x) => ({ name: x.name, label: INGREDIENT_JA[x.name] ?? x.name, short: INGREDIENT_SHORT[x.name] ?? x.name, count: x.count, energy: x.strength }));
+  const ingredients = r.ingredients.map((x) => ({ name: x.name, label: INGREDIENT_JA[x.name] ?? x.name, short: INGREDIENT_SHORT[x.name] ?? x.name, icon: INGREDIENT_EMOJI[x.name] ?? '', count: x.count, energy: x.strength }));
   return {
     pokemon: iv.pokemonName,
     name: jaName(iv.pokemonName),

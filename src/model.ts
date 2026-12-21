@@ -48,6 +48,24 @@ export interface Settings {
   addToTop?: boolean;
 }
 
+/** 個体の「登録時の内容」として残す項目 */
+export interface IvSnapshot {
+  pokemon: string;
+  currentLv: number;
+  targetLv: number;
+  skillLevel: number;
+  nature: string;
+  subSkills: (string | null)[];
+  ingredient: string;
+  ribbon?: number;
+  evolveTo?: string | null;
+}
+export const ivSnapshot = (e: IvEntry): IvSnapshot => ({
+  pokemon: e.pokemon, currentLv: e.currentLv, targetLv: e.targetLv, skillLevel: e.skillLevel, nature: e.nature,
+  subSkills: [...e.subSkills], ingredient: e.ingredient, ribbon: e.ribbon ?? 0, evolveTo: e.evolveTo ?? null,
+});
+export const sameSnapshot = (a: IvSnapshot, b: IvSnapshot) => JSON.stringify(a) === JSON.stringify(b);
+
 /** 個体期待値タブの1匹 */
 export interface IvEntry {
   id: string;
@@ -71,6 +89,8 @@ export interface IvEntry {
   hidden?: boolean;
   /** スクショ読み取りで確認が必要な点（確認したら消す） */
   check?: string[];
+  /** 登録した時点の内容（「登録時に戻す」用）。未登録なら undefined */
+  base?: IvSnapshot;
   /** 目標Lvで進化後の姿として計算する（PokemonData.key）。未設定ならそのまま */
   evolveTo?: string | null;
 }

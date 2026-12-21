@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { IvEntry } from '../model';
+import { ivSnapshot, sameSnapshot, type IvEntry } from '../model';
 import { TYPE_COLOR, TYPE_LABEL } from '../data/types';
 import { POKEMON } from '../data/pokemon';
 import { evolutionTargets } from '../data/evolution';
@@ -36,30 +36,51 @@ function ingredientOptions(key: string) {
     .map((t) => ({ value: t, label: `${t}：${t.split('').map(nameOf).join(' / ')}` }));
 }
 
-function LevelBlock({ title, r, evolved }: { title: string; r: LevelResult; evolved?: boolean }) {
-  const { unit, convertible } = r;
+/** 食材を「アイコン＋個数」で並べる（名前は長押し・ホバーで表示） */
+export function IngList({ items }: { items: LevelResult['ingredients'] }) {
   return (
-    <div className="iv-level">
-      <div className="iv-level-head">
-        <b>{title} Lv{r.level}</b>
-        {evolved && <span className="chip">{r.name}</span>}
-        <span className="muted">スキルLv{r.skillLevel}</span>
-        <span className="iv-total">総合 <b>{f0(r.total)}</b></span>
-      </div>
-      <div className="iv-kvs">
-        <div className="kv"><span>おてつだい</span><b>{f1(r.helpCount)}回</b></div>
-        <div className="kv"><span>きのみ</span><b>{f1(r.berryCount)}個</b><small>{f0(r.berryEnergy)}</small></div>
-        <div className="kv wide"><span>食材</span><b>
-          {r.ingredients.length === 0 ? 'なし' : r.ingredients.map((x) => (
-            <span key={x.name} className="chip">{x.label} {f1(x.count)}</span>
-          ))}
-        </b><small>{f0(r.ingEnergy)}</small></div>
-        <div className="kv wide"><span>スキル</span><b>{f1(r.skillCount)}回</b>{evolved && <small>{r.skillLabel}</small>}
-          {unit && <small>効果 {unit === '%' ? f1(r.skillValue) : f0(r.skillValue)}{unit === '%' ? '%' : ` ${unit}`}</small>}
-          {convertible ? <small>→ エナジー {f0(r.skillEnergy)}</small> : <small>（エナジーには含めない）</small>}
-        </div>
-      </div>
-    </div>
+    <span className="ing-list">
+      {items.map((x) => (
+        <span key={x.name} className="ing" title={x.label}>{x.icon ? <span className="ing-icon" aria-label={x.label}>{x.icon}</span> : x.short}{f1(x.count)}</span>
+      ))}
+    </span>
+  );
+}
+
+const sign = (d: number, f: (n: number) => string) => (d > 0 ? '+' + f(d) : d < 0 ? '−' + f(-d) : '±0');
+
+/** 現在Lvと目標Lvを1つの表で並べる（スマホでも横に収まるように） */
+function IvCompare({ cur, tgt, pokemon }: { cur: LevelResult; tgt: LevelResult | null; pokemon: string }) {
+  const evolved = !!tgt && tgt.pokemon !== pokemon;
+  const cols = tgt ? [cur, tgt] : [cur];
+  const skillSub = (r: LevelResult) =>
+    r.convertible ? f0(r.skillEnergy) : r.unit ? `${r.unit === '%' ? f1(r.skillValue) : f0(r.skillValue)}${r.unit === '%' ? '%' : r.unit}` : '';
+  const row = (label: string, main: (r: LevelResult) => string, num: (r: LevelResult) => number, small?: (r: LevelResult) => React.ReactNode, strong?: boolean, fmtD: (n: number) => string = f0) => (
+    <tr className={strong ? 'total' : ''}>
+      <th>{label}</th>
+      {cols.map((r, i) => <td key={i}>{strong ? <b>{main(r)}</b> : main(r)}{small && small(r) && <small>{small(r)}</small>}</td>)}
+      {tgt && <td className="diff">{sign(num(tgt) - num(cur), fmtD)}</td>}
+    </tr>
+  );
+  return (
+    <table className="iv-compare">
+      <thead>
+        <tr>
+          <th />
+          <th>現在 Lv{cur.level}<small>スキルLv{cur.skillLevel}</small></th>
+          {tgt && <th>目標 Lv{tgt.level}{evolved && <small className="evo">{tgt.name}</small>}<small>スキルLv{tgt.skillLevel}</small></th>}
+          {tgt && <th>差</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {row('総合', (r) => f0(r.total), (r) => r.total, undefined, true)}
+        {row('きのみ', (r) => f0(r.berryEnergy), (r) => r.berryEnergy, (r) => `${f1(r.berryCount)}個`)}
+        {row('食材', (r) => f0(r.ingEnergy), (r) => r.ingEnergy, (r) => (r.ingredients.length ? <IngList items={r.ingredients} /> : ''))}
+        {row('スキル', (r) => `${f1(r.skillCount)}回`, (r) => r.skillCount, skillSub, false, f1)}
+        {row('おてつだい', (r) => `${f1(r.helpCount)}回`, (r) => r.helpCount, undefined, false, f1)}
+      </tbody>
+      {!cur.convertible && <caption>{cur.skillLabel}はエナジーに含めていません</caption>}
+    </table>
   );
 }
 
@@ -71,6 +92,7 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
   const pd = POKEMON.find((x) => x.key === e.pokemon);
   const evoTargets = pd ? evolutionTargets(pd).filter((t) => pokemonInfo(t.target.key)) : [];
   const typeName = result.type ? TYPE_LABEL[result.type] : '';
+  const changed = !!e.base && !sameSnapshot(e.base, ivSnapshot(e));
 
   if (e.collapsed) {
     const c = result.current;
@@ -83,6 +105,7 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
             <strong>{result.name}</strong>
             <span className="muted small-note">{result.specialty}</span>
             {e.check && <span className="warn small-note">要確認</span>}
+            {e.base && !sameSnapshot(e.base, ivSnapshot(e)) && <span className="small-note">変更中</span>}
             {inTraining && <span className="method-chip m-normal">育成中</span>}
           </span>
           <span className="compact-line2">
@@ -141,9 +164,32 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
               {POKEMON.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
             </select>
           </label>
-          <button type="button" className="btn" onClick={() => onChange({ check: undefined })}>確認OK</button>
+          <button type="button" className="btn" onClick={() => onChange({ check: undefined, base: ivSnapshot(e) })}>確認OK</button>
         </div>
       )}
+
+      {result.ok && result.current ? (
+        <IvCompare cur={result.current} tgt={result.target !== result.current ? result.target : null} pokemon={e.pokemon} />
+      ) : (
+        <div className="entry-result warn">{result.error}</div>
+      )}
+
+      <div className="base-row">
+        {!e.base ? (
+          <>
+            <span className="muted small-note">今の内容を「登録時の内容」として残すと、あとで試しに変えても戻せます</span>
+            <button type="button" className="btn small" onClick={() => onChange({ base: ivSnapshot(e) })}>📌 この内容で登録</button>
+          </>
+        ) : changed ? (
+          <>
+            <span className="small-note">登録時から変更中（登録時 Lv{e.base.currentLv}・スキルLv{e.base.skillLevel}）</span>
+            <button type="button" className="btn small ghost" onClick={() => onChange({ ...e.base!, subSkills: [...e.base!.subSkills] })}>↺ 登録時に戻す</button>
+            <button type="button" className="btn small" onClick={() => onChange({ base: ivSnapshot(e) })}>📌 今の内容で登録し直す</button>
+          </>
+        ) : (
+          <span className="muted small-note">✓ 登録時の内容のままです</span>
+        )}
+      </div>
 
       <div className="entry-grid">
         <NumberInput label="現在Lv" value={e.currentLv} min={1} max={MAX_LEVEL}
@@ -216,15 +262,6 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
           );
         })}
       </div>
-
-      {result.ok && result.current && result.target ? (
-        <div className="entry-result iv-result">
-          <LevelBlock title="現在" r={result.current} />
-          {result.target !== result.current && <LevelBlock title="目標" r={result.target} evolved={result.target.pokemon !== e.pokemon} />}
-        </div>
-      ) : (
-        <div className="entry-result warn">{result.error}</div>
-      )}
 
       <input className="memo" placeholder="メモ" value={e.memo} onChange={(ev) => onChange({ memo: ev.target.value })} />
       <div className="send-row">
