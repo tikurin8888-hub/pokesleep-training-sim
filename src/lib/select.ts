@@ -249,7 +249,7 @@ export function evaluate(e: IvEntry, h: HeavyResult, sel: SelectSettings): Evalu
     };
   });
   const passed = (x: IngScore) => x.need > 0 && x.meals >= x.line;
-  const near = (x: IngScore) => specialty === 'ing' && x.god >= sel.nearGod;
+  const near = (x: IngScore) => x.god >= sel.nearGod;
   const rank = (x: IngScore) => (passed(x) ? 0 : near(x) ? 1 : 2);
   ings.sort((a, b) => rank(a) - rank(b) || b.meals / (b.line || 1) - a.meals / (a.line || 1));
   const main = ings[0] ?? null;
@@ -260,9 +260,11 @@ export function evaluate(e: IvEntry, h: HeavyResult, sel: SelectSettings): Evalu
   const roleGod = roleIdeal ? ratio(roleNow, roleIdeal) : null;
   const topPct = topPercent(h.pool, result.total);
 
-  const grade: Grade = main && passed(main) ? 'pass'
-    : (main && near(main)) || (roleGod !== null && roleGod >= sel.nearGod) ? 'near'
-      : topPct <= sel.topPct ? 'total' : 'skip';
+  // 食材得意は食数→神個体比、きのみ・スキル得意は得意分野の神個体比で判定する（食材は参考表示だけ）
+  const byRole: Grade | null = roleGod !== null
+    ? (roleGod >= sel.nearGod ? 'pass' : null)
+    : main && passed(main) ? 'pass' : main && near(main) ? 'near' : null;
+  const grade: Grade = byRole ?? (topPct <= sel.topPct ? 'total' : 'skip');
   return {
     result, specialty, ings, main, roleGod, roleIdeal, roleNow, topPct,
     median: h.pool[Math.floor(h.pool.length / 2)], top10: h.pool[Math.floor(h.pool.length / 10)],

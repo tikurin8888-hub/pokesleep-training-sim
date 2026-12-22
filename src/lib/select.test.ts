@@ -91,9 +91,17 @@ describe('判定', () => {
     const b = run(newIvEntry('Raichu', { ...lv60, nature: 'Adamant', subSkills: ['Berry Finding S', 'Helping Speed M', 'Helping Bonus', null, null] }));
     expect(b.specialty).toBe('berry');
     expect(b.roleGod!).toBeGreaterThan(95);
+    expect(b.grade).toBe('pass');
     const k = run(newIvEntry('Wigglytuff', { ...lv60, nature: 'Sassy', subSkills: ['Skill Trigger M', 'Helping Speed M', 'Skill Trigger S', null, null] }));
     expect(k.specialty).toBe('skill');
     expect(k.roleGod!).toBeGreaterThan(95);
+    expect(k.grade).toBe('pass');
+  });
+  test('きのみ得意は食数が足りていても、それだけでは合格にならない', () => {
+    const r = run(newIvEntry('Raichu', { ...lv60, nature: 'Quiet', subSkills: ['Sleep EXP Bonus', 'Dream Shard Bonus', 'Skill Trigger S', null, null] }),
+      { ...defaultSelectSettings(), defaultLine: { value: 1, unit: 'meal' }, topPct: 1 });
+    expect(r.main!.meals).toBeGreaterThan(r.main!.line);
+    expect(r.grade).toBe('skip');
   });
   test('進化させる個体は進化後で評価し、結果は毎回同じ', () => {
     const e = newIvEntry('Bulbasaur', { currentLv: 10, targetLv: 60, evolveTo: 'Venusaur' });
