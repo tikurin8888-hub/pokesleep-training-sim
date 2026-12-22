@@ -346,3 +346,41 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .iv-tile .t-short.ok { color: #2b8a3e; }
 .iv-tile.off { opacity: .5; background: #f3f4f8; }
 .train-box .iv-tile .t-lv { padding-left: 14px; }
+
+/* 厳選タブ */
+.g-pass { color: #2b8a3e; }
+.g-near { color: #1c7ed6; }
+.g-total { color: #b35900; }
+.g-skip { color: #6b7280; }
+.pick-box { grid-template-columns: repeat(auto-fill, minmax(102px, 1fr)); }
+.iv-tile .t-grade { font-size: .68rem; font-weight: bold; white-space: nowrap; }
+.iv-tile .t-score { font-size: .7rem; color: #5b6275; white-space: nowrap; }
+.iv-tile .t-score b { color: var(--ink); font-size: .8rem; }
+.pick-tools { display: flex; align-items: center; gap: 10px; }
+.pick-tools .seg { width: 170px; }
+.pick-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0 4px 8px; padding: 0; font-size: .72rem; color: var(--muted); }
+.pick-card { font-size: .85rem; }
+.pick-card h3 { font-size: .85rem; margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.pick-card h3 small { font-weight: normal; color: var(--muted); margin-left: 4px; }
+.pick-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.pick-head .link { margin-left: auto; }
+.pick-verdict { margin: 4px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--bg); line-height: 1.6; }
+.pick-verdict b { display: block; font-size: .95rem; }
+.pick-verdict { color: var(--ink); }
+.pick-verdict.g-pass b { color: #2b8a3e; }
+.pick-verdict.g-near b { color: #1c7ed6; }
+.pick-verdict.g-total b { color: #b35900; }
+.pick-ing + .pick-ing, details .pick-ing { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 10px; }
+.pick-ing-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: .85rem; }
+.pick-ing-head span.ok, .pick-ing-head span.warn { margin-left: auto; font-size: .75rem; font-weight: bold; }
+.pick-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 6px; margin: 6px 0; }
+.pick-dl > div { background: var(--bg); border-radius: 8px; padding: 5px 8px; }
+.pick-dl dt { font-size: .68rem; color: var(--muted); }
+.pick-dl dd { margin: 0; font-size: .9rem; }
+.pick-dl dd small { color: var(--muted); font-size: .7rem; margin-left: 4px; white-space: nowrap; }
+.dish-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 10px; margin: 6px 0; }
+.dish-line .dish-sel { flex: 1 1 220px; }
+.line-input { display: flex; align-items: flex-end; gap: 6px; }
+.line-input > :first-child { width: 140px; }
+.line-input select { font-size: 16px; padding: 6px 4px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+@media (max-width: 599px) { .tabs button { padding: 6px 9px; font-size: .88rem; white-space: nowrap; } }

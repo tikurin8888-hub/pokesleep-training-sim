@@ -184,7 +184,7 @@ function berryBurstTeamFor(iv: PokemonIv, favorites: PokemonType[]) {
   return { auto: false, species: members.filter((m) => m.type === own).length, members };
 }
 
-function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
+export function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
   const sleepScore = Math.max(0, Math.min(100, (s.sleepHours / 8.5) * 100));
   const favorites = favoriteBerries(s).filter(Boolean);
   const team = berryBurstTeamFor(iv, favorites);
@@ -243,6 +243,14 @@ function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
   };
 }
 
+/** 目標Lv（進化させるなら進化後）の姿 */
+export function targetIv(e: IvEntry, iv: PokemonIv = buildIv(e)): PokemonIv {
+  const tIv = e.targetLv === e.currentLv ? iv : iv.changeLevel(e.targetLv);
+  // 進化後で計算（スキルLvは進化回数ぶん上がる。nitoyon の clone が処理）
+  const evo = e.evolveTo && e.evolveTo !== e.pokemon && pokemonInfo(e.evolveTo) ? e.evolveTo : null;
+  return evo ? tIv.clone({ pokemonName: evo }) : tIv;
+}
+
 export function computeIv(e: IvEntry, s: ExpectSettings): IvResult {
   const p = pokemonInfo(e.pokemon);
   const base = {
@@ -259,10 +267,7 @@ export function computeIv(e: IvEntry, s: ExpectSettings): IvResult {
   try {
     const iv = buildIv(e);
     const current = calcLevel(iv, s);
-    let tIv = e.targetLv === e.currentLv ? iv : iv.changeLevel(e.targetLv);
-    // 進化後で計算（スキルLvは進化回数ぶん上がる。nitoyon の clone が処理）
-    const evo = e.evolveTo && e.evolveTo !== e.pokemon && pokemonInfo(e.evolveTo) ? e.evolveTo : null;
-    if (evo) tIv = tIv.clone({ pokemonName: evo });
+    const tIv = targetIv(e, iv);
     const target = tIv === iv ? current : calcLevel(tIv, s);
     return { ...base, ok: true, current, target };
   } catch (err) {

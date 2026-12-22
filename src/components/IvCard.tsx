@@ -41,7 +41,7 @@ function ingredientOptions(key: string) {
 }
 
 /** 食材アイコン（public/ingredients の画像。読めなければ絵文字） */
-function IngIcon({ name, label, emoji }: { name: string; label: string; emoji: string }) {
+export function IngIcon({ name, label, emoji }: { name: string; label: string; emoji: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <span className="ing-icon" aria-label={label}>{emoji || label}</span>;
   return <img className="ing-img" src={`${import.meta.env.BASE_URL}ingredients/${name}.png`} alt={label} width={18} height={18} loading="lazy" onError={() => setFailed(true)} />;

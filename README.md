@@ -9,6 +9,8 @@
 - 結果リストを画像で保存、JSON でバックアップ
 - Google ログインでクラウド保存・端末間同期（Firebase）
 
+- 厳選タブ: 個体ごとに「料理何食分か」「神個体の何%か」「同じポケモンの中で上位何%か」を出し、育てる価値を判定（計算は `src/lib/select.ts`）
+
 ## 計算の前提
 
 | 項目 | 値 |
@@ -31,6 +33,10 @@ curl -sO https://raw.githubusercontent.com/nitoyon/pokesleep-tool/main/src/data/
 curl -s https://raw.githubusercontent.com/nitoyon/pokesleep-tool/main/src/i18n/ja/pokemons.json -o ja.json
 python3 scripts/gen-pokemon.py pokemon.json ja.json > src/data/pokemon.ts
 ```
+
+## 料理の追加
+
+`src/data/recipes.ts` に1行足す。食材数の出典は [SleepAPI/sleepapi](https://github.com/SleepAPI/sleepapi) の `common/src/types/recipe`（Apache License 2.0）。
 
 ## Firebase（Googleログイン・クラウド保存）の設定
 

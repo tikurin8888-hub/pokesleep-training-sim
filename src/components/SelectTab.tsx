@@ -1,0 +1,354 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useViewScroll } from '../lib/useViewScroll';
+import type { AppData, ExpectSettings, IvEntry, PassLine, SelectSettings } from '../model';
+import { POKEMON } from '../data/pokemon';
+import { TYPE_COLOR, TYPE_LABEL } from '../data/types';
+import { DISH_CATEGORY_JA, type DishCategory } from '../data/recipes';
+import { INGREDIENT_EMOJI, INGREDIENT_JA, SUBSKILL_SHORT } from '../data/expectLabels';
+import { FIELDS, NATURE_LIST, favoriteBerries, jaName, pokemonInfo } from '../lib/expect';
+import {
+  MEALS_PER_DAY, dishFor, dishesFor, evaluate, gradeRank, heavySteps, lineFor, lineMeals,
+  type Evaluation, type Grade, type HeavyResult, type Ideal, type IngScore,
+} from '../lib/select';
+import { IngIcon, f0, f1 } from './IvCard';
+import { NumberInput } from './NumberInput';
+
+interface Props {
+  data: AppData;
+  update: (fn: (d: AppData) => AppData) => void;
+  onOpenExpect: () => void;
+}
+
+type View = 'list' | 'settings';
+
+const GRADE: Record<Grade, { mark: string; short: string; title: string }> = {
+  pass: { mark: '◎', short: '食材役で合格', title: '育てる価値あり：食材役として合格' },
+  near: { mark: '○', short: '神個体に近い', title: '育てる価値あり：神個体に近い' },
+  total: { mark: '△', short: '総合で戦力', title: '候補：きのみなどを含めた総合力が高い' },
+  skip: { mark: '−', short: '見送り', title: '見送り：役割・総合力とも基準に届かない' },
+};
+const ROLE_JA = { ing: '食材', berry: 'きのみ', skill: 'スキル' } as const;
+/** 切り上げると「上位0%」にならない */
+const fTop = (p: number) => (p < 1 ? '1%以内' : `${Math.round(p)}%`);
+/** 基準未満なのに四捨五入で基準ちょうどに見えないよう切り捨てる */
+const fPct = (p: number) => `${Math.floor(p + 1e-6)}%`;
+const fMeals = (m: number) => (Math.floor(m * 10 + 1e-6) / 10).toFixed(1);
+const lineText = (l: PassLine) => (l.unit === 'pct' ? `${l.value}%（${f1(lineMeals(l))}食分）` : `${l.value}食分`);
+
+interface Done { entry: IvEntry; expect: ExpectSettings; heavy: HeavyResult | null }
+
+/** 全個体の重い計算を、画面を止めないよう少しずつ進める */
+function useHeavy(entries: IvEntry[], expect: ExpectSettings) {
+  const [done, setDone] = useState<Map<string, Done>>(new Map());
+  const doneRef = useRef(done);
+  useEffect(() => {
+    let timer = 0;
+    const queue = entries.filter((e) => {
+      const d = doneRef.current.get(e.id);
+      return !d || d.entry !== e || d.expect !== expect;
+    });
+    let i = 0;
+    let gen: ReturnType<typeof heavySteps> | null = null;
+    const finish = (heavy: HeavyResult | null) => {
+      const next = new Map(doneRef.current);
+      next.set(queue[i].id, { entry: queue[i], expect, heavy });
+      doneRef.current = next;
+      setDone(next);
+      gen = null;
+      i++;
+    };
+    const tick = () => {
+      const until = performance.now() + 16;
+      while (i < queue.length && performance.now() < until) {
+        try {
+          gen ??= heavySteps(queue[i], expect);
+          const r = gen.next();
+          if (r.done) finish(r.value);
+        } catch {
+          finish(null); // 期待値データがないポケモン
+        }
+      }
+      if (i < queue.length) timer = window.setTimeout(tick, 0);
+    };
+    timer = window.setTimeout(tick, 0);
+    return () => window.clearTimeout(timer);
+  }, [entries, expect]);
+  return done;
+}
+
+export function SelectTab({ data, update, onOpenExpect }: Props) {
+  const [view, setView] = useViewScroll<View>('list');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const sel = data.select;
+  const setSel = (p: Partial<SelectSettings>) => update((d) => ({ ...d, select: { ...d.select, ...p } }));
+  const heavy = useHeavy(data.ivEntries, data.expect);
+
+  const rows = useMemo(() => {
+    const dex = (key: string) => POKEMON.find((x) => x.key === key)?.id ?? 9999;
+    const list = data.ivEntries.map((entry) => {
+      const d = heavy.get(entry.id);
+      const fresh = d && d.entry === entry && d.expect === data.expect;
+      return { entry, failed: !!fresh && !d.heavy, ev: fresh && d.heavy ? evaluate(entry, d.heavy, sel) : null };
+    });
+    // ボックス順（現在Lvの高い順→図鑑番号順）。評価順のときは判定→総合の順位
+    list.sort((a, b) => b.entry.currentLv - a.entry.currentLv || dex(a.entry.pokemon) - dex(b.entry.pokemon));
+    if (sel.sortBy === 'grade') {
+      const rank = (r: (typeof list)[number]) => (r.ev ? gradeRank(r.ev.grade) : 9);
+      list.sort((a, b) => rank(a) - rank(b) || (a.ev?.topPct ?? 100) - (b.ev?.topPct ?? 100));
+    }
+    return list;
+  }, [data.ivEntries, data.expect, heavy, sel]);
+
+  const waiting = rows.filter((r) => !r.ev && !r.failed).length;
+  const selected = rows.find((r) => r.entry.id === selectedId) ?? null;
+  const detailRef = useRef<HTMLDivElement>(null);
+  const select = (id: string | null) => {
+    setSelectedId(id);
+    if (id) setTimeout(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
+  const openExpect = (id: string) => {
+    update((d) => ({ ...d, ivEntries: d.ivEntries.map((e) => ({ ...e, collapsed: e.id !== id })) }));
+    onOpenExpect();
+  };
+
+  return (
+    <>
+      <nav className="views">
+        <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>厳選リスト<small>{data.ivEntries.length}</small></button>
+        <button type="button" className={view === 'settings' ? 'on' : ''} onClick={() => setView('settings')}>料理・合格ライン</button>
+      </nav>
+      <main className="layout">
+        <div className="col-main">
+          <section className={'view-list' + (view === 'list' ? ' active' : '')}>
+            <h2>厳選 <small>目標Lv（進化させるなら進化後）で、育てる価値があるかを判定</small></h2>
+            {rows.length === 0 ? (
+              <p className="muted">「個体の期待値」タブで個体を登録すると、ここに判定が出ます。<button type="button" className="link" onClick={onOpenExpect}>個体を登録する</button></p>
+            ) : (
+              <>
+                <div className="pick-tools">
+                  <div className="seg small">
+                    <button type="button" className={sel.sortBy === 'grade' ? 'on' : ''} onClick={() => setSel({ sortBy: 'grade' })}>評価順</button>
+                    <button type="button" className={sel.sortBy === 'box' ? 'on' : ''} onClick={() => setSel({ sortBy: 'box' })}>Lv順</button>
+                  </div>
+                  <span className="muted small-note" aria-live="polite">{waiting > 0 ? `計算中… 残り${waiting}匹` : ''}</span>
+                </div>
+                <div className="iv-box pick-box" role="listbox" aria-label="厳選ボックス">
+                  {rows.map(({ entry, ev, failed }) => {
+                    const on = entry.id === selectedId;
+                    const type = pokemonInfo(entry.evolveTo || entry.pokemon)?.type;
+                    return (
+                      <button key={entry.id} type="button" role="option" aria-selected={on}
+                        className={'iv-tile' + (on ? ' on' : '')}
+                        style={{ ['--tc' as string]: type ? TYPE_COLOR[type] : '#aab' }}
+                        onClick={() => select(on ? null : entry.id)}>
+                        <span className="t-lv">Lv.{entry.targetLv}</span>
+                        <span className="t-name">{jaName(entry.evolveTo || entry.pokemon)}</span>
+                        {ev ? <TileScore ev={ev} /> : <span className="t-total">{failed ? 'データなし' : '計算中…'}</span>}
+                        {ev?.missingSubs && <span className="t-marks"><i className="t-warn" title="サブスキル未入力">!</i></span>}
+                        {entry.memo && <span className="t-memo">{entry.memo}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+                <ul className="pick-legend">
+                  {(Object.keys(GRADE) as Grade[]).map((g) => <li key={g}><b className={'g-' + g}>{GRADE[g].mark}</b> {GRADE[g].short}</li>)}
+                </ul>
+                {!selected && <p className="muted box-hint">ポケモンをタップすると、ここに判定の内訳が出ます。</p>}
+              </>
+            )}
+            <div ref={detailRef} className="iv-detail">
+              {selected?.ev && <Detail entry={selected.entry} ev={selected.ev} sel={sel} setSel={setSel} onOpen={() => openExpect(selected.entry.id)} />}
+              {selected?.failed && <p className="card muted">このポケモンの期待値データがまだないため、判定できません。</p>}
+            </div>
+          </section>
+        </div>
+        <div className="col-side">
+          <section className={'view-settings' + (view === 'settings' ? ' active' : '')}>
+            <SettingsPanel sel={sel} setSel={setSel} used={[...new Set(rows.flatMap((r) => r.ev?.ings.map((x) => x.name) ?? []))]} expect={data.expect} />
+          </section>
+        </div>
+      </main>
+    </>
+  );
+}
+
+/** タイルに出す3つの数字（食数・神個体比・総合力） */
+function TileScore({ ev }: { ev: Evaluation }) {
+  const { main, grade } = ev;
+  const byIng = !!main && (ev.specialty === 'ing' || grade === 'pass');
+  return (
+    <>
+      <span className={'t-grade g-' + grade}>{GRADE[grade].mark} {GRADE[grade].short}</span>
+      <span className="t-score">
+        {byIng
+          ? <><IngIcon name={main.name} label={main.label} emoji={main.icon} /><b>{fMeals(main.meals)}</b>食分</>
+          : <>{ROLE_JA[ev.specialty]}役</>}
+      </span>
+      <span className="t-score">神比 <b>{fPct(byIng ? main.god : ev.roleGod ?? 0)}</b></span>
+      <span className="t-score">上位 <b>{fTop(ev.topPct)}</b></span>
+    </>
+  );
+}
+
+const NATURE_LABEL = Object.fromEntries(NATURE_LIST.map((n) => [n.key, n.label]));
+const idealText = (i: Ideal, comp: boolean) =>
+  [NATURE_LABEL[i.nature] ?? i.nature, i.subSkills.map((x) => SUBSKILL_SHORT[x] ?? x).join('・'), comp ? `食材構成${i.ingredient}` : ''].filter(Boolean).join('／');
+
+function reason(ev: Evaluation, sel: SelectSettings): string {
+  const m = ev.main;
+  switch (ev.grade) {
+    case 'pass': return `${m!.label}が${m!.dish!.name}の${fMeals(m!.meals)}食分集まり、合格ライン（${f1(m!.line)}食分）を超えています。`;
+    case 'near': return ev.specialty === 'ing'
+      ? `合格ラインには届きませんが、神個体の${fPct(m!.god)}まで来ています。足りないのは個体ではなくポケモンや食材の限界なので、これ以上の厳選は効果が薄いです。`
+      : `${ROLE_JA[ev.specialty]}が神個体の${fPct(ev.roleGod!)}です。これ以上の厳選は効果が薄いです。`;
+    case 'total': return `役割の基準には届きませんが、総合力は同じポケモンの中で上位${fTop(ev.topPct)}です。不足分を他の子で補えるなら育てる価値があります。`;
+    default: return `神個体比${sel.nearGod}%・総合力 上位${sel.topPct}%のどちらにも届いていません。`;
+  }
+}
+
+function Detail({ entry, ev, sel, setSel, onOpen }: { entry: IvEntry; ev: Evaluation; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void; onOpen: () => void }) {
+  const r = ev.result;
+  return (
+    <div className="card pick-card">
+      <div className="pick-head">
+        <strong>{r.name}</strong> <span className="muted">Lv{r.level}{entry.memo ? `・${entry.memo}` : ''}</span>
+        <button type="button" className="link" onClick={onOpen}>個体の内容を直す</button>
+      </div>
+      <p className={'pick-verdict g-' + ev.grade}><b>{GRADE[ev.grade].mark} {GRADE[ev.grade].title}</b>{reason(ev, sel)}</p>
+      {ev.missingSubs && <p className="warn small-note">Lv{r.level}までに開くサブスキルに未入力があります。「なし」として計算しているため、低めに出ます。</p>}
+
+      <h3>料理に対して <small>1日{MEALS_PER_DAY}食＝100%</small></h3>
+      {ev.ings.map((x) => <IngBlock key={x.name} x={x} sel={sel} setSel={setSel} />)}
+
+      {ev.roleIdeal && (
+        <>
+          <h3>{ROLE_JA[ev.specialty]}役として</h3>
+          <dl className="pick-dl">
+            <div><dt>{ev.specialty === 'berry' ? 'きのみのエナジー' : 'スキル回数'}</dt><dd>{ev.specialty === 'berry' ? f0(ev.roleNow) : `${f1(ev.roleNow)}回`}</dd></div>
+            <div><dt>神個体</dt><dd>{ev.specialty === 'berry' ? f0(ev.roleIdeal.value) : `${f1(ev.roleIdeal.value)}回`}</dd></div>
+            <div><dt>神個体比</dt><dd><b>{fPct(ev.roleGod!)}</b></dd></div>
+          </dl>
+          <p className="note">神個体：{idealText(ev.roleIdeal, false)}</p>
+        </>
+      )}
+
+      <h3>総合力 <small>きのみ・食材・スキルのエナジー合計</small></h3>
+      <dl className="pick-dl">
+        <div><dt>この個体</dt><dd>{f0(r.total)}</dd></div>
+        <div><dt>真ん中の個体</dt><dd>{f0(ev.median)}</dd></div>
+        <div><dt>上位10%の個体</dt><dd>{f0(ev.top10)}</dd></div>
+        <div><dt>順位</dt><dd><b>上位{fTop(ev.topPct)}</b></dd></div>
+      </dl>
+      <p className="note">内訳：きのみ {f0(r.berryEnergy)}・食材 {f0(r.ingEnergy)}・{r.convertible ? `スキル ${f0(r.skillEnergy)}` : `スキル（${r.skillLabel}）はエナジーに換算できないため含みません。補助役としての価値は別に見てください`}</p>
+    </div>
+  );
+}
+
+function IngBlock({ x, sel, setSel }: { x: IngScore; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void }) {
+  const ok = x.meals >= x.line;
+  const idealMeals = x.need > 0 ? x.ideal.value / x.need : 0;
+  return (
+    <div className="pick-ing">
+      <div className="pick-ing-head">
+        <IngIcon name={x.name} label={x.label} emoji={x.icon} /> {x.label} <b>{f1(x.count)}個/日</b>
+        <span className={ok ? 'ok' : 'warn'}>{ok ? '合格ライン以上' : '合格ライン未満'}</span>
+      </div>
+      <dl className="pick-dl">
+        <div><dt>この個体</dt><dd><b>{fMeals(x.meals)}食分</b><small>{fPct((x.meals / MEALS_PER_DAY) * 100)}</small></dd></div>
+        <div><dt>神個体</dt><dd>{fMeals(idealMeals)}食分<small>{f1(x.ideal.value)}個</small></dd></div>
+        <div><dt>神個体比</dt><dd><b>{fPct(x.god)}</b></dd></div>
+      </dl>
+      <DishLine ing={x.name} sel={sel} setSel={setSel} />
+      <p className="note">神個体：{idealText(x.ideal, true)}</p>
+    </div>
+  );
+}
+
+/** 食材1つぶんの「一番使う料理」と合格ライン */
+function DishLine({ ing, sel, setSel }: { ing: string; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void }) {
+  const dishes = dishesFor(ing);
+  const line = lineFor(ing, sel);
+  const own = !!sel.lines[ing];
+  const label = INGREDIENT_JA[ing] ?? ing;
+  const setLine = (l: PassLine) => setSel({ lines: { ...sel.lines, [ing]: l } });
+  const reset = () => {
+    const lines = { ...sel.lines };
+    delete lines[ing];
+    setSel({ lines });
+  };
+  return (
+    <div className="dish-line">
+      <label className="sel dish-sel">
+        <span className="num-label">作る料理（1食に使う数）</span>
+        <select value={dishFor(ing, sel)?.key ?? ''} onChange={(ev) => setSel({ dishes: { ...sel.dishes, [ing]: ev.target.value } })}>
+          {(Object.keys(DISH_CATEGORY_JA) as DishCategory[]).map((c) => {
+            const list = dishes.filter((d) => d.category === c);
+            return list.length > 0 && (
+              <optgroup key={c} label={DISH_CATEGORY_JA[c]}>
+                {list.map((d) => <option key={d.key} value={d.key}>{d.name}（{d.ingredients[ing as keyof typeof d.ingredients]}個）</option>)}
+              </optgroup>
+            );
+          })}
+        </select>
+      </label>
+      <LineInput label={`合格ライン${own ? '' : '（共通）'}`} name={label} line={line} onChange={setLine} />
+      {own && <button type="button" className="link" onClick={reset}>共通に戻す</button>}
+    </div>
+  );
+}
+
+function LineInput({ label, name, line, onChange }: { label: string; name: string; line: PassLine; onChange: (l: PassLine) => void }) {
+  const pct = line.unit === 'pct';
+  return (
+    <div className="line-input">
+      <NumberInput label={label} value={line.value} min={pct ? 5 : 1} max={pct ? 300 : 9} step={pct ? 5 : 1} onChange={(v) => onChange({ ...line, value: v ?? (pct ? 80 : 2) })} />
+      <select aria-label={`${name}の合格ラインの単位`} value={line.unit}
+        onChange={(ev) => onChange(ev.target.value === 'pct'
+          ? { unit: 'pct', value: Math.round((lineMeals(line) / MEALS_PER_DAY) * 100) }
+          : { unit: 'meal', value: Math.max(1, Math.round(lineMeals(line))) })}>
+        <option value="pct">%</option>
+        <option value="meal">食分</option>
+      </select>
+    </div>
+  );
+}
+
+function SettingsPanel({ sel, setSel, used, expect }: { sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void; used: string[]; expect: ExpectSettings }) {
+  const all = Object.keys(INGREDIENT_JA);
+  const rest = all.filter((x) => !used.includes(x));
+  const favs = favoriteBerries(expect);
+  const row = (ing: string) => (
+    <div key={ing} className="pick-ing">
+      <div className="pick-ing-head"><IngIcon name={ing} label={INGREDIENT_JA[ing]} emoji={INGREDIENT_EMOJI[ing] ?? ''} /> {INGREDIENT_JA[ing]}</div>
+      <DishLine ing={ing} sel={sel} setSel={setSel} />
+    </div>
+  );
+  return (
+    <>
+      <h2>判定の基準</h2>
+      <div className="card settings">
+        <LineInput label="食材の合格ライン（共通）" name="共通" line={sel.defaultLine} onChange={(l) => setSel({ defaultLine: l })} />
+        <p className="note">今の共通ラインは {lineText(sel.defaultLine)} です。1日3食分で100%と数えます。</p>
+        <NumberInput label="神個体比がこの%以上なら「神個体に近い」" value={sel.nearGod} min={50} max={100} step={5} onChange={(v) => setSel({ nearGod: v ?? 90 })} />
+        <NumberInput label="総合力が上位この%以内なら「総合で戦力」" value={sel.topPct} min={1} max={50} onChange={(v) => setSel({ topPct: v ?? 10 })} />
+      </div>
+      <h2>食材ごとの料理と合格ライン <small>初期値はその食材を一番多く使う料理</small></h2>
+      <div className="card">
+        {used.length > 0 ? all.filter((x) => used.includes(x)).map(row) : <p className="muted">登録した個体が集める食材がここに出ます。</p>}
+        {rest.length > 0 && <details><summary>ほかの食材（{rest.length}種）</summary>{rest.map(row)}</details>}
+      </div>
+      <h2>計算の前提</h2>
+      <div className="card">
+        <p className="note">
+          フィールドは{FIELDS.find((f) => f.index === expect.fieldIndex)?.name}{favs.length ? `（${favs.map((t) => TYPE_LABEL[t]).join('・')}）` : ''}、ボーナス{expect.fieldBonus}%、睡眠{expect.sleepHours}時間です。「個体の期待値」タブの設定を使います。
+          総合力だけは、向こうの設定がOFFでも食材を料理に使う前提で計算します（レシピLv{expect.recipeLevel}・ボーナス{expect.recipeBonus}%・使用率{expect.recipeUsage}%）。
+        </p>
+        <p className="note">
+          神個体は、同じポケモン・同じLvで、その役割の数が一番多くなる性格・サブスキル・食材構成の個体です。
+          総合力の順位は、性格・サブスキル・食材構成をランダムに決めた同じポケモン1,000匹との比較なので、1〜2%ほどの誤差があります。サブスキルの出やすさは攻略・検証Wikiの検証値（1種類あたり 金2.3%・青5.7%・白12.5%）です。リボンと、スキルの種などで上げたスキルLvは、比べる相手にも同じだけ反映します。
+        </p>
+        <p className="note">料理の食材数は <a href="https://github.com/SleepAPI/sleepapi" target="_blank" rel="noreferrer">SleepAPI</a>（Apache License 2.0）のデータです。</p>
+      </div>
+    </>
+  );
+}
