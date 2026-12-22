@@ -1,4 +1,4 @@
-import { emptyData, defaultSettings, defaultExpectSettings, type AppData } from '../model';
+import { emptyData, defaultSettings, defaultExpectSettings, defaultSelectSettings, type AppData } from '../model';
 import { firebaseConfig } from '../firebase-config';
 
 const LOCAL_KEY = 'pokesleep-training-sim:v1';
@@ -29,6 +29,7 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
       if (!(ex.tapMinutes > 0)) ex.tapMinutes = 180; // 「タップしない」は廃止
       return ex;
     })(),
+    select: { ...defaultSelectSettings(), ...(d.select ?? {}) },
     inventory: {
       universal: { ...base.inventory.universal, ...(d.inventory?.universal ?? {}) },
       type: { ...(d.inventory?.type ?? {}) },

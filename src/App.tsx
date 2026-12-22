@@ -15,8 +15,9 @@ import { saveNodeAsPng } from './lib/saveImage';
 
 
 const ExpectTab = lazy(() => import('./components/ExpectTab').then((m) => ({ default: m.ExpectTab })));
+const SelectTab = lazy(() => import('./components/SelectTab').then((m) => ({ default: m.SelectTab })));
 
-type Tab = 'training' | 'expect' | 'data';
+type Tab = 'training' | 'expect' | 'select' | 'data';
 type View = 'list' | 'candy' | 'result';
 type SyncState = 'local' | 'syncing' | 'synced' | 'error';
 
@@ -185,6 +186,7 @@ export default function App() {
         </div>
         <nav className="tabs">
           <button type="button" className={tab === 'expect' ? 'on' : ''} onClick={() => setTab('expect')}>個体の期待値</button>
+          <button type="button" className={tab === 'select' ? 'on' : ''} onClick={() => setTab('select')}>厳選</button>
           <button type="button" className={tab === 'training' ? 'on' : ''} onClick={() => setTab('training')}>育成計算</button>
           <button type="button" className={tab === 'data' ? 'on' : ''} onClick={() => setTab('data')}>データ</button>
         </nav>
@@ -351,6 +353,12 @@ export default function App() {
       {tab === 'expect' && (
         <Suspense fallback={<p className="muted center">読み込み中…</p>}>
           <ExpectTab data={data} update={update} />
+        </Suspense>
+      )}
+
+      {tab === 'select' && (
+        <Suspense fallback={<p className="muted center">読み込み中…</p>}>
+          <SelectTab data={data} update={update} onOpenExpect={() => setTab('expect')} />
         </Suspense>
       )}
 

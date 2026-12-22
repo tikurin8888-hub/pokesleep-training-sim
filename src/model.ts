@@ -147,6 +147,32 @@ export const defaultExpectSettings = (): ExpectSettings => ({
   sortLevel: 'target',
 });
 
+/** 厳選タブの合格ライン（食数、または1日3食に対する%） */
+export interface PassLine { value: number; unit: 'meal' | 'pct' }
+
+/** 厳選タブの設定 */
+export interface SelectSettings {
+  /** 食材ごとの「一番使う料理」（recipes.ts の key）。未設定ならその食材を一番多く使う料理 */
+  dishes: Record<string, string>;
+  /** 食材ごとの合格ライン。未設定なら defaultLine */
+  lines: Record<string, PassLine>;
+  defaultLine: PassLine;
+  /** 神個体比がこの%以上なら「神個体に近い」 */
+  nearGod: number;
+  /** 総合力が上位この%以内なら「総合力が高い」 */
+  topPct: number;
+  sortBy: 'grade' | 'box';
+}
+
+export const defaultSelectSettings = (): SelectSettings => ({
+  dishes: {},
+  lines: {},
+  defaultLine: { value: 80, unit: 'pct' },
+  nearGod: 90,
+  topPct: 10,
+  sortBy: 'grade',
+});
+
 export const newIvEntry = (pokemon: string, from?: Partial<IvEntry>): IvEntry => ({
   id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
   pokemon,
@@ -166,6 +192,7 @@ export interface AppData {
   /** 個体期待値タブの個体リスト */
   ivEntries: IvEntry[];
   expect: ExpectSettings;
+  select: SelectSettings;
   inventory: Inventory;
   settings: Settings;
   updatedAt: number;
@@ -185,6 +212,7 @@ export const emptyData = (): AppData => ({
   entries: [],
   ivEntries: [],
   expect: defaultExpectSettings(),
+  select: defaultSelectSettings(),
   inventory: { universal: { S: 0, M: 0, L: 0 }, type: {} },
   settings: defaultSettings(),
   updatedAt: 0,
