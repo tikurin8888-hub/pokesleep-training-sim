@@ -436,6 +436,27 @@ input[type='checkbox'] { accent-color: var(--brand); }
   .entry-grid, .sub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .list-title { font-size: 1.25rem; margin-top: 4px; }
   .col-main .picker { max-width: 420px; }
+  /* 育成タブ：見出し・追加・操作・合計を1行ずつにまとめて、表を早く見せる */
+  .train-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .train-list > * { flex: 1 1 100%; margin: 0; }
+  .train-list > .list-title { order: -2; flex: 1 1 500px; margin-left: 4px; }
+  .train-list > .add-top { order: -1; flex: none; }
+  .train-list > .add-row { flex: 1 1 380px; flex-wrap: nowrap; }
+  .train-list > .add-row > button { flex: none; }
+  .train-list > .bulk-on { flex: 0 1 auto; }
+  .train-list .bulk-on button { padding: 4px 10px; }
+  .train-list .iv-box { gap: 2px 4px; }
+  .col-side > .view-result:first-child h2 { margin-top: 0; }
+  .train-totals { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; padding: 8px 14px; margin-bottom: 8px; }
+  .train-totals .kv > span { white-space: nowrap; }
+  .train-tools .seg { flex: 1 1 380px; margin: 0; }
+  .train-tools .seg button { padding: 5px 6px; font-size: .8rem; white-space: nowrap; }
+  .inventory { padding: 10px 14px; }
+  .inventory .inv-block { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+  .inventory .inv-block + .inv-block { margin-top: 8px; padding-top: 8px; }
+  .inventory .inv-row { grid-template-columns: repeat(3, 108px); margin: 0; }
+  .inventory .type-inv { display: flex; align-items: center; gap: 8px; margin: 0; }
+  .inventory .type-badge { width: 76px; text-align: center; }
   .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
   .settings > .note, .settings > .opt-block, .settings > .link { grid-column: 1 / -1; }
 }

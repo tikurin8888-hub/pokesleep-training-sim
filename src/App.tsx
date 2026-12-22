@@ -211,7 +211,7 @@ export default function App() {
 
           <main className="layout">
             <div className="col-main">
-              <section className={'view-list' + (view === 'list' ? ' active' : '')}>
+              <section className={'view-list train-list' + (view === 'list' ? ' active' : '')}>
                 <h2 className="list-title">育成リスト <small>輪は集まっているアメの割合。番号が小さいほど万能アメを優先して使う</small></h2>
                 <div className="bulk add-row">
                   <PokemonPicker onPick={(key) => setEntries((es) => insertNew(es, withFamilyCandy(es, newEntry(key))))} />
@@ -277,23 +277,12 @@ export default function App() {
                 {data.entries.length > 0 && <p className="note box-legend">輪は集まっているアメの割合。番号が小さいほど万能アメを優先して使います</p>}
                 {data.entries.length === 0 && <p className="muted">上の欄にポケモン名を入れて追加してください（ひらがなでもOK）。</p>}
               </section>
-
-              <section className={'view-candy' + (view === 'candy' ? ' active' : '')}>
-                <h2>万能アメ・タイプアメ <small>チェックを入れると、ONのポケモンの不足分にリスト順で割り当て</small></h2>
-                <InventoryPanel
-                  inventory={data.inventory}
-                  remaining={computed.remaining}
-                  settings={s}
-                  onInventory={(inv) => update((d) => ({ ...d, inventory: inv }))}
-                  onSettings={setSettings}
-                />
-              </section>
             </div>
 
             <div className="col-side">
               <section className={'view-result' + (view === 'result' ? ' active' : '')}>
                 <h2>結果リスト</h2>
-                <div className="totals card">
+                <div className="totals train-totals card">
                   <div className="kv"><span>ON</span><b>{t.count}匹</b></div>
                   <div className="kv"><span>必要アメ</span><b>{fmt(t.candy)}</b></div>
                   <div className="kv"><span>手持ち不足</span><b className={t.shortage > 0 ? 'warn' : 'ok'}>{fmt(t.shortage)}</b></div>
@@ -304,7 +293,7 @@ export default function App() {
                   <div className="kv"><span>手持ちかけらとの差</span><b className={t.shardDiff < 0 ? 'warn' : 'ok'}>{t.shardDiff >= 0 ? '+' : ''}{fmt(t.shardDiff)}</b></div>
                 </div>
 
-                <div className="result-tools">
+                <div className="result-tools train-tools">
                   <div className="seg small">
                     {(Object.keys(EXP_MODE_LABEL) as ExpMode[]).map((m) => (
                       <button key={m} type="button" className={expMode === m ? 'on' : ''} onClick={() => setExpMode(m)}>{EXP_MODE_LABEL[m]}</button>
@@ -319,7 +308,20 @@ export default function App() {
                   <button type="button" className="btn" disabled={saving} onClick={saveImage}><Icon name="camera" />{saving ? '作成中…' : 'リストを画像で保存'}</button>
                 </div>
                 <SummaryTable ref={tableRef} computed={computed} expMode={expMode} showOff={showOff} ownedShards={s.ownedShards} showAlloc={s.useUniversal || s.useTypeCandy} napTickets={s.napTickets} />
+              </section>
 
+              <section className={'view-candy' + (view === 'candy' ? ' active' : '')}>
+                <h2>万能アメ・タイプアメ <small>チェックを入れると、ONのポケモンの不足分にリスト順で割り当て</small></h2>
+                <InventoryPanel
+                  inventory={data.inventory}
+                  remaining={computed.remaining}
+                  settings={s}
+                  onInventory={(inv) => update((d) => ({ ...d, inventory: inv }))}
+                  onSettings={setSettings}
+                />
+              </section>
+
+              <section className={'view-result' + (view === 'result' ? ' active' : '')}>
                 <h2>計算の設定</h2>
                 <div className="card settings">
                   <NumberInput label="手持ちのゆめのかけら" value={s.ownedShards} max={999999999} step={1000} onChange={(v) => setSettings({ ownedShards: v ?? 0 })} />
