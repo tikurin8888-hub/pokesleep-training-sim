@@ -164,7 +164,8 @@ export function SelectTab({ data, update, onOpenExpect }: Props) {
             <SettingsPanel sel={sel} setSel={setSel} used={[...new Set(rows.flatMap((r) => (r.ev?.specialty === 'ing' ? r.ev.ings.map((x) => x.name) : [])))]} expect={data.expect} />
           </section>
         </div>
-        <DetailPanel open={!!selected?.ev || !!selected?.failed} active={view === 'list'} label="判定の内訳" hint="ポケモンを選ぶと、ここに判定の内訳が出ます。">
+        <DetailPanel open={!!selected?.ev || !!selected?.failed} active={view === 'list'} label="判定の内訳" hint="ポケモンを選ぶと、ここに判定の内訳が出ます。"
+          items={rows.filter((r) => r.ev || r.failed).map((r) => ({ id: r.entry.id, name: jaName(r.entry.evolveTo || r.entry.pokemon) }))} currentId={selectedId} onSelect={setSelectedId}>
           {selected?.ev && <Detail entry={selected.entry} ev={selected.ev} sel={sel} setSel={setSel} onClose={() => setSelectedId(null)} onOpen={() => openExpect(selected.entry.id)} />}
           {selected?.failed && <p className="card muted">このポケモンの期待値データがまだないため、判定できません。</p>}
         </DetailPanel>

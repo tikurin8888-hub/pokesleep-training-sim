@@ -126,11 +126,16 @@ function IvHero({ cur, tgt }: { cur: LevelResult; tgt: LevelResult | null }) {
   );
 }
 
+type Pane = 'result' | 'input';
+/** 最後に選んだ表示。隣のポケモンへ移っても同じ表示のままにする */
+let lastPane: Pane = 'result';
+
 export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, onSendToTraining }: Props) {
   const e = result.entry;
   const p = pokemonInfo(e.pokemon);
   // スマホだけ「結果／入力」を切り替える（PCは両方出す）。まだサブスキルを入れていない個体は入力から
-  const [pane, setPane] = useState<'result' | 'input'>(() => (e.check || e.subSkills.every((x) => !x) ? 'input' : 'result'));
+  const [pane, setPane] = useState<Pane>(() => (e.check || e.subSkills.every((x) => !x) ? 'input' : lastPane));
+  const choosePane = (p: Pane) => { lastPane = p; setPane(p); };
   const [editSpecies, setEditSpecies] = useState(false);
   const maxSkill = maxSkillLevel(e.pokemon);
   const pd = POKEMON.find((x) => x.key === e.pokemon);
@@ -181,8 +186,8 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
       )}
 
       <div className="seg pane-seg">
-        <button type="button" className={pane === 'result' ? 'on' : ''} aria-pressed={pane === 'result'} onClick={() => setPane('result')}>結果</button>
-        <button type="button" className={pane === 'input' ? 'on' : ''} aria-pressed={pane === 'input'} onClick={() => setPane('input')}>入力</button>
+        <button type="button" className={pane === 'result' ? 'on' : ''} aria-pressed={pane === 'result'} onClick={() => choosePane('result')}>結果</button>
+        <button type="button" className={pane === 'input' ? 'on' : ''} aria-pressed={pane === 'input'} onClick={() => choosePane('input')}>入力</button>
       </div>
 
       <div className={'pane' + (pane === 'result' ? ' active' : '')}>

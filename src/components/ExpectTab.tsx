@@ -21,6 +21,8 @@ import { PokemonPicker } from './PokemonPicker';
 interface Props {
   data: AppData;
   update: (fn: (d: AppData) => AppData) => void;
+  /** スマホで、開いたときから詳細を広げておく */
+  openWide?: boolean;
 }
 
 type View = 'list' | 'result';
@@ -33,7 +35,7 @@ const SORT_LABEL: Record<ExpectSettings['sortBy'], string> = {
 
 const TAP_OPTIONS = [30, 60, 90, 120, 180, 240, 300, 360];
 
-export function ExpectTab({ data, update }: Props) {
+export function ExpectTab({ data, update, openWide }: Props) {
   const [view, setView] = useViewScroll<View>('list');
   const [showImport, setShowImport] = useState(false);
   const s = data.expect;
@@ -330,7 +332,8 @@ export function ExpectTab({ data, update }: Props) {
             </div>
           </section>
         </div>
-        <DetailPanel open={!!selected} active={view === 'list'} label="選んだ個体の詳細" hint="ポケモンを選ぶと、ここに詳細と入力欄が出ます。">
+        <DetailPanel open={!!selected} active={view === 'list'} label="選んだ個体の詳細" hint="ポケモンを選ぶと、ここに詳細と入力欄が出ます。"
+          items={byLv.map((r) => ({ id: r.entry.id, name: r.name }))} currentId={selected?.entry.id ?? null} onSelect={select} startTall={openWide}>
         {selected && ((r) => (
           <IvCard
             key={r.entry.id}

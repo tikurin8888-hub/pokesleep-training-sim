@@ -36,6 +36,7 @@ export default function App() {
   dataRef.current = data;
 
   const [tab, setTab] = useState<Tab>('training');
+  const [openWide, setOpenWide] = useState(false); // 厳選から「個体を直す」で来たときは詳細を広く開く
   const [view, setView] = useViewScroll<View>('list');
   const [expMode, setExpMode] = useState<ExpMode>('sleep');
   const [showOff, setShowOff] = useState(false);
@@ -193,7 +194,7 @@ export default function App() {
         </div>
         <nav className="tabs" aria-label="タブ">
           {TABS.map((x) => (
-            <button key={x.key} type="button" className={tab === x.key ? 'on' : ''} aria-current={tab === x.key ? 'page' : undefined} aria-label={x.label} onClick={() => setTab(x.key)}>
+            <button key={x.key} type="button" className={tab === x.key ? 'on' : ''} aria-current={tab === x.key ? 'page' : undefined} aria-label={x.label} onClick={() => { setTab(x.key); setOpenWide(false); }}>
               <Icon name={x.icon} size={22} />{x.short}
             </button>
           ))}
@@ -272,7 +273,7 @@ export default function App() {
                     })}
                   </div>
                 )}
-                                <label className="check add-top"><input type="checkbox" checked={!!s.addToTop} onChange={(ev) => setSettings({ addToTop: ev.target.checked })} />追加したポケモンを一番上（優先順位1位）に入れる</label>
+                <label className="check add-top"><input type="checkbox" checked={!!s.addToTop} onChange={(ev) => setSettings({ addToTop: ev.target.checked })} />追加したポケモンを一番上（優先順位1位）に入れる</label>
                 {data.entries.length > 0 && <p className="note box-legend">輪は集まっているアメの割合。番号が小さいほど万能アメを優先して使います</p>}
                 {data.entries.length === 0 && <p className="muted">上の欄にポケモン名を入れて追加してください（ひらがなでもOK）。</p>}
               </section>
@@ -336,7 +337,8 @@ export default function App() {
                 </div>
               </section>
             </div>
-            <DetailPanel open={selectedIdx >= 0} active={view === 'list'} label="選んだポケモンの詳細" hint="ポケモンを選ぶと、ここに詳細と入力欄が出ます。">
+            <DetailPanel open={selectedIdx >= 0} active={view === 'list'} label="選んだポケモンの詳細" hint="ポケモンを選ぶと、ここに詳細と入力欄が出ます。"
+              items={computed.rows.map((r) => ({ id: r.entry.id, name: r.pokemon?.name ?? r.entry.pokemon }))} currentId={computed.rows[selectedIdx]?.entry.id ?? null} onSelect={selectEntry}>
             {selectedIdx >= 0 && ((row, i) => (
               <EntryCard
                 key={row.entry.id}
@@ -361,13 +363,13 @@ export default function App() {
 
       {tab === 'expect' && (
         <Suspense fallback={<p className="muted center">読み込み中…</p>}>
-          <ExpectTab data={data} update={update} />
+          <ExpectTab data={data} update={update} openWide={openWide} />
         </Suspense>
       )}
 
       {tab === 'select' && (
         <Suspense fallback={<p className="muted center">読み込み中…</p>}>
-          <SelectTab data={data} update={update} onOpenExpect={() => setTab('expect')} />
+          <SelectTab data={data} update={update} onOpenExpect={() => { setTab('expect'); setOpenWide(true); }} />
         </Suspense>
       )}
 
