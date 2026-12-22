@@ -141,3 +141,27 @@ describe('きのみバーストで NaN にならない', () => {
     }
   }
 });
+
+import { syncEntriesFromIv, syncIvFromEntry } from '../model';
+describe('個体と育成リストの同期', () => {
+  test('個体のLv・性格・進化を育成リストに反映', () => {
+    const iv = newIvEntry('Shinx', { currentLv: 20, targetLv: 50, nature: 'Timid' });
+    const t = { ...entryFromIv(iv), expToNext: 100 };
+    const other = entryFromIv(newIvEntry('Pikachu'));
+    const iv2 = { ...iv, currentLv: 22, nature: 'Serious', evolveTo: 'Luxray' };
+    const [a, b] = syncEntriesFromIv([t, { ...other, fromIv: 'x' }], iv2);
+    expect(a.currentLv).toBe(22);
+    expect(a.expToNext).toBeNull();
+    expect(a.nature).toBe('none');
+    expect(a.evolve).toBe(true);
+    expect(a.evolveTo).toBe('Luxray');
+    expect(b.fromIv).toBe('x');
+  });
+  test('育成リストのLvを個体に反映', () => {
+    const iv = newIvEntry('Shinx', { currentLv: 20, targetLv: 50 });
+    const t = { ...entryFromIv(iv), currentLv: 25, targetLv: 55 };
+    const [r] = syncIvFromEntry([iv], t);
+    expect(r.currentLv).toBe(25);
+    expect(r.targetLv).toBe(55);
+  });
+});

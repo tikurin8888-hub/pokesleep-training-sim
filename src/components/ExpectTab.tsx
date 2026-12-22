@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useViewScroll } from '../lib/useViewScroll';
-import { entryFromIv, ivSnapshot, newIvEntry, type AppData, type ExpectSettings, type IvEntry } from '../model';
+import { entryFromIv, ivSnapshot, newIvEntry, syncEntriesFromIv, type AppData, type ExpectSettings, type IvEntry } from '../model';
 import { POKEMON } from '../data/pokemon';
 import { defaultEvolutionTarget, getPokemon } from '../data/evolution';
 import { TYPE_COLOR, TYPE_LABEL, type PokemonType } from '../data/types';
@@ -36,7 +36,14 @@ export function ExpectTab({ data, update }: Props) {
   const s = data.expect;
 
   const setIv = (fn: (es: IvEntry[]) => IvEntry[]) => update((d) => ({ ...d, ivEntries: fn(d.ivEntries) }));
-  const patch = (id: string, p: Partial<IvEntry>) => setIv((es) => es.map((e) => (e.id === id ? { ...e, ...p } : e)));
+  // 個体を直したら、そこから取り込んだ育成リストの1匹にも Lv・性格・進化を反映
+  const SYNC_KEYS: (keyof IvEntry)[] = ['pokemon', 'currentLv', 'targetLv', 'nature', 'evolveTo'];
+  const patch = (id: string, p: Partial<IvEntry>) => update((d) => {
+    const ivEntries = d.ivEntries.map((e) => (e.id === id ? { ...e, ...p } : e));
+    const iv = ivEntries.find((e) => e.id === id);
+    const sync = iv && SYNC_KEYS.some((k) => k in p);
+    return { ...d, ivEntries, entries: sync ? syncEntriesFromIv(d.entries, iv) : d.entries };
+  });
   const setS = (p: Partial<ExpectSettings>) => update((d) => ({ ...d, expect: { ...d.expect, ...p } }));
 
   const results = useMemo(() => data.ivEntries.map((e) => computeIv(e, s)), [data.ivEntries, s]);
@@ -62,10 +69,13 @@ export function ExpectTab({ data, update }: Props) {
 
   const importFromTraining = (ids: string[]) => {
     const src = data.entries.filter((e) => ids.includes(e.id));
-    setIv((es) => [
-      ...es.map((e) => ({ ...e, collapsed: true })),
-      ...src.map((t) => newIvEntry(t.pokemon, { skillLevel: defaultSkillLevel(t.pokemon), currentLv: t.currentLv, targetLv: Math.max(t.targetLv, t.currentLv), memo: t.memo, evolveTo: t.evolve ? (t.evolveTo ?? (getPokemon(t.pokemon) ? defaultEvolutionTarget(getPokemon(t.pokemon)!) : null)) : null, collapsed: src.length > 1 })),
-    ]);
+    const made = src.map((t) => ({ t, iv: newIvEntry(t.pokemon, { skillLevel: defaultSkillLevel(t.pokemon), currentLv: t.currentLv, targetLv: Math.max(t.targetLv, t.currentLv), memo: t.memo, evolveTo: t.evolve ? (t.evolveTo ?? (getPokemon(t.pokemon) ? defaultEvolutionTarget(getPokemon(t.pokemon)!) : null)) : null, collapsed: src.length > 1 }) }));
+    update((d) => ({
+      ...d,
+      ivEntries: [...d.ivEntries.map((e) => ({ ...e, collapsed: true })), ...made.map((m) => m.iv)],
+      // 取り込んだ育成リストの1匹と個体を紐付け、以後のLv変更などを双方に反映する
+      entries: d.entries.map((e) => { const m = made.find((x) => x.t.id === e.id); return m && !e.fromIv ? { ...e, fromIv: m.iv.id } : e; }),
+    }));
     setShowImport(false);
   };
 

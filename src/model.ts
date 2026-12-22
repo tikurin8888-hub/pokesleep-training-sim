@@ -218,3 +218,37 @@ export const entryFromIv = (iv: IvEntry): Entry => ({
   ...(iv.evolveTo ? { evolve: true, evolveTo: iv.evolveTo } : {}),
   fromIv: iv.id,
 });
+
+/**
+ * 個体期待値の個体を直したとき、そこから取り込んだ育成リストの1匹（Entry.fromIv）にも反映する。
+ * 対象: ポケモン・現在Lv・目標Lv・性格のEXP補正・進化先。
+ */
+export function syncEntriesFromIv(entries: Entry[], iv: IvEntry): Entry[] {
+  return entries.map((e) => {
+    if (e.fromIv !== iv.id) return e;
+    const lvChanged = e.currentLv !== iv.currentLv;
+    return {
+      ...e,
+      pokemon: iv.pokemon,
+      currentLv: iv.currentLv,
+      targetLv: Math.max(iv.targetLv, iv.currentLv + 1),
+      // Lvが変わったら「次Lvまで残りEXP」は前のLvの値なので空に戻す
+      expToNext: lvChanged ? null : e.expToNext,
+      nature: expNatureOf(iv.nature),
+      evolve: !!iv.evolveTo,
+      evolveTo: iv.evolveTo ?? null,
+    };
+  });
+}
+
+/** 育成リストで現在Lv・目標Lv・ポケモンを直したとき、元の個体にも反映する */
+export function syncIvFromEntry(ivs: IvEntry[], e: Entry): IvEntry[] {
+  if (!e.fromIv) return ivs;
+  return ivs.map((iv) => (iv.id !== e.fromIv ? iv : {
+    ...iv,
+    pokemon: e.pokemon,
+    currentLv: e.currentLv,
+    targetLv: e.targetLv,
+    ...(e.pokemon !== iv.pokemon ? { evolveTo: null } : {}),
+  }));
+}
