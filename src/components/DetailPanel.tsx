@@ -1,16 +1,70 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { Icon } from './Icon';
+
+type Item = { id: string; name: string };
+type Props = {
+  open: boolean; active: boolean; label: string; hint: string;
+  /** リストの表示順。前後ボタンで隣のポケモンへ移る */
+  items: Item[]; currentId: string | null; onSelect: (id: string | null) => void;
+  startTall?: boolean;
+  children?: ReactNode;
+};
+
+/** つまみをこの距離以上動かしたらスワイプとみなす（px） */
+const SWIPE = 30;
 
 /**
  * 選んだポケモンの詳細。PCでは右側の列、スマホでは下から出るシートになる。
- * スマホではつまみを押すと高さが切り替わる。
+ * スマホでは選ぶと広く開き、つまみを押すか下へスワイプすると低くなってリストが見える。
  */
-export function DetailPanel({ open, active, label, hint, children }: { open: boolean; active: boolean; label: string; hint: string; children?: ReactNode }) {
-  const [tall, setTall] = useState(false);
+export function DetailPanel({ open, active, label, hint, items, currentId, onSelect, startTall = false, children }: Props) {
+  const [tall, setTall] = useState(startTall);
+  // 新しく選んだときは広く開く。前後ボタンで移ったときと、前回の選択が残っていたときは高さを変えない
+  const [shownId, setShownId] = useState(currentId);
+  if (shownId !== currentId) {
+    setShownId(currentId);
+    setTall(currentId !== null);
+  }
+  const step = (id: string) => { setShownId(id); onSelect(id); };
+  const startY = useRef<number | null>(null);
+  const swiped = useRef(false);
+  const idx = items.findIndex((x) => x.id === currentId);
+  const prev = idx > 0 ? items[idx - 1] : null;
+  const next = idx >= 0 && idx < items.length - 1 ? items[idx + 1] : null;
+
+  const down = (e: PointerEvent<HTMLButtonElement>) => {
+    startY.current = e.clientY;
+    swiped.current = false;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const up = (e: PointerEvent<HTMLButtonElement>) => {
+    const dy = startY.current === null ? 0 : e.clientY - startY.current;
+    startY.current = null;
+    if (Math.abs(dy) < SWIPE) return;
+    swiped.current = true; // 直後の click で元に戻さない
+    if (dy < 0) setTall(true);
+    else if (tall) setTall(false);
+    else onSelect(null);
+  };
+  const toggle = () => {
+    if (swiped.current) swiped.current = false;
+    else setTall((v) => !v);
+  };
+
   return (
     <aside className={'col-detail' + (open ? ' open' : '') + (active ? ' active' : '') + (tall ? ' tall' : '')} aria-label={label}>
       {open ? (
         <>
-          <button type="button" className="grip" aria-expanded={tall} aria-label={tall ? '詳細を低くする' : '詳細を広げる'} onClick={() => setTall((v) => !v)}><span /></button>
+          <div className="sheet-bar">
+            <button type="button" className="step" disabled={!prev} aria-label={prev ? `前のポケモン（${prev.name}）` : '前のポケモン'} onClick={() => prev && step(prev.id)}>
+              <Icon name="prev" /><span>{prev?.name}</span>
+            </button>
+            <button type="button" className="grip" aria-expanded={tall} aria-label={tall ? '詳細を低くする' : '詳細を広げる'}
+              onPointerDown={down} onPointerUp={up} onPointerCancel={() => { startY.current = null; }} onClick={toggle}><span /></button>
+            <button type="button" className="step next" disabled={!next} aria-label={next ? `次のポケモン（${next.name}）` : '次のポケモン'} onClick={() => next && step(next.id)}>
+              <span>{next?.name}</span><Icon name="next" />
+            </button>
+          </div>
           <div className="detail-body">{children}</div>
         </>
       ) : <p className="muted box-hint">{hint}</p>}

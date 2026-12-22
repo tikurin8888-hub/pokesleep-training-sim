@@ -12,6 +12,8 @@ const PATHS = {
   close: <path d="M6 6l12 12M18 6L6 18" />,
   up: <path d="M6 15l6-6 6 6" />,
   down: <path d="M6 9l6 6 6-6" />,
+  prev: <path d="M15 6l-6 6 6 6" />,
+  next: <path d="M9 6l6 6-6 6" />,
   top: <path d="M5 4h14M6 15l6-6 6 6M12 9v11" />,
 };
 export type IconName = keyof typeof PATHS;
