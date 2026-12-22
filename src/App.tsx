@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useViewScroll } from './lib/useViewScroll';
-import { entryFromIv, newEntry, type AppData, type Entry, type Method, type Settings } from './model';
+import { entryFromIv, newEntry, syncIvFromEntry, type AppData, type Entry, type Method, type Settings } from './model';
 import { candyFamily, compute, EXP_MODE_LABEL, fmt, type ExpMode } from './lib/compute';
 import { cloudAvailable, loadLocal, normalize, saveCloud, saveLocal, signIn, signOutCloud, watchCloud, watchUser, type CloudUser } from './lib/storage';
 import { EntryCard } from './components/EntryCard';
@@ -96,11 +96,16 @@ export default function App() {
 
   // ---- 操作
   const setEntries = (fn: (es: Entry[]) => Entry[]) => update((d) => ({ ...d, entries: fn(d.entries) }));
-  const patchEntry = (id: string, patch: Partial<Entry>) => setEntries((es) => {
+  const patchEntry = (id: string, patch: Partial<Entry>) => update((d) => {
+    const es = d.entries;
     const target = es.find((e) => e.id === id);
     // 手持ちアメは同じ系統（例: ヨーギラスとバンギラス）で共通にする
     const fam = target && patch.ownCandy !== undefined ? candyFamily(target.pokemon) : null;
-    return es.map((e) => (e.id === id ? { ...e, ...patch } : fam && candyFamily(e.pokemon) === fam ? { ...e, ownCandy: patch.ownCandy! } : e));
+    const entries = es.map((e) => (e.id === id ? { ...e, ...patch } : fam && candyFamily(e.pokemon) === fam ? { ...e, ownCandy: patch.ownCandy! } : e));
+    // 個体期待値から取り込んだものは、Lv・ポケモンを元の個体にも反映
+    const changed = entries.find((e) => e.id === id);
+    const sync = changed?.fromIv && ('currentLv' in patch || 'targetLv' in patch || 'pokemon' in patch);
+    return { ...d, entries, ivEntries: sync ? syncIvFromEntry(d.ivEntries, changed) : d.ivEntries };
   });
   /** 新しいポケモンを入れる（設定により先頭か末尾）。ほかはたたむ */
   const insertNew = (es: Entry[], e: Entry): Entry[] => {
