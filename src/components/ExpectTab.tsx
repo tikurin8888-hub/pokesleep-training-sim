@@ -12,6 +12,9 @@ import { IngList, IvCard, f0, f1 } from './IvCard';
 /** 総合をボックス用に短く（例: 41,291 → 4.1万） */
 const fShort = (n: number) => (n >= 10000 ? `${(Math.round(n / 1000) / 10).toFixed(1)}万` : Math.round(n).toLocaleString('ja-JP'));
 import { SUBSKILL_SHORT } from '../data/expectLabels';
+import { DetailPanel, revealTile } from './DetailPanel';
+import { Icon } from './Icon';
+import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 import { PokemonPicker } from './PokemonPicker';
 
@@ -52,12 +55,13 @@ export function ExpectTab({ data, update }: Props) {
     const dex = (key: string) => POKEMON.find((x) => x.key === key)?.id ?? 9999;
     return [...results].sort((a, b) => b.entry.currentLv - a.entry.currentLv || dex(a.entry.pokemon) - dex(b.entry.pokemon));
   }, [results]);
+  const inTraining = (id: string) => data.entries.some((t) => t.fromIv === id);
   // ボックスで選んでいる個体（開いている個体）。下に入力カードを出す
   const selected = byLv.find((r) => !r.entry.collapsed) ?? null;
-  const detailRef = useRef<HTMLDivElement>(null);
+  // 輪の長さは、現在Lvの総合がいちばん高い個体を1とした割合
+  const maxTotal = Math.max(1, ...results.map((r) => r.current?.total ?? 0));
   const select = (id: string | null) => {
     setIv((es) => es.map((e) => ({ ...e, collapsed: e.id !== id })));
-    if (id) setTimeout(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
   const sorted = useMemo(() => {
     if (s.sortBy === 'none') return results;
@@ -130,15 +134,15 @@ export function ExpectTab({ data, update }: Props) {
       <main className="layout">
         <div className="col-main">
           <section className={'view-list' + (view === 'list' ? ' active' : '')}>
-            <h2>個体リスト <small>性格・サブスキル・メインスキルから1日あたりの期待値を計算</small></h2>
-            <PokemonPicker onPick={(key) => add(key)} />
-            <div className="bulk">
-              <button type="button" className="shot-btn" disabled={!!reading} onClick={() => fileRef.current?.click()}>
-                {reading ? `📷 読み取り中… ${reading.done}/${reading.total}${reading.stage ? `（${reading.stage}）` : ''}` : '📷 スクショから追加（複数可）'}
+            <h2 className="list-title">個体リスト <small>輪の長さは、いちばん高い子と比べた1日あたりの総合エナジー</small></h2>
+            <div className="bulk add-row">
+              <PokemonPicker onPick={(key) => add(key)} />
+              <button type="button" className="shot-btn" disabled={!!reading} aria-label={reading ? undefined : 'スクショから追加（複数可）'} onClick={() => fileRef.current?.click()}>
+                <Icon name="camera" />{reading ? `読み取り中… ${reading.done}/${reading.total}${reading.stage ? `（${reading.stage}）` : ''}` : <span>スクショ<span className="long">から追加（複数可）</span></span>}
               </button>
               <input ref={fileRef} type="file" accept="image/*" multiple hidden
                 onChange={(ev) => { const fs = Array.from(ev.target.files ?? []); ev.target.value = ''; readFiles(fs); }} />
-              <button type="button" onClick={() => setShowImport((v) => !v)}>育成リストから取り込む{showImport ? ' ▲' : ' ▼'}</button>
+              <button type="button" aria-label="育成リストから取り込む" title="育成リストから取り込む" aria-expanded={showImport} onClick={() => setShowImport((v) => !v)}><Icon name="import" /><span className="long">育成リストから取り込む{showImport ? ' ▲' : ' ▼'}</span></button>
             </div>
             {readErrors.length > 0 && (
               <div className="card warn-box">
@@ -178,47 +182,20 @@ export function ExpectTab({ data, update }: Props) {
                   return (
                     <button key={r.entry.id} type="button" role="option" aria-selected={on}
                       className={'iv-tile' + (on ? ' on' : '')}
-                      style={{ ['--tc' as string]: r.type ? TYPE_COLOR[r.type] : '#aab' }}
                       title={`${r.name} Lv${r.entry.currentLv}→${r.entry.targetLv}${evo ? `（${evo}に進化）` : ''}${r.entry.memo ? `・${r.entry.memo}` : ''}`}
-                      onClick={() => select(on ? null : r.entry.id)}>
+                      onClick={(ev) => { select(on ? null : r.entry.id); if (!on) revealTile(ev.currentTarget); }}>
                       <span className="t-lv">Lv.{r.entry.currentLv}</span>
+                      <Moon type={r.type} ratio={(r.current?.total ?? 0) / maxTotal}
+                        badge={r.entry.check ? <span title="要確認">!</span> : inTraining(r.entry.id) ? <span title="育成中">育</span> : null} badgeClass={r.entry.check ? 'b-warn' : 'b-train'} />
                       <span className="t-name">{r.name}</span>
                       <span className="t-total">{r.current ? fShort(r.current.total) : '—'}</span>
-                      <span className="t-marks">
-                        {data.entries.some((t) => t.fromIv === r.entry.id) && <i className="t-train" title="育成中">育</i>}
-                        {r.entry.check && <i className="t-warn" title="要確認">!</i>}
-                      </span>
                       {r.entry.memo && <span className="t-memo">{r.entry.memo}</span>}
                     </button>
                   );
                 })}
               </div>
             )}
-            {byLv.length > 0 && !selected && <p className="muted box-hint">ポケモンをタップすると、ここに詳細と入力欄が出ます。</p>}
-            <div ref={detailRef} className="iv-detail">
-            {selected && ((r) => (
-              <IvCard
-                key={r.entry.id}
-                result={r}
-                onChange={(p) => patch(r.entry.id, p)}
-                inTraining={data.entries.some((t) => t.fromIv === r.entry.id)}
-                onSendToTraining={() => {
-                  update((d) => {
-                  const ne0 = entryFromIv(r.entry);
-                  const same = d.entries.find((t) => candyFamily(t.pokemon) === candyFamily(ne0.pokemon));
-                  const ne = same ? { ...ne0, ownCandy: same.ownCandy } : ne0;
-                  const rest = d.entries.map((t) => ({ ...t, collapsed: true }));
-                  return { ...d, entries: d.settings.addToTop ? [ne, ...rest] : [...rest, ne] };
-                });
-                }}
-                onRemove={() => { if (confirm(`${r.name} を削除しますか？`)) setIv((es) => es.filter((e) => e.id !== r.entry.id)); }}
-                onDuplicate={() => setIv((es) => {
-                  const i = es.findIndex((e) => e.id === r.entry.id);
-                  return [...es.slice(0, i + 1).map((e) => ({ ...e, collapsed: true })), { ...r.entry, id: newIvEntry(r.entry.pokemon).id, collapsed: false }, ...es.slice(i + 1)];
-                })}
-              />
-            ))(selected)}
-            </div>
+            {byLv.length > 0 && <p className="note box-legend">輪の長さは、いちばん高い子と比べた1日あたりの総合エナジー</p>}
             {data.ivEntries.length === 0 && <p className="muted">上の欄にポケモン名を入れて追加するか、育成リストから取り込んでください。</p>}
           </section>
         </div>
@@ -238,7 +215,7 @@ export function ExpectTab({ data, update }: Props) {
                   <button type="button" className={s.sortLevel === 'target' ? 'on' : ''} onClick={() => setS({ sortLevel: 'target' })}>目標Lvで並替</button>
                 </div>
               )}
-              <button type="button" className="btn" disabled={saving || results.length === 0} onClick={saveImage}>{saving ? '作成中…' : '📷 リストを画像で保存'}</button>
+              <button type="button" className="btn" disabled={saving || results.length === 0} onClick={saveImage}><Icon name="camera" />{saving ? '作成中…' : 'リストを画像で保存'}</button>
             </div>
             {results.length > 0 && (
               <div className="vis-row">
@@ -353,6 +330,30 @@ export function ExpectTab({ data, update }: Props) {
             </div>
           </section>
         </div>
+        <DetailPanel open={!!selected} active={view === 'list'} label="選んだ個体の詳細" hint="ポケモンを選ぶと、ここに詳細と入力欄が出ます。">
+        {selected && ((r) => (
+          <IvCard
+            key={r.entry.id}
+            result={r}
+            onChange={(p) => patch(r.entry.id, p)}
+            inTraining={inTraining(r.entry.id)}
+            onSendToTraining={() => {
+              update((d) => {
+              const ne0 = entryFromIv(r.entry);
+              const same = d.entries.find((t) => candyFamily(t.pokemon) === candyFamily(ne0.pokemon));
+              const ne = same ? { ...ne0, ownCandy: same.ownCandy } : ne0;
+              const rest = d.entries.map((t) => ({ ...t, collapsed: true }));
+              return { ...d, entries: d.settings.addToTop ? [ne, ...rest] : [...rest, ne] };
+            });
+            }}
+            onRemove={() => { if (confirm(`${r.name} を削除しますか？`)) setIv((es) => es.filter((e) => e.id !== r.entry.id)); }}
+            onDuplicate={() => setIv((es) => {
+              const i = es.findIndex((e) => e.id === r.entry.id);
+              return [...es.slice(0, i + 1).map((e) => ({ ...e, collapsed: true })), { ...r.entry, id: newIvEntry(r.entry.pokemon).id, collapsed: false }, ...es.slice(i + 1)];
+            })}
+          />
+        ))(selected)}
+        </DetailPanel>
       </main>
     </>
   );

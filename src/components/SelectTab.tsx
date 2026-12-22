@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useViewScroll } from '../lib/useViewScroll';
 import type { AppData, ExpectSettings, IvEntry, PassLine, SelectSettings } from '../model';
 import { POKEMON } from '../data/pokemon';
-import { TYPE_COLOR, TYPE_LABEL } from '../data/types';
+import { TYPE_LABEL } from '../data/types';
 import { DISH_CATEGORY_JA, type DishCategory } from '../data/recipes';
 import { INGREDIENT_EMOJI, INGREDIENT_JA, SUBSKILL_SHORT } from '../data/expectLabels';
 import { FIELDS, NATURE_LIST, favoriteBerries, jaName, pokemonInfo } from '../lib/expect';
@@ -11,6 +11,9 @@ import {
   type Evaluation, type Grade, type HeavyResult, type Ideal, type IngScore,
 } from '../lib/select';
 import { IngIcon, f0, f1 } from './IvCard';
+import { DetailPanel, revealTile } from './DetailPanel';
+import { Icon } from './Icon';
+import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 
 interface Props {
@@ -103,11 +106,6 @@ export function SelectTab({ data, update, onOpenExpect }: Props) {
 
   const waiting = rows.filter((r) => !r.ev && !r.failed).length;
   const selected = rows.find((r) => r.entry.id === selectedId) ?? null;
-  const detailRef = useRef<HTMLDivElement>(null);
-  const select = (id: string | null) => {
-    setSelectedId(id);
-    if (id) setTimeout(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
-  };
   const openExpect = (id: string) => {
     update((d) => ({ ...d, ivEntries: d.ivEntries.map((e) => ({ ...e, collapsed: e.id !== id })) }));
     onOpenExpect();
@@ -122,7 +120,7 @@ export function SelectTab({ data, update, onOpenExpect }: Props) {
       <main className="layout">
         <div className="col-main">
           <section className={'view-list' + (view === 'list' ? ' active' : '')}>
-            <h2>厳選 <small>目標Lv（進化させるなら進化後）で、育てる価値があるかを判定</small></h2>
+            <h2 className="list-title">厳選 <small>目標Lv（進化させるなら進化後）で判定。輪の長さは神個体比</small></h2>
             {rows.length === 0 ? (
               <p className="muted">「個体の期待値」タブで個体を登録すると、ここに判定が出ます。<button type="button" className="link" onClick={onOpenExpect}>個体を登録する</button></p>
             ) : (
@@ -140,28 +138,25 @@ export function SelectTab({ data, update, onOpenExpect }: Props) {
                     const type = pokemonInfo(entry.evolveTo || entry.pokemon)?.type;
                     return (
                       <button key={entry.id} type="button" role="option" aria-selected={on}
-                        className={'iv-tile' + (on ? ' on' : '')}
-                        style={{ ['--tc' as string]: type ? TYPE_COLOR[type] : '#aab' }}
-                        onClick={() => select(on ? null : entry.id)}>
+                        className={'iv-tile' + (on ? ' on' : '') + (ev?.grade === 'skip' ? ' dim' : '')}
+                        title={ev ? `${gradeShort(ev)}・神個体比${fPct(godOf(ev))}・総合力 上位${fTop(ev.topPct)}${entry.memo ? `・${entry.memo}` : ''}` : undefined}
+                        onClick={(e) => { setSelectedId(on ? null : entry.id); if (!on) revealTile(e.currentTarget); }}>
                         <span className="t-lv">Lv.{entry.targetLv}</span>
+                        <Moon type={type} ratio={ev ? godOf(ev) / 100 : 0} badge={ev ? GRADE[ev.grade].mark : null} badgeClass={ev ? 'g-' + ev.grade : ''} />
                         <span className="t-name">{jaName(entry.evolveTo || entry.pokemon)}</span>
                         {ev ? <TileScore ev={ev} /> : <span className="t-total">{failed ? 'データなし' : '計算中…'}</span>}
-                        {ev?.missingSubs && <span className="t-marks"><i className="t-warn" title="サブスキル未入力">!</i></span>}
+                        {ev?.missingSubs && <span className="t-short warn">未入力あり</span>}
                         {entry.memo && <span className="t-memo">{entry.memo}</span>}
                       </button>
                     );
                   })}
                 </div>
                 <ul className="pick-legend">
+                  <li className="box-legend">輪の長さは神個体比</li>
                   {(Object.keys(GRADE) as Grade[]).map((g) => <li key={g}><b className={'g-' + g}>{GRADE[g].mark}</b> {GRADE[g].short}</li>)}
                 </ul>
-                {!selected && <p className="muted box-hint">ポケモンをタップすると、ここに判定の内訳が出ます。</p>}
               </>
             )}
-            <div ref={detailRef} className="iv-detail">
-              {selected?.ev && <Detail entry={selected.entry} ev={selected.ev} sel={sel} setSel={setSel} onOpen={() => openExpect(selected.entry.id)} />}
-              {selected?.failed && <p className="card muted">このポケモンの期待値データがまだないため、判定できません。</p>}
-            </div>
           </section>
         </div>
         <div className="col-side">
@@ -169,26 +164,43 @@ export function SelectTab({ data, update, onOpenExpect }: Props) {
             <SettingsPanel sel={sel} setSel={setSel} used={[...new Set(rows.flatMap((r) => (r.ev?.specialty === 'ing' ? r.ev.ings.map((x) => x.name) : [])))]} expect={data.expect} />
           </section>
         </div>
+        <DetailPanel open={!!selected?.ev || !!selected?.failed} active={view === 'list'} label="判定の内訳" hint="ポケモンを選ぶと、ここに判定の内訳が出ます。">
+          {selected?.ev && <Detail entry={selected.entry} ev={selected.ev} sel={sel} setSel={setSel} onClose={() => setSelectedId(null)} onOpen={() => openExpect(selected.entry.id)} />}
+          {selected?.failed && <p className="card muted">このポケモンの期待値データがまだないため、判定できません。</p>}
+        </DetailPanel>
       </main>
     </>
   );
 }
 
-/** タイルに出す3つの数字（食数・神個体比・総合力） */
+/** 役割での神個体比（食材得意は主な食材、ほかは得意分野） */
+const godOf = (ev: Evaluation) => (ev.main && ev.specialty === 'ing' ? ev.main.god : ev.roleGod ?? 0);
+
+/** タイルに出す数字（食材得意は食数、ほかは役割と神個体比） */
 function TileScore({ ev }: { ev: Evaluation }) {
-  const { main, grade } = ev;
-  const byIng = !!main && ev.specialty === 'ing';
+  const { main } = ev;
   return (
-    <>
-      <span className={'t-grade g-' + grade}>{GRADE[grade].mark} {gradeShort(ev)}</span>
-      <span className="t-score">
-        {byIng
-          ? <><IngIcon name={main.name} label={main.label} emoji={main.icon} /><b>{fMeals(main.meals)}</b>食分</>
-          : <>{ROLE_JA[ev.specialty]}役</>}
-      </span>
-      <span className="t-score">神比 <b>{fPct(byIng ? main.god : ev.roleGod ?? 0)}</b></span>
-      <span className="t-score">上位 <b>{fTop(ev.topPct)}</b></span>
-    </>
+    <span className="t-total">
+      {main && ev.specialty === 'ing'
+        ? <><IngIcon name={main.name} label={main.label} emoji={main.icon} />{fMeals(main.meals)}食分</>
+        : <>{ROLE_JA[ev.specialty]}{fPct(godOf(ev))}</>}
+    </span>
+  );
+}
+
+/** 1日に作れる食数の棒。縦線が合格ライン、点線が神個体 */
+function MealBar({ meals, line, ideal }: { meals: number; line: number; ideal: number }) {
+  const max = Math.max(meals, line, ideal, 0.1) * 1.04;
+  const at = (v: number) => `${(v / max) * 100}%`;
+  return (
+    <div className="meal-bar" role="img" aria-label={`${fMeals(meals)}食分、合格ライン${fMeals(line)}食分、神個体${fMeals(ideal)}食分`}>
+      <div className="meal-track">
+        <span className={'meal-fill' + (meals >= line ? '' : ' under')} style={{ width: at(meals) }} />
+        <span className="meal-line" style={{ left: at(line) }} />
+        <span className="meal-ideal" style={{ left: at(ideal) }} />
+      </div>
+      <div className="meal-key"><span>｜ 合格ライン {fMeals(line)}</span><span>┆ 神個体 {fMeals(ideal)}</span></div>
+    </div>
   );
 }
 
@@ -208,7 +220,7 @@ function reason(ev: Evaluation, sel: SelectSettings): string {
   }
 }
 
-function Detail({ entry, ev, sel, setSel, onOpen }: { entry: IvEntry; ev: Evaluation; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void; onOpen: () => void }) {
+function Detail({ entry, ev, sel, setSel, onOpen, onClose }: { entry: IvEntry; ev: Evaluation; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void; onOpen: () => void; onClose: () => void }) {
   const r = ev.result;
   const reference = ev.specialty !== 'ing';
   const ings = (
@@ -220,8 +232,10 @@ function Detail({ entry, ev, sel, setSel, onOpen }: { entry: IvEntry; ev: Evalua
   return (
     <div className="card pick-card">
       <div className="pick-head">
-        <strong>{r.name}</strong> <span className="muted">Lv{r.level}{entry.memo ? `・${entry.memo}` : ''}</span>
-        <button type="button" className="link" onClick={onOpen}>個体の内容を直す</button>
+        <Moon type={pokemonInfo(entry.evolveTo || entry.pokemon)?.type} size={40} />
+        <div className="who"><strong>{r.name}</strong><span className="muted">Lv{r.level}{entry.memo ? `・${entry.memo}` : ''}</span></div>
+        <button type="button" className="btn ghost" onClick={onOpen}><Icon name="edit" />個体を直す</button>
+        <button type="button" className="icon" onClick={onClose} aria-label="閉じる" title="閉じる"><Icon name="close" /></button>
       </div>
       <p className={'pick-verdict g-' + ev.grade}><b>{GRADE[ev.grade].mark} {gradeTitle(ev)}</b>{reason(ev, sel)}</p>
       {ev.missingSubs && <p className="warn small-note">Lv{r.level}までに開くサブスキルに未入力があります。「なし」として計算しているため、低めに出ます。</p>}
@@ -261,6 +275,7 @@ function IngBlock({ x, sel, setSel, reference }: { x: IngScore; reference: boole
         <IngIcon name={x.name} label={x.label} emoji={x.icon} /> {x.label} <b>{f1(x.count)}個/日</b>
         {!reference && <span className={ok ? 'ok' : 'warn'}>{ok ? '合格ライン以上' : '合格ライン未満'}</span>}
       </div>
+      {!reference && <MealBar meals={x.meals} line={x.line} ideal={idealMeals} />}
       <dl className="pick-dl">
         <div><dt>この個体</dt><dd><b>{fMeals(x.meals)}食分</b><small>{fPct((x.meals / MEALS_PER_DAY) * 100)}</small></dd></div>
         <div><dt>神個体</dt><dd>{fMeals(idealMeals)}食分<small>{f1(x.ideal.value)}個</small></dd></div>

@@ -2,9 +2,10 @@ import { toPng } from 'html-to-image';
 
 /** 要素をPNGにして保存（スマホは共有シート、PCはダウンロード） */
 export async function saveNodeAsPng(node: HTMLElement, prefix = 'pokesleep') {
+  // capturing 中は端末の標準フォントで描く（Webフォントを画像に埋め込むと重いため）
   node.classList.add('capturing');
   try {
-    const url = await toPng(node, { pixelRatio: 2, backgroundColor: '#ffffff' });
+    const url = await toPng(node, { pixelRatio: 2, backgroundColor: '#172730', skipFonts: true });
     const name = `${prefix}-${new Date().toISOString().slice(0, 10)}.png`;
     const blob = await (await fetch(url)).blob();
     const file = new File([blob], name, { type: 'image/png' });
