@@ -22,12 +22,14 @@ interface Props {
 type View = 'list' | 'settings';
 
 const GRADE: Record<Grade, { mark: string; short: string; title: string }> = {
-  pass: { mark: '◎', short: '食材役で合格', title: '育てる価値あり：食材役として合格' },
+  pass: { mark: '◎', short: '役割で合格', title: '育てる価値あり' },
   near: { mark: '○', short: '神個体に近い', title: '育てる価値あり：神個体に近い' },
   total: { mark: '△', short: '総合で戦力', title: '候補：きのみなどを含めた総合力が高い' },
   skip: { mark: '−', short: '見送り', title: '見送り：役割・総合力とも基準に届かない' },
 };
 const ROLE_JA = { ing: '食材', berry: 'きのみ', skill: 'スキル' } as const;
+const gradeShort = (ev: Evaluation) => (ev.grade === 'pass' ? `${ROLE_JA[ev.specialty]}役で合格` : GRADE[ev.grade].short);
+const gradeTitle = (ev: Evaluation) => (ev.grade === 'pass' ? `育てる価値あり：${ROLE_JA[ev.specialty]}役として合格` : GRADE[ev.grade].title);
 /** 切り上げると「上位0%」にならない */
 const fTop = (p: number) => (p < 1 ? '1%以内' : `${Math.round(p)}%`);
 /** 基準未満なのに四捨五入で基準ちょうどに見えないよう切り捨てる */
@@ -164,7 +166,7 @@ export function SelectTab({ data, update, onOpenExpect }: Props) {
         </div>
         <div className="col-side">
           <section className={'view-settings' + (view === 'settings' ? ' active' : '')}>
-            <SettingsPanel sel={sel} setSel={setSel} used={[...new Set(rows.flatMap((r) => r.ev?.ings.map((x) => x.name) ?? []))]} expect={data.expect} />
+            <SettingsPanel sel={sel} setSel={setSel} used={[...new Set(rows.flatMap((r) => (r.ev?.specialty === 'ing' ? r.ev.ings.map((x) => x.name) : [])))]} expect={data.expect} />
           </section>
         </div>
       </main>
@@ -175,10 +177,10 @@ export function SelectTab({ data, update, onOpenExpect }: Props) {
 /** タイルに出す3つの数字（食数・神個体比・総合力） */
 function TileScore({ ev }: { ev: Evaluation }) {
   const { main, grade } = ev;
-  const byIng = !!main && (ev.specialty === 'ing' || grade === 'pass');
+  const byIng = !!main && ev.specialty === 'ing';
   return (
     <>
-      <span className={'t-grade g-' + grade}>{GRADE[grade].mark} {GRADE[grade].short}</span>
+      <span className={'t-grade g-' + grade}>{GRADE[grade].mark} {gradeShort(ev)}</span>
       <span className="t-score">
         {byIng
           ? <><IngIcon name={main.name} label={main.label} emoji={main.icon} /><b>{fMeals(main.meals)}</b>食分</>
@@ -197,10 +199,10 @@ const idealText = (i: Ideal, comp: boolean) =>
 function reason(ev: Evaluation, sel: SelectSettings): string {
   const m = ev.main;
   switch (ev.grade) {
-    case 'pass': return `${m!.label}が${m!.dish!.name}の${fMeals(m!.meals)}食分集まり、合格ライン（${f1(m!.line)}食分）を超えています。`;
-    case 'near': return ev.specialty === 'ing'
-      ? `合格ラインには届きませんが、神個体の${fPct(m!.god)}まで来ています。足りないのは個体ではなくポケモンや食材の限界なので、これ以上の厳選は効果が薄いです。`
-      : `${ROLE_JA[ev.specialty]}が神個体の${fPct(ev.roleGod!)}です。これ以上の厳選は効果が薄いです。`;
+    case 'pass': return ev.specialty !== 'ing'
+      ? `${ROLE_JA[ev.specialty]}が神個体の${fPct(ev.roleGod!)}で、基準（${sel.nearGod}%）を超えています。`
+      : `${m!.label}が${m!.dish!.name}の${fMeals(m!.meals)}食分集まり、合格ライン（${f1(m!.line)}食分）を超えています。`;
+    case 'near': return `合格ラインには届きませんが、神個体の${fPct(m!.god)}まで来ています。足りないのは個体ではなくポケモンや食材の限界なので、これ以上の厳選は効果が薄いです。`;
     case 'total': return `役割の基準には届きませんが、総合力は同じポケモンの中で上位${fTop(ev.topPct)}です。不足分を他の子で補えるなら育てる価値があります。`;
     default: return `神個体比${sel.nearGod}%・総合力 上位${sel.topPct}%のどちらにも届いていません。`;
   }
@@ -208,18 +210,23 @@ function reason(ev: Evaluation, sel: SelectSettings): string {
 
 function Detail({ entry, ev, sel, setSel, onOpen }: { entry: IvEntry; ev: Evaluation; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void; onOpen: () => void }) {
   const r = ev.result;
+  const reference = ev.specialty !== 'ing';
+  const ings = (
+    <>
+      <h3>{reference ? '食材（参考）' : '料理に対して'} <small>{reference ? '判定には使いません・' : ''}1日{MEALS_PER_DAY}食＝100%</small></h3>
+      {ev.ings.map((x) => <IngBlock key={x.name} x={x} sel={sel} setSel={setSel} reference={reference} />)}
+    </>
+  );
   return (
     <div className="card pick-card">
       <div className="pick-head">
         <strong>{r.name}</strong> <span className="muted">Lv{r.level}{entry.memo ? `・${entry.memo}` : ''}</span>
         <button type="button" className="link" onClick={onOpen}>個体の内容を直す</button>
       </div>
-      <p className={'pick-verdict g-' + ev.grade}><b>{GRADE[ev.grade].mark} {GRADE[ev.grade].title}</b>{reason(ev, sel)}</p>
+      <p className={'pick-verdict g-' + ev.grade}><b>{GRADE[ev.grade].mark} {gradeTitle(ev)}</b>{reason(ev, sel)}</p>
       {ev.missingSubs && <p className="warn small-note">Lv{r.level}までに開くサブスキルに未入力があります。「なし」として計算しているため、低めに出ます。</p>}
 
-      <h3>料理に対して <small>1日{MEALS_PER_DAY}食＝100%</small></h3>
-      {ev.ings.map((x) => <IngBlock key={x.name} x={x} sel={sel} setSel={setSel} />)}
-
+      {ev.specialty === 'ing' && ings}
       {ev.roleIdeal && (
         <>
           <h3>{ROLE_JA[ev.specialty]}役として</h3>
@@ -240,32 +247,33 @@ function Detail({ entry, ev, sel, setSel, onOpen }: { entry: IvEntry; ev: Evalua
         <div><dt>順位</dt><dd><b>上位{fTop(ev.topPct)}</b></dd></div>
       </dl>
       <p className="note">内訳：きのみ {f0(r.berryEnergy)}・食材 {f0(r.ingEnergy)}・{r.convertible ? `スキル ${f0(r.skillEnergy)}` : `スキル（${r.skillLabel}）はエナジーに換算できないため含みません。補助役としての価値は別に見てください`}</p>
+      {reference && ings}
     </div>
   );
 }
 
-function IngBlock({ x, sel, setSel }: { x: IngScore; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void }) {
+function IngBlock({ x, sel, setSel, reference }: { x: IngScore; reference: boolean; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void }) {
   const ok = x.meals >= x.line;
   const idealMeals = x.need > 0 ? x.ideal.value / x.need : 0;
   return (
     <div className="pick-ing">
       <div className="pick-ing-head">
         <IngIcon name={x.name} label={x.label} emoji={x.icon} /> {x.label} <b>{f1(x.count)}個/日</b>
-        <span className={ok ? 'ok' : 'warn'}>{ok ? '合格ライン以上' : '合格ライン未満'}</span>
+        {!reference && <span className={ok ? 'ok' : 'warn'}>{ok ? '合格ライン以上' : '合格ライン未満'}</span>}
       </div>
       <dl className="pick-dl">
         <div><dt>この個体</dt><dd><b>{fMeals(x.meals)}食分</b><small>{fPct((x.meals / MEALS_PER_DAY) * 100)}</small></dd></div>
         <div><dt>神個体</dt><dd>{fMeals(idealMeals)}食分<small>{f1(x.ideal.value)}個</small></dd></div>
         <div><dt>神個体比</dt><dd><b>{fPct(x.god)}</b></dd></div>
       </dl>
-      <DishLine ing={x.name} sel={sel} setSel={setSel} />
+      <DishLine ing={x.name} sel={sel} setSel={setSel} hideLine={reference} />
       <p className="note">神個体：{idealText(x.ideal, true)}</p>
     </div>
   );
 }
 
 /** 食材1つぶんの「一番使う料理」と合格ライン */
-function DishLine({ ing, sel, setSel }: { ing: string; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void }) {
+function DishLine({ ing, sel, setSel, hideLine }: { ing: string; hideLine?: boolean; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void }) {
   const dishes = dishesFor(ing);
   const line = lineFor(ing, sel);
   const own = !!sel.lines[ing];
@@ -291,8 +299,8 @@ function DishLine({ ing, sel, setSel }: { ing: string; sel: SelectSettings; setS
           })}
         </select>
       </label>
-      <LineInput label={`合格ライン${own ? '' : '（共通）'}`} name={label} line={line} onChange={setLine} />
-      {own && <button type="button" className="link" onClick={reset}>共通に戻す</button>}
+      {!hideLine && <LineInput label={`合格ライン${own ? '' : '（共通）'}`} name={label} line={line} onChange={setLine} />}
+      {own && !hideLine && <button type="button" className="link" onClick={reset}>共通に戻す</button>}
     </div>
   );
 }
@@ -327,14 +335,15 @@ function SettingsPanel({ sel, setSel, used, expect }: { sel: SelectSettings; set
     <>
       <h2>判定の基準</h2>
       <div className="card settings">
-        <LineInput label="食材の合格ライン（共通）" name="共通" line={sel.defaultLine} onChange={(l) => setSel({ defaultLine: l })} />
+        <LineInput label="食材得意：料理の合格ライン（共通）" name="共通" line={sel.defaultLine} onChange={(l) => setSel({ defaultLine: l })} />
         <p className="note">今の共通ラインは {lineText(sel.defaultLine)} です。1日3食分で100%と数えます。</p>
-        <NumberInput label="神個体比がこの%以上なら「神個体に近い」" value={sel.nearGod} min={50} max={100} step={5} onChange={(v) => setSel({ nearGod: v ?? 90 })} />
+        <NumberInput label="神個体比の基準（%）" value={sel.nearGod} min={50} max={100} step={5} onChange={(v) => setSel({ nearGod: v ?? 90 })} />
+        <p className="note">食材得意は、合格ラインに届かなくてもこの割合以上なら「神個体に近い」になります。きのみ・スキル得意は、この割合以上で「きのみ役／スキル役で合格」になります。</p>
         <NumberInput label="総合力が上位この%以内なら「総合で戦力」" value={sel.topPct} min={1} max={50} onChange={(v) => setSel({ topPct: v ?? 10 })} />
       </div>
       <h2>食材ごとの料理と合格ライン <small>初期値はその食材を一番多く使う料理</small></h2>
       <div className="card">
-        {used.length > 0 ? all.filter((x) => used.includes(x)).map(row) : <p className="muted">登録した個体が集める食材がここに出ます。</p>}
+        {used.length > 0 ? all.filter((x) => used.includes(x)).map(row) : <p className="muted">登録した食材得意の個体が集める食材がここに出ます。</p>}
         {rest.length > 0 && <details><summary>ほかの食材（{rest.length}種）</summary>{rest.map(row)}</details>}
       </div>
       <h2>計算の前提</h2>
