@@ -1,8 +1,10 @@
 import type { Entry, Method, Nature } from '../model';
-import { TYPE_COLOR, TYPE_LABEL } from '../data/types';
+import { TYPE_LABEL } from '../data/types';
 import { defaultEvolutionTarget, evolutionTargets } from '../data/evolution';
 import { MAX_LEVEL, METHOD_INFO, NATURE_LABEL, expBetween, type CandyCounts } from '../lib/calc';
 import { EXP_MODE_LABEL, expModeText, fmt, type ExpMode, type Row } from '../lib/compute';
+import { Icon } from './Icon';
+import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 
 interface Props {
@@ -36,62 +38,35 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
   const evoUncertain = row.evo.some((s) => s.uncertain);
 
   const shortageNow = alloc?.shortageAfter ?? candy.shortage;
-
-  if (e.collapsed) {
-    return (
-      <div className={'card entry compact' + (e.enabled ? '' : ' off')}>
-        <label className="switch" title="計算に含める">
-          <input type="checkbox" checked={e.enabled} onChange={(ev) => onChange({ enabled: ev.target.checked })} />
-          <span />
-        </label>
-        <button type="button" className="compact-body" onClick={() => onChange({ collapsed: false })} title="タップで詳細を開く">
-          <span className="compact-line1">
-            <select className="order-select" value={index} onChange={(ev) => onMoveTo(Number(ev.target.value))} title="優先順位を選んで移動">
-            {Array.from({ length: count }, (_, k) => <option key={k} value={k}>{k + 1}位</option>)}
-          </select>
-            {p && <span className="type-dot" style={{ background: TYPE_COLOR[p.type] }} />}
-            <strong>{p?.name ?? e.pokemon}</strong>
-            {row.evo.length > 0 && <span className="evo-to">→{row.evo[row.evo.length - 1].to.name}</span>}
-            <span className={'method-chip m-' + e.method}>{METHOD_INFO[e.method].short}</span>
-          </span>
-          <span className="compact-line2">
-            Lv{e.currentLv}→{e.targetLv}
-            <span>必要 <b>{fmt(candy.candy)}</b></span>
-            <span>不足 <b className={shortageNow > 0 ? 'warn' : 'ok'}>{fmt(shortageNow)}</b></span>
-            <span>かけら <b>{fmt(candy.shards)}</b></span>
-          </span>
-        </button>
-        <div className="entry-tools">
-          <button type="button" className="icon" disabled={index === 0} onClick={() => onMoveTo(0)} aria-label="一番上へ" title="一番上へ（優先順位1位）">⤒</button>
-          <button type="button" className="icon" disabled={index === 0} onClick={() => onMove(-1)} aria-label="上へ">▲</button>
-          <button type="button" className="icon" disabled={index === count - 1} onClick={() => onMove(1)} aria-label="下へ">▼</button>
-        </div>
-      </div>
-    );
-  }
+  const own = candy.candy - candy.shortage;
+  const pct = (n: number) => `${candy.candy > 0 ? Math.min(100, (n / candy.candy) * 100) : 0}%`;
 
   return (
     <div className={'card entry' + (e.enabled ? '' : ' off')}>
       <div className="entry-head">
+        <Moon type={p?.type} size={40} />
+        <div className="who">
+          <strong>{p?.name ?? e.pokemon}{row.evo.length > 0 && <span className="evo-to">→ {row.evo[row.evo.length - 1].to.name}</span>}</strong>
+          <span className="muted">{[e.memo, typeName].filter(Boolean).join('・')}</span>
+        </div>
         <label className="switch" title="計算に含める">
           <input type="checkbox" checked={e.enabled} onChange={(ev) => onChange({ enabled: ev.target.checked })} />
           <span />
         </label>
-        <div className="entry-name">
-          <select className="order-select" value={index} onChange={(ev) => onMoveTo(Number(ev.target.value))} title="優先順位を選んで移動">
+        <button type="button" className="icon" onClick={() => onChange({ collapsed: true })} aria-label="閉じる" title="閉じる"><Icon name="close" /></button>
+      </div>
+      <div className="entry-order">
+        <label className="muted small-note">優先順位{' '}
+          <select className="order-select" value={index} onChange={(ev) => onMoveTo(Number(ev.target.value))}>
             {Array.from({ length: count }, (_, k) => <option key={k} value={k}>{k + 1}位</option>)}
           </select>
-          <strong>{p?.name ?? e.pokemon}</strong>
-          {row.evo.length > 0 && <span className="evo-to">→ {row.evo[row.evo.length - 1].to.name}</span>}
-          {p && <span className="type-badge" style={{ background: TYPE_COLOR[p.type] }}>{typeName}</span>}
-        </div>
+        </label>
         <div className="entry-tools">
-          <button type="button" className="icon" disabled={index === 0} onClick={() => onMoveTo(0)} aria-label="一番上へ" title="一番上へ（優先順位1位）">⤒</button>
-          <button type="button" className="icon" disabled={index === 0} onClick={() => onMove(-1)} aria-label="上へ">▲</button>
-          <button type="button" className="icon" disabled={index === count - 1} onClick={() => onMove(1)} aria-label="下へ">▼</button>
-          <button type="button" className="icon" onClick={onDuplicate} aria-label="複製" title="複製">⧉</button>
-          <button type="button" className="icon danger" onClick={onRemove} aria-label="削除" title="削除">✕</button>
-          <button type="button" className="icon" onClick={() => onChange({ collapsed: true })} aria-label="たたむ" title="たたむ">⌃</button>
+          <button type="button" className="icon" disabled={index === 0} onClick={() => onMoveTo(0)} aria-label="一番上へ" title="一番上へ（優先順位1位）"><Icon name="top" /></button>
+          <button type="button" className="icon" disabled={index === 0} onClick={() => onMove(-1)} aria-label="上へ"><Icon name="up" /></button>
+          <button type="button" className="icon" disabled={index === count - 1} onClick={() => onMove(1)} aria-label="下へ"><Icon name="down" /></button>
+          <button type="button" className="icon" onClick={onDuplicate} aria-label="複製" title="複製"><Icon name="copy" /></button>
+          <button type="button" className="icon danger" onClick={onRemove} aria-label="削除" title="削除"><Icon name="trash" /></button>
         </div>
       </div>
 
@@ -102,6 +77,17 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
           </button>
         ))}
       </div>
+
+      {candy.valid && (
+        <div className="candy-sum">
+          <div className="candy-top">
+            <span className="muted">必要アメ</span><b>{fmt(candy.candy)}</b>
+            <span className="muted candy-left">{shortageNow > 0 ? 'あと' : ''}</span><b className={shortageNow > 0 ? 'warn' : 'ok'}>{shortageNow > 0 ? fmt(shortageNow) : '足りる'}</b>
+          </div>
+          <div className="candy-bar" aria-hidden="true"><span className="c-own" style={{ width: pct(own) }} /><span className="c-uni" style={{ width: pct(candy.shortage - shortageNow) }} /></div>
+          <div className="candy-key muted"><span><i className="c-own" />手持ち {fmt(own)}</span>{alloc && alloc.gained > 0 && <span><i className="c-uni" />割当 {allocParts.join('・')}</span>}<span><i />不足 {fmt(shortageNow)}</span>{candy.evoCandy > 0 && <span>（Lv {fmt(candy.levelCandy)}＋進化 {fmt(candy.evoCandy)}）</span>}</div>
+        </div>
+      )}
 
       {targets.length > 0 && (
         <div className={'evo-row' + (e.evolve ? ' on' : '')}>
@@ -147,9 +133,6 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
 
       {candy.valid ? (
         <div className="entry-result">
-          <div className="kv"><span>必要アメ</span><b>{fmt(candy.candy)}</b>
-            {candy.evoCandy > 0 && <small className="muted">（Lv {fmt(candy.levelCandy)}＋進化 {fmt(candy.evoCandy)}）</small>}</div>
-          <div className="kv"><span>不足</span><b className={candy.shortage > 0 ? 'warn' : 'ok'}>{fmt(candy.shortage)}</b></div>
           <div className="kv"><span>ゆめのかけら</span><b>{fmt(candy.shards)}</b></div>
           {alloc && (alloc.gained > 0 || candy.shortage > 0) && (
             <div className="kv wide">
@@ -179,7 +162,6 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
       )}
 
       <input className="memo" placeholder="メモ" value={e.memo} onChange={(ev) => onChange({ memo: ev.target.value })} />
-      <button type="button" className="collapse-btn" onClick={() => onChange({ collapsed: true })}>入力を閉じて1行表示にする ⌃</button>
     </div>
   );
 }

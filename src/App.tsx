@@ -4,6 +4,9 @@ import { entryFromIv, newEntry, syncIvFromEntry, type AppData, type Entry, type 
 import { candyFamily, compute, EXP_MODE_LABEL, fmt, type ExpMode } from './lib/compute';
 import { cloudAvailable, loadLocal, normalize, saveCloud, saveLocal, signIn, signOutCloud, watchCloud, watchUser, type CloudUser } from './lib/storage';
 import { EntryCard } from './components/EntryCard';
+import { DetailPanel, revealTile } from './components/DetailPanel';
+import { Icon, type IconName } from './components/Icon';
+import { Moon } from './components/Moon';
 import { InventoryPanel } from './components/InventoryPanel';
 import { NumberInput } from './components/NumberInput';
 import { PokemonPicker } from './components/PokemonPicker';
@@ -19,6 +22,12 @@ const SelectTab = lazy(() => import('./components/SelectTab').then((m) => ({ def
 
 type Tab = 'training' | 'expect' | 'select' | 'data';
 type View = 'list' | 'candy' | 'result';
+const TABS: { key: Tab; label: string; short: string; icon: IconName }[] = [
+  { key: 'expect', label: '個体の期待値', short: '期待値', icon: 'expect' },
+  { key: 'select', label: '厳選', short: '厳選', icon: 'select' },
+  { key: 'training', label: '育成計算', short: '育成', icon: 'training' },
+  { key: 'data', label: 'データ', short: 'データ', icon: 'data' },
+];
 type SyncState = 'local' | 'syncing' | 'synced' | 'error';
 
 export default function App() {
@@ -138,10 +147,8 @@ export default function App() {
 
   // ---- ボックス表示: 選んでいる（開いている）ポケモンの詳細を下に出す
   const selectedIdx = computed.rows.findIndex((r) => !r.entry.collapsed);
-  const entryDetailRef = useRef<HTMLDivElement>(null);
   const selectEntry = (id: string | null) => {
     setEntries((es) => es.map((e) => ({ ...e, collapsed: e.id !== id })));
-    if (id) setTimeout(() => entryDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
   // ---- 画像保存
@@ -164,13 +171,13 @@ export default function App() {
   return (
     <div className="app">
       <header className="top">
-        <h1>ポケスリ育成シミュレーター</h1>
+        <h1><span className="app-name">ポケスリ育成シミュレーター</span><span className="tab-name">{TABS.find((x) => x.key === tab)?.label}</span></h1>
         <div className="account">
           {cloudAvailable ? (
             user ? (
               <>
                 <span className={'sync ' + sync} title={syncError}>
-                  {sync === 'synced' ? '☁ 同期済み' : sync === 'syncing' ? '☁ 保存中…' : sync === 'error' ? '⚠ 同期エラー' : ''}
+                  {sync === 'synced' ? <><Icon name="check" size={15} />同期済み</> : sync === 'syncing' ? '保存中…' : sync === 'error' ? '⚠ 同期エラー' : ''}
                 </span>
                 {user.photo && <img src={user.photo} alt="" className="avatar" referrerPolicy="no-referrer" />}
                 <button type="button" className="btn ghost" onClick={() => signOutCloud()}>ログアウト</button>
@@ -184,11 +191,12 @@ export default function App() {
             <span className="sync local" title="Firebase未設定のため、この端末にだけ保存されます">この端末に保存中</span>
           )}
         </div>
-        <nav className="tabs">
-          <button type="button" className={tab === 'expect' ? 'on' : ''} onClick={() => setTab('expect')}>個体の期待値</button>
-          <button type="button" className={tab === 'select' ? 'on' : ''} onClick={() => setTab('select')}>厳選</button>
-          <button type="button" className={tab === 'training' ? 'on' : ''} onClick={() => setTab('training')}>育成計算</button>
-          <button type="button" className={tab === 'data' ? 'on' : ''} onClick={() => setTab('data')}>データ</button>
+        <nav className="tabs" aria-label="タブ">
+          {TABS.map((x) => (
+            <button key={x.key} type="button" className={tab === x.key ? 'on' : ''} aria-current={tab === x.key ? 'page' : undefined} aria-label={x.label} onClick={() => setTab(x.key)}>
+              <Icon name={x.icon} size={22} />{x.short}
+            </button>
+          ))}
         </nav>
       </header>
 
@@ -203,14 +211,15 @@ export default function App() {
           <main className="layout">
             <div className="col-main">
               <section className={'view-list' + (view === 'list' ? ' active' : '')}>
-                <h2>育成リスト <small>上にあるほど万能アメの優先度が高い</small></h2>
-                <PokemonPicker onPick={(key) => setEntries((es) => insertNew(es, withFamilyCandy(es, newEntry(key))))} />
-                <label className="check add-top"><input type="checkbox" checked={!!s.addToTop} onChange={(ev) => setSettings({ addToTop: ev.target.checked })} />追加したポケモンを一番上（優先順位1位）に入れる</label>
-                {data.ivEntries.length > 0 && (
-                  <div className="bulk">
-                    <button type="button" onClick={() => setShowIvImport((v) => !v)}>個体の期待値から取り込む{showIvImport ? ' ▲' : ' ▼'}</button>
-                  </div>
-                )}
+                <h2 className="list-title">育成リスト <small>輪は集まっているアメの割合。番号が小さいほど万能アメを優先して使う</small></h2>
+                <div className="bulk add-row">
+                  <PokemonPicker onPick={(key) => setEntries((es) => insertNew(es, withFamilyCandy(es, newEntry(key))))} />
+                  {data.ivEntries.length > 0 && (
+                    <button type="button" aria-label="個体の期待値から取り込む" title="個体の期待値から取り込む" aria-expanded={showIvImport} onClick={() => setShowIvImport((v) => !v)}>
+                      <Icon name="import" /><span className="long">個体の期待値から取り込む{showIvImport ? ' ▲' : ' ▼'}</span>
+                    </button>
+                  )}
+                </div>
                 {showIvImport && (
                   <div className="card import-list">
                     <p className="note">ポケモン・現在Lv・目標Lv・メモ・性格のEXP補正をコピーします。</p>
@@ -231,7 +240,7 @@ export default function App() {
                   </div>
                 )}
                 {data.entries.length > 0 && (
-                  <div className="bulk">
+                  <div className="bulk bulk-on">
                     <span>まとめてON:</span>
                     <button type="button" onClick={() => bulk('all')}>全部</button>
                     {(Object.keys(METHOD_INFO) as Method[]).map((m) => (
@@ -241,7 +250,7 @@ export default function App() {
                   </div>
                 )}
                 {computed.rows.length > 0 && (
-                  <div className="iv-box train-box" role="listbox" aria-label="育成ボックス（並び順=優先順位）">
+                  <div className="iv-box" role="listbox" aria-label="育成ボックス（並び順=優先順位）">
                     {computed.rows.map((row, i) => {
                       const e = row.entry;
                       const on = i === selectedIdx;
@@ -250,40 +259,21 @@ export default function App() {
                       return (
                         <button key={e.id} type="button" role="option" aria-selected={on}
                           className={'iv-tile' + (on ? ' on' : '') + (e.enabled ? '' : ' off')}
-                          style={{ ['--tc' as string]: row.pokemon ? TYPE_COLOR[row.pokemon.type] : '#aab' }}
                           title={`${i + 1}位 ${row.pokemon?.name ?? e.pokemon}${evo ? `→${evo}` : ''} Lv${e.currentLv}→${e.targetLv}${e.enabled ? '' : '（OFF）'}${e.memo ? `・${e.memo}` : ''}`}
-                          onClick={() => selectEntry(on ? null : e.id)}>
-                          <span className="t-rank">{i + 1}</span>
-                          <span className="t-lv">Lv.{e.currentLv}→{e.targetLv}</span>
+                          onClick={(ev) => { selectEntry(on ? null : e.id); if (!on) revealTile(ev.currentTarget); }}>
+                          <span className="t-lv">{e.currentLv}→{e.targetLv}</span>
+                          <Moon type={row.pokemon?.type} ratio={row.candy.candy > 0 ? 1 - short / row.candy.candy : 1} badge={i + 1} />
                           <span className="t-name">{row.pokemon?.name ?? e.pokemon}</span>
                           <span className={'t-method m-' + e.method}>{METHOD_INFO[e.method].short}{e.enabled ? '' : '・OFF'}</span>
-                          <span className={'t-short' + (short > 0 ? ' warn' : ' ok')}>{short > 0 ? `不足${fmt(short)}` : '足りる'}</span>
+                          <span className={'t-short' + (short > 0 ? ' warn' : ' ok')}>{short > 0 ? `あと${fmt(short)}` : '足りる'}</span>
                           {e.memo && <span className="t-memo">{e.memo}</span>}
                         </button>
                       );
                     })}
                   </div>
                 )}
-                {computed.rows.length > 0 && selectedIdx < 0 && <p className="muted box-hint">ポケモンをタップすると、ここに詳細と入力欄が出ます。番号は優先順位です。</p>}
-                <div ref={entryDetailRef} className="iv-detail">
-                {selectedIdx >= 0 && ((row, i) => (
-                  <EntryCard
-                    key={row.entry.id}
-                    row={row}
-                    familyNames={[...new Set(computed.rows.filter((o) => o.entry.id !== row.entry.id && candyFamily(o.entry.pokemon) === candyFamily(row.entry.pokemon)).map((o) => o.pokemon?.name ?? ''))]}
-                    index={i}
-                    count={computed.rows.length}
-                    expMode={expMode}
-                    incenseOnGsd={s.incenseOnGsd}
-                    napTickets={s.napTickets}
-                    onChange={(p) => patchEntry(row.entry.id, p)}
-                    onMove={(d) => move(i, d)}
-                    onMoveTo={(to) => moveTo(i, to)}
-                    onRemove={() => { if (confirm(`${row.pokemon?.name ?? ''} を削除しますか？`)) setEntries((es) => es.filter((e) => e.id !== row.entry.id)); }}
-                    onDuplicate={() => setEntries((es) => [...es.slice(0, i + 1).map((e) => ({ ...e, collapsed: true })), { ...row.entry, id: newEntry(row.entry.pokemon).id, collapsed: false }, ...es.slice(i + 1)])}
-                  />
-                ))(computed.rows[selectedIdx], selectedIdx)}
-                </div>
+                                <label className="check add-top"><input type="checkbox" checked={!!s.addToTop} onChange={(ev) => setSettings({ addToTop: ev.target.checked })} />追加したポケモンを一番上（優先順位1位）に入れる</label>
+                {data.entries.length > 0 && <p className="note box-legend">輪は集まっているアメの割合。番号が小さいほど万能アメを優先して使います</p>}
                 {data.entries.length === 0 && <p className="muted">上の欄にポケモン名を入れて追加してください（ひらがなでもOK）。</p>}
               </section>
 
@@ -325,7 +315,7 @@ export default function App() {
                   )}
                   {expMode === 'napFull' && <span className="muted small-note">島にいる間ずっとチケットを使った場合（カッコ内は必要枚数）</span>}
                   <label className="check"><input type="checkbox" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} />OFFも表示</label>
-                  <button type="button" className="btn" disabled={saving} onClick={saveImage}>{saving ? '作成中…' : '📷 リストを画像で保存'}</button>
+                  <button type="button" className="btn" disabled={saving} onClick={saveImage}><Icon name="camera" />{saving ? '作成中…' : 'リストを画像で保存'}</button>
                 </div>
                 <SummaryTable ref={tableRef} computed={computed} expMode={expMode} showOff={showOff} ownedShards={s.ownedShards} showAlloc={s.useUniversal || s.useTypeCandy} napTickets={s.napTickets} />
 
@@ -346,6 +336,25 @@ export default function App() {
                 </div>
               </section>
             </div>
+            <DetailPanel open={selectedIdx >= 0} active={view === 'list'} label="選んだポケモンの詳細" hint="ポケモンを選ぶと、ここに詳細と入力欄が出ます。">
+            {selectedIdx >= 0 && ((row, i) => (
+              <EntryCard
+                key={row.entry.id}
+                row={row}
+                familyNames={[...new Set(computed.rows.filter((o) => o.entry.id !== row.entry.id && candyFamily(o.entry.pokemon) === candyFamily(row.entry.pokemon)).map((o) => o.pokemon?.name ?? ''))]}
+                index={i}
+                count={computed.rows.length}
+                expMode={expMode}
+                incenseOnGsd={s.incenseOnGsd}
+                napTickets={s.napTickets}
+                onChange={(p) => patchEntry(row.entry.id, p)}
+                onMove={(d) => move(i, d)}
+                onMoveTo={(to) => moveTo(i, to)}
+                onRemove={() => { if (confirm(`${row.pokemon?.name ?? ''} を削除しますか？`)) setEntries((es) => es.filter((e) => e.id !== row.entry.id)); }}
+                onDuplicate={() => setEntries((es) => [...es.slice(0, i + 1).map((e) => ({ ...e, collapsed: true })), { ...row.entry, id: newEntry(row.entry.pokemon).id, collapsed: false }, ...es.slice(i + 1)])}
+              />
+            ))(computed.rows[selectedIdx], selectedIdx)}
+            </DetailPanel>
           </main>
         </>
       )}
