@@ -89,6 +89,8 @@ export interface IvEntry {
   hidden?: boolean;
   /** スクショ読み取りで確認が必要な点（確認したら消す） */
   check?: string[];
+  /** スクショから読めた内容。種族を選び直したときに、候補と食材構成・スキルLvの再計算に使う（確認したら消す） */
+  shot?: { candidates: string[]; ingredients: string[]; counts: number[]; skillLevel: number };
   /** 登録した時点の内容（「登録時に戻す」用）。未登録なら undefined */
   base?: IvSnapshot;
   /** 目標Lvで進化後の姿として計算する（PokemonData.key）。未設定ならそのまま */

@@ -226,6 +226,12 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .check-box { background: #3a3320; border: 1px solid #7b6a33; border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: .82rem; display: grid; gap: 6px; }
 .check-box ul { margin: 0; padding-left: 1.2em; color: var(--warn); }
 .check-box .btn { justify-self: start; }
+.picker.inline { margin: 0; }
+.picker.inline input { scroll-margin-top: 48px; }
+.picker.inline .picker-list { position: static; box-shadow: none; max-height: none; overflow: visible; }
+.cand-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.cand-row button { border: 1px solid var(--line); background: var(--field); color: var(--ink); border-radius: 999px; padding: 8px 14px; font-size: .85rem; }
+.cand-row button.on { border-color: var(--brand); background: var(--brand); color: #10201f; font-weight: bold; }
 .warn-box { border-color: #8a5444; background: #38231f; color: var(--warn); font-size: .82rem; }
 .shot-btn { font-weight: bold; border-color: var(--brand-2) !important; color: var(--brand-2); }
 .steps { margin: 6px 0 0; padding-left: 1.4em; font-size: .88rem; line-height: 1.7; }

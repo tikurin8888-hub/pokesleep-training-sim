@@ -3,7 +3,12 @@ import { TYPE_COLOR, TYPE_LABEL } from '../data/types';
 import { searchPokemon } from '../lib/search';
 
 /** ひらがな・カタカナ・英名で検索してポケモンを選ぶ */
-export function PokemonPicker({ onPick, placeholder = 'ポケモンを追加（例: はぴなす）' }: { onPick: (key: string) => void; placeholder?: string }) {
+export function PokemonPicker({ onPick, placeholder = 'ポケモンを追加（例: はぴなす）', inline }: {
+  onPick: (key: string) => void;
+  placeholder?: string;
+  /** スクロールする詳細シートの中で使う。候補を重ねずに下へ並べ、入力欄を上端に寄せて候補が隠れないようにする */
+  inline?: boolean;
+}) {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -18,12 +23,12 @@ export function PokemonPicker({ onPick, placeholder = 'ポケモンを追加（�
   };
 
   return (
-    <div className="picker">
+    <div className={inline ? 'picker inline' : 'picker'}>
       <input
         ref={inputRef}
         value={q}
         placeholder={placeholder}
-        onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+        onChange={(e) => { setQ(e.target.value); setOpen(true); if (inline) requestAnimationFrame(() => inputRef.current?.scrollIntoView({ block: 'start' })); }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={(e) => { if (e.key === 'Enter' && list[0]) pick(list[0].key); }}
