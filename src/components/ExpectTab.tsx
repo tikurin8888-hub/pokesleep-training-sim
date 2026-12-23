@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { useViewScroll } from '../lib/useViewScroll';
-import { entryFromIv, ivSnapshot, newIvEntry, syncEntriesFromIv, type AppData, type ExpectSettings, type IvEntry } from '../model';
+import { ivSnapshot, newIvEntry, syncEntriesFromIv, type AppData, type ExpectSettings, type IvEntry } from '../model';
 import { POKEMON } from '../data/pokemon';
 import { defaultEvolutionTarget, getPokemon } from '../data/evolution';
 import { TYPE_COLOR, TYPE_LABEL, type PokemonType } from '../data/types';
 import { E4E_ENERGIES, FIELDS, NATURE_LIST, RECIPE_BONUSES, RIBBON_LABELS, SUBSKILL_LEVELS, SUBSKILL_LIST, computeIv, defaultSkillLevel, favoriteBerries, favoriteSelectable, isExpert, sortValue, type IvResult } from '../lib/expect';
 import { saveNodeAsPng } from '../lib/saveImage';
-import { candyFamily } from '../lib/compute';
+import { sendIvToTraining } from '../lib/compute';
 import { IngList, IvCard, f0, f1 } from './IvCard';
 
 /** 総合をボックス用に短く（例: 41,291 → 4.1万） */
@@ -338,17 +338,10 @@ export function ExpectTab({ data, update, openWide }: Props) {
           <IvCard
             key={r.entry.id}
             result={r}
+            startInput={openWide}
             onChange={(p) => patch(r.entry.id, p)}
             inTraining={inTraining(r.entry.id)}
-            onSendToTraining={() => {
-              update((d) => {
-              const ne0 = entryFromIv(r.entry);
-              const same = d.entries.find((t) => candyFamily(t.pokemon) === candyFamily(ne0.pokemon));
-              const ne = same ? { ...ne0, ownCandy: same.ownCandy } : ne0;
-              const rest = d.entries.map((t) => ({ ...t, collapsed: true }));
-              return { ...d, entries: d.settings.addToTop ? [ne, ...rest] : [...rest, ne] };
-            });
-            }}
+            onSendToTraining={() => update((d) => sendIvToTraining(d, r.entry))}
             onRemove={() => { if (confirm(`${r.name} を削除しますか？`)) setIv((es) => es.filter((e) => e.id !== r.entry.id)); }}
             onDuplicate={() => setIv((es) => {
               const i = es.findIndex((e) => e.id === r.entry.id);

@@ -36,6 +36,8 @@ export default function App() {
   dataRef.current = data;
 
   const [tab, setTab] = useState<Tab>('training');
+  const [pickId, setPickId] = useState<string | null>(null); // 厳選で開いている個体
+  const awayId = useRef<string | null>(null); // 育成リストにいない個体を開いたまま育成タブへ来たとき、戻ったら開き直す
   const [openWide, setOpenWide] = useState(false); // 厳選から「個体を直す」で来たときは詳細を広く開く
   const [view, setView] = useViewScroll<View>('list');
   const [expMode, setExpMode] = useState<ExpMode>('sleep');
@@ -149,7 +151,27 @@ export default function App() {
   // ---- ボックス表示: 選んでいる（開いている）ポケモンの詳細を下に出す
   const selectedIdx = computed.rows.findIndex((r) => !r.entry.collapsed);
   const selectEntry = (id: string | null) => {
+    awayId.current = null;
     setEntries((es) => es.map((e) => ({ ...e, collapsed: e.id !== id })));
+  };
+
+  // ---- タブの切り替え: 開いているポケモンを、移った先でも開いておく
+  const goTab = (to: Tab) => {
+    if (to === tab) return;
+    setOpenWide(false);
+    setTab(to);
+    if (tab === 'data' || to === 'data') return;
+    const openIv = data.ivEntries.find((e) => !e.collapsed)?.id ?? null;
+    const openEntry = computed.rows[selectedIdx]?.entry;
+    const id = tab === 'expect' ? openIv : tab === 'select' ? pickId : openEntry ? openEntry.fromIv ?? null : awayId.current;
+    awayId.current = null;
+    if (to === 'select') setPickId(id);
+    if (to === 'expect' && id !== openIv) update((d) => ({ ...d, ivEntries: d.ivEntries.map((e) => ({ ...e, collapsed: e.id !== id })) }));
+    if (to === 'training') {
+      const target = id ? data.entries.find((e) => e.fromIv === id)?.id ?? null : null;
+      if (id && !target) awayId.current = id;
+      if (target !== (openEntry?.id ?? null)) setEntries((es) => es.map((e) => ({ ...e, collapsed: e.id !== target })));
+    }
   };
 
   // ---- 画像保存
@@ -170,9 +192,9 @@ export default function App() {
   const t = computed.totals;
 
   return (
-    <div className="app">
+    <div className="app" data-tab={tab}>
       <header className="top">
-        <h1><span className="app-name">ポケスリ育成シミュレーター</span><span className="tab-name">{TABS.find((x) => x.key === tab)?.label}</span></h1>
+        <h1><span className="tab-icon"><Icon name={TABS.find((x) => x.key === tab)!.icon} size={20} /></span><span className="app-name">ポケスリ育成シミュレーター</span><span className="tab-name">{TABS.find((x) => x.key === tab)?.label}</span></h1>
         <div className="account">
           {cloudAvailable ? (
             user ? (
@@ -194,7 +216,7 @@ export default function App() {
         </div>
         <nav className="tabs" aria-label="タブ">
           {TABS.map((x) => (
-            <button key={x.key} type="button" className={tab === x.key ? 'on' : ''} aria-current={tab === x.key ? 'page' : undefined} aria-label={x.label} onClick={() => { setTab(x.key); setOpenWide(false); }}>
+            <button key={x.key} type="button" className={tab === x.key ? 'on' : ''} aria-current={tab === x.key ? 'page' : undefined} aria-label={x.label} onClick={() => goTab(x.key)}>
               <Icon name={x.icon} size={22} />{x.short}
             </button>
           ))}
@@ -372,7 +394,7 @@ export default function App() {
 
       {tab === 'select' && (
         <Suspense fallback={<p className="muted center">読み込み中…</p>}>
-          <SelectTab data={data} update={update} onOpenExpect={() => { setTab('expect'); setOpenWide(true); }} />
+          <SelectTab data={data} update={update} selectedId={pickId} setSelectedId={setPickId} onOpenExpect={() => { goTab('expect'); setOpenWide(true); }} onOpenTraining={() => { goTab('training'); setView('list'); }} />
         </Suspense>
       )}
 

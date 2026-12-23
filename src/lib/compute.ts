@@ -1,6 +1,6 @@
 import { POKEMON } from '../data/pokemon';
 import type { PokemonData } from '../data/types';
-import type { AppData, Entry, Inventory } from '../model';
+import { entryFromIv, type AppData, type Entry, type Inventory, type IvEntry } from '../model';
 import { defaultEvolutionTarget, evolutionPath, type EvoStep } from '../data/evolution';
 import { allocate, calcCandy, napDays, sleepDays, type Allocation, type CandyResult, type SleepResult } from './calc';
 
@@ -131,3 +131,12 @@ export const fmt = (n: number) => n.toLocaleString('ja-JP');
 
 /** ずっとチケットを使うときに必要な枚数（1枚=7日） */
 export const fullTickets = (days: number) => (isFinite(days) ? Math.max(1, Math.ceil(days / 7 - 1e-9)) : 0);
+
+/** 個体を育成リストに入れる。同じ系統の手持ちアメを引き継ぎ、入れたものを選んだ状態にする */
+export function sendIvToTraining(d: AppData, iv: IvEntry): AppData {
+  const made = entryFromIv(iv);
+  const same = d.entries.find((t) => candyFamily(t.pokemon) === candyFamily(made.pokemon));
+  const entry = same ? { ...made, ownCandy: same.ownCandy } : made;
+  const rest = d.entries.map((t) => ({ ...t, collapsed: true }));
+  return { ...d, entries: d.settings.addToTop ? [entry, ...rest] : [...rest, entry] };
+}

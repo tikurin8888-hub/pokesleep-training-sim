@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useViewScroll } from '../lib/useViewScroll';
-import type { AppData, ExpectSettings, IvEntry, PassLine, SelectSettings } from '../model';
+import { syncEntriesFromIv, type AppData, type ExpectSettings, type IvEntry, type PassLine, type SelectSettings } from '../model';
+import { MAX_LEVEL } from '../lib/calc';
+import { sendIvToTraining } from '../lib/compute';
 import { POKEMON } from '../data/pokemon';
 import { TYPE_LABEL } from '../data/types';
 import { DISH_CATEGORY_JA, type DishCategory } from '../data/recipes';
@@ -19,7 +21,11 @@ import { NumberInput } from './NumberInput';
 interface Props {
   data: AppData;
   update: (fn: (d: AppData) => AppData) => void;
+  /** 開いている個体。ほかのタブと行き来しても開いたままにするため App で持つ */
+  selectedId: string | null;
+  setSelectedId: (id: string | null) => void;
   onOpenExpect: () => void;
+  onOpenTraining: () => void;
 }
 
 type View = 'list' | 'settings';
@@ -81,9 +87,10 @@ function useHeavy(entries: IvEntry[], expect: ExpectSettings) {
   return done;
 }
 
-export function SelectTab({ data, update, onOpenExpect }: Props) {
+export function SelectTab({ data, update, selectedId, setSelectedId, onOpenExpect, onOpenTraining }: Props) {
   const [view, setView] = useViewScroll<View>('list');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** お試しのLv。保存データは変えない */
+  const [trial, setTrial] = useState<{ id: string; lv: number } | null>(null);
   const sel = data.select;
   const setSel = (p: Partial<SelectSettings>) => update((d) => ({ ...d, select: { ...d.select, ...p } }));
   const heavy = useHeavy(data.ivEntries, data.expect);
@@ -106,10 +113,19 @@ export function SelectTab({ data, update, onOpenExpect }: Props) {
 
   const waiting = rows.filter((r) => !r.ev && !r.failed).length;
   const selected = rows.find((r) => r.entry.id === selectedId) ?? null;
-  const openExpect = (id: string) => {
-    update((d) => ({ ...d, ivEntries: d.ivEntries.map((e) => ({ ...e, collapsed: e.id !== id })) }));
-    onOpenExpect();
-  };
+  const trialLv = trial && selected && trial.id === selected.entry.id && trial.lv !== selected.entry.targetLv ? trial.lv : null;
+  const selEntry = selected?.entry;
+  const trialEntries = useMemo(() => (selEntry && trialLv !== null ? [{ ...selEntry, targetLv: trialLv }] : []), [selEntry, trialLv]);
+  const trialHeavy = useHeavy(trialEntries, data.expect);
+  const trialDone = trialEntries[0] && trialHeavy.get(trialEntries[0].id);
+  // 計算が終わるまでは、ひとつ前の判定を薄く出しておく
+  const trialReady = !!trialDone && trialDone.entry === trialEntries[0] && trialDone.expect === data.expect;
+  const trialEv = trialReady && trialDone.heavy ? evaluate(trialEntries[0], trialDone.heavy, sel) : null;
+  const setTargetLv = (id: string, lv: number) => update((d) => {
+    const ivEntries = d.ivEntries.map((e) => (e.id === id ? { ...e, targetLv: Math.max(lv, e.currentLv) } : e));
+    const iv = ivEntries.find((e) => e.id === id);
+    return { ...d, ivEntries, entries: iv ? syncEntriesFromIv(d.entries, iv) : d.entries };
+  });
 
   return (
     <>
@@ -141,7 +157,7 @@ export function SelectTab({ data, update, onOpenExpect }: Props) {
                         className={'iv-tile' + (on ? ' on' : '') + (ev?.grade === 'skip' ? ' dim' : '')}
                         title={ev ? `${gradeShort(ev)}・神個体比${fPct(godOf(ev))}・総合力 上位${fTop(ev.topPct)}${entry.memo ? `・${entry.memo}` : ''}` : undefined}
                         onClick={(e) => { setSelectedId(on ? null : entry.id); if (!on) revealTile(e.currentTarget); }}>
-                        <span className="t-lv">Lv.{entry.targetLv}</span>
+                        <span className="t-lv">目標{entry.targetLv}</span>
                         <Moon type={type} ratio={ev ? godOf(ev) / 100 : 0} badge={ev ? GRADE[ev.grade].mark : null} badgeClass={ev ? 'g-' + ev.grade : ''} />
                         <span className="t-name">{jaName(entry.evolveTo || entry.pokemon)}</span>
                         {ev ? <TileScore ev={ev} /> : <span className="t-total">{failed ? 'データなし' : '計算中…'}</span>}
@@ -166,7 +182,10 @@ export function SelectTab({ data, update, onOpenExpect }: Props) {
         </div>
         <DetailPanel open={!!selected?.ev || !!selected?.failed} active={view === 'list'} label="判定の内訳" hint="ポケモンを選ぶと、ここに判定の内訳が出ます。"
           items={rows.filter((r) => r.ev || r.failed).map((r) => ({ id: r.entry.id, name: jaName(r.entry.evolveTo || r.entry.pokemon) }))} currentId={selectedId} onSelect={setSelectedId}>
-          {selected?.ev && <Detail entry={selected.entry} ev={selected.ev} sel={sel} setSel={setSel} onClose={() => setSelectedId(null)} onOpen={() => openExpect(selected.entry.id)} />}
+          {selected?.ev && <Detail entry={selected.entry} ev={trialEv ?? selected.ev} baseEv={selected.ev} busy={trialLv !== null && !trialReady} trialLv={trialLv}
+            onTrial={(lv) => setTrial({ id: selected.entry.id, lv })} onSaveLv={(lv) => setTargetLv(selected.entry.id, lv)}
+            sel={sel} setSel={setSel} onClose={() => setSelectedId(null)} onOpen={onOpenExpect}
+            inTraining={data.entries.some((t) => t.fromIv === selected.entry.id)} onOpenTraining={onOpenTraining} onSendToTraining={() => update((d) => sendIvToTraining(d, selected.entry))} />}
           {selected?.failed && <p className="card muted">このポケモンの期待値データがまだないため、判定できません。</p>}
         </DetailPanel>
       </main>
@@ -221,7 +240,48 @@ function reason(ev: Evaluation, sel: SelectSettings): string {
   }
 }
 
-function Detail({ entry, ev, sel, setSel, onOpen, onClose }: { entry: IvEntry; ev: Evaluation; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void; onOpen: () => void; onClose: () => void }) {
+interface DetailProps {
+  entry: IvEntry;
+  /** 画面に出す判定（お試し中はお試しLvのもの） */
+  ev: Evaluation;
+  /** 登録してある目標Lvでの判定 */
+  baseEv: Evaluation;
+  busy: boolean;
+  trialLv: number | null;
+  onTrial: (lv: number) => void;
+  onSaveLv: (lv: number) => void;
+  sel: SelectSettings;
+  setSel: (p: Partial<SelectSettings>) => void;
+  onOpen: () => void;
+  onClose: () => void;
+  inTraining: boolean;
+  onOpenTraining: () => void;
+  onSendToTraining: () => void;
+}
+
+/** 厳選の画面のまま、Lvだけ仮に変えて判定を見る */
+function TrialLv({ entry, baseEv, trialLv, busy, onTrial, onSaveLv }: Pick<DetailProps, 'entry' | 'baseEv' | 'trialLv' | 'busy' | 'onTrial' | 'onSaveLv'>) {
+  const lv = trialLv ?? entry.targetLv;
+  return (
+    <div className={'trial' + (trialLv !== null ? ' on' : '')}>
+      <div className="trial-row">
+        <NumberInput label="Lvを変えて見る" value={lv} min={1} max={MAX_LEVEL} onChange={(v) => onTrial(v ?? entry.targetLv)} />
+        <div className="seg small">
+          {entry.currentLv !== entry.targetLv && <button type="button" className={lv === entry.currentLv ? 'on' : ''} onClick={() => onTrial(entry.currentLv)}>現在 {entry.currentLv}</button>}
+          <button type="button" className={trialLv === null ? 'on' : ''} onClick={() => onTrial(entry.targetLv)}>目標 {entry.targetLv}</button>
+        </div>
+      </div>
+      {trialLv !== null && (
+        <div className="trial-note" aria-live="polite">
+          <span>{busy ? '計算中…' : `お試し中（保存なし）・目標Lv${entry.targetLv}では ${GRADE[baseEv.grade].mark} ${gradeShort(baseEv)}`}</span>
+          {trialLv > entry.currentLv && <button type="button" className="link" onClick={() => onSaveLv(trialLv)}>目標をLv{trialLv}にする</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Detail({ entry, ev, baseEv, busy, trialLv, onTrial, onSaveLv, sel, setSel, onOpen, onClose, inTraining, onOpenTraining, onSendToTraining }: DetailProps) {
   const r = ev.result;
   const reference = ev.specialty !== 'ing';
   const ings = (
@@ -238,6 +298,8 @@ function Detail({ entry, ev, sel, setSel, onOpen, onClose }: { entry: IvEntry; e
         <button type="button" className="btn ghost" onClick={onOpen}><Icon name="edit" />個体を直す</button>
         <button type="button" className="icon" onClick={onClose} aria-label="閉じる" title="閉じる"><Icon name="close" /></button>
       </div>
+      <TrialLv {...{ entry, baseEv, trialLv, busy, onTrial, onSaveLv }} />
+      <div className={busy ? 'trial-busy' : undefined}>
       <p className={'pick-verdict g-' + ev.grade}><b>{GRADE[ev.grade].mark} {gradeTitle(ev)}</b>{reason(ev, sel)}</p>
       {ev.missingSubs && <p className="warn small-note">Lv{r.level}までに開くサブスキルに未入力があります。「なし」として計算しているため、低めに出ます。</p>}
 
@@ -263,6 +325,12 @@ function Detail({ entry, ev, sel, setSel, onOpen, onClose }: { entry: IvEntry; e
       </dl>
       <p className="note">内訳：きのみ {f0(r.berryEnergy)}・食材 {f0(r.ingEnergy)}・{r.convertible ? `スキル ${f0(r.skillEnergy)}` : `スキル（${r.skillLabel}）はエナジーに換算できないため含みません。補助役としての価値は別に見てください`}</p>
       {reference && ings}
+      </div>
+      <div className="send-row">
+        {inTraining
+          ? <button type="button" className="btn ghost send-btn" onClick={onOpenTraining}>育成計算で見る</button>
+          : <button type="button" className="btn ghost send-btn" onClick={onSendToTraining}>→ 育成リストへ送る</button>}
+      </div>
     </div>
   );
 }

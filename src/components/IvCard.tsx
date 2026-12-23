@@ -17,6 +17,8 @@ import { PokemonPicker } from './PokemonPicker';
 
 interface Props {
   result: IvResult;
+  /** 「個体を直す」で来たときは入力欄から見せる */
+  startInput?: boolean;
   onChange: (patch: Partial<IvEntry>) => void;
   onRemove: () => void;
   onDuplicate: () => void;
@@ -132,11 +134,11 @@ type Pane = 'result' | 'input';
 /** 最後に選んだ表示。隣のポケモンへ移っても同じ表示のままにする */
 let lastPane: Pane = 'result';
 
-export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, onSendToTraining }: Props) {
+export function IvCard({ result, startInput, onChange, onRemove, onDuplicate, inTraining, onSendToTraining }: Props) {
   const e = result.entry;
   const p = pokemonInfo(e.pokemon);
   // スマホだけ「結果／入力」を切り替える（PCは両方出す）。まだサブスキルを入れていない個体は入力から
-  const [pane, setPane] = useState<Pane>(() => (e.check || e.subSkills.every((x) => !x) ? 'input' : lastPane));
+  const [pane, setPane] = useState<Pane>(() => (startInput || e.check || e.subSkills.every((x) => !x) ? 'input' : lastPane));
   const choosePane = (p: Pane) => { lastPane = p; setPane(p); };
   const [editSpecies, setEditSpecies] = useState(false);
   const maxSkill = maxSkillLevel(e.pokemon);
