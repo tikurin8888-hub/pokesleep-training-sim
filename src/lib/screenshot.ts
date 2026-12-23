@@ -51,6 +51,30 @@ export function matchSpecies(name: string, skillJa?: string, ingredientsJa?: str
   return [...cands].sort((a, b) => score(b.key) - score(a.key))[0].key;
 }
 
+/** 読めた食材のうち、その種族が持つ食材の数 */
+const ingredientHits = (key: string, ingredientsJa: string[]) => {
+  const info = pokemonInfo(key);
+  const own = [info?.ing1?.name, info?.ing2?.name, info?.ing3?.name].map((x) => (x ? norm(INGREDIENT_JA[x] ?? '') : ''));
+  return new Set(ingredientsJa.map(norm).filter((x) => x && own.includes(x))).size;
+};
+
+/** 種族名が当てにならないとき、メインスキルと食材から候補を出す（合う順、最大6匹） */
+export function suggestSpecies(skillJa: string, ingredientsJa: string[]): string[] {
+  const read = new Set(ingredientsJa.map(norm).filter(Boolean)).size;
+  const skill = norm(skillJa);
+  return POKEMON
+    .map((p) => {
+      const info = pokemonInfo(p.key);
+      const skillHit = !!info && !!skill && norm(SKILL_JA[info.skill] ?? '') === skill;
+      return { key: p.key, skillHit, hits: ingredientHits(p.key, ingredientsJa), evo: p.evoLeft };
+    })
+    // 食材が1つも合わないものは除く。スキルが違うものは、食材が2種類以上合うときだけ残す
+    .filter((x) => read > 0 && x.hits > 0 && (x.skillHit || x.hits >= 2))
+    .sort((a, b) => (b.hits * 2 + (b.skillHit ? 2 : 0)) - (a.hits * 2 + (a.skillHit ? 2 : 0)) || a.evo - b.evo)
+    .slice(0, 6)
+    .map((x) => x.key);
+}
+
 /** 食材名（Lv1/30/60の順）→ 'AAB' などの食材構成 */
 export function matchIngredientType(key: string, ingredientsJa: string[], counts: number[] = []): string | null {
   const info = pokemonInfo(key);
@@ -87,8 +111,13 @@ export function matchIngredientType(key: string, ingredientsJa: string[], counts
 export function toIvEntry(r: ScreenshotRead): { entry: Partial<IvEntry> & { pokemon: string }; warnings: string[] } {
   const warnings: string[] = [];
   const key = matchSpecies(r.speciesName, r.mainSkill, r.ingredients);
-  if (!key) warnings.push(`ポケモン「${r.speciesName || '?'}」が特定できませんでした`);
-  const pokemon = key ?? POKEMON[0].key;
+  const read = r.ingredients.filter((x) => x.trim());
+  // 種族が分からない、または読めた食材をどれも持たない種族のときは、スキルと食材から候補を出す
+  const doubtful = !key || (read.length >= 2 && ingredientHits(key, read) === 0);
+  const candidates = doubtful ? suggestSpecies(r.mainSkill, r.ingredients) : [];
+  const pokemon = key ?? candidates[0] ?? POKEMON[0].key;
+  if (!key) warnings.push(`ポケモン「${r.speciesName || '?'}」が特定できませんでした。${candidates.length ? '候補から選ぶか、' : ''}名前で検索して選んでください`);
+  else if (doubtful) warnings.push('食材がこのポケモンと合いません。ポケモンが違うかもしれません');
   const level = Math.max(1, Math.min(MAX_LEVEL, Math.round(r.level) || 1));
   const nature = byJa(NATURE_JA, r.nature);
   if (!nature) warnings.push(`性格「${r.nature || '?'}」が読み取れませんでした`);
@@ -99,7 +128,7 @@ export function toIvEntry(r: ScreenshotRead): { entry: Partial<IvEntry> & { poke
     if (!k) warnings.push(`サブスキル「${ja}」が読み取れませんでした`);
     return k;
   });
-  const ingredient = key ? matchIngredientType(key, r.ingredients, r.ingredientCounts) : null;
+  const ingredient = matchIngredientType(pokemon, r.ingredients, r.ingredientCounts);
   if (key && !ingredient) warnings.push('食材構成が読み取れなかったので AAA にしています');
   const maxSkill = maxSkillLevel(pokemon);
   const skillLevel = r.skillLevel >= 1 ? Math.min(maxSkill, Math.round(r.skillLevel)) : defaultSkillLevel(pokemon);
@@ -115,8 +144,21 @@ export function toIvEntry(r: ScreenshotRead): { entry: Partial<IvEntry> & { poke
       skillLevel,
       ingredient: ingredient ?? 'AAA',
       memo,
+      shot: { candidates, ingredients: r.ingredients, counts: r.ingredientCounts ?? [], skillLevel: r.skillLevel },
     },
     warnings,
+  };
+}
+
+/** 種族を選び直したとき、読み取った食材・スキルLvをその種族に合わせて付け直す */
+export function repickSpecies(e: Pick<IvEntry, 'shot'>, key: string): Partial<IvEntry> {
+  const base = { pokemon: key, evolveTo: null };
+  if (!e.shot) return { ...base, ingredient: 'AAA' };
+  const { ingredients, counts, skillLevel } = e.shot;
+  return {
+    ...base,
+    ingredient: matchIngredientType(key, ingredients, counts) ?? 'AAA',
+    skillLevel: skillLevel >= 1 ? Math.min(maxSkillLevel(key), Math.round(skillLevel)) : defaultSkillLevel(key),
   };
 }
 
@@ -132,7 +174,7 @@ async function toJpegBase64(file: File): Promise<string> {
 }
 
 const PROMPT = () => `これはスマホゲーム「Pokémon Sleep（ポケモンスリープ）」のポケモンの個体詳細画面のスクリーンショットです。次の項目を読み取ってJSONで返してください。
-- speciesName: ポケモンの種族名（日本語）。名前欄がニックネームの場合は、画像のポケモンの見た目・きのみ・メインスキル・食材から種族を判断し、次の一覧から選ぶ: ${POKEMON.map((p) => p.name).join('、')}
+- speciesName: ポケモンの種族名（日本語）。名前欄がニックネームの場合は、画像のポケモンの見た目・きのみ・メインスキル・食材から種族を判断する。どちらの場合も、必ず次の一覧の表記で答え、迷うときは最も近いものを入れて confidence を low にする: ${POKEMON.map((p) => p.name).join('、')}
 - nickname: 名前欄に表示されている文字（そのまま）
 - level: レベル（数字）
 - mainSkill: メインスキル名（例: エナジーチャージS）

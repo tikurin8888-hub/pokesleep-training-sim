@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ivSnapshot, sameSnapshot, type IvEntry } from '../model';
 import { TYPE_LABEL } from '../data/types';
 import { POKEMON } from '../data/pokemon';
+import { repickSpecies } from '../lib/screenshot';
 import { evolutionTargets } from '../data/evolution';
 import { MAX_LEVEL } from '../lib/calc';
 import {
@@ -12,6 +13,7 @@ import { INGREDIENT_EMOJI } from '../data/expectLabels';
 import { Icon } from './Icon';
 import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
+import { PokemonPicker } from './PokemonPicker';
 
 interface Props {
   result: IvResult;
@@ -161,12 +163,8 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
 
       {editSpecies && !e.check && (
         <div className="check-box">
-          <label className="sel">
-            <span className="num-label">ポケモンを変更（性格・サブスキルなどはそのまま）</span>
-            <select value={e.pokemon} onChange={(ev) => onChange({ pokemon: ev.target.value, ingredient: 'AAA', evolveTo: null })}>
-              {POKEMON.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
-            </select>
-          </label>
+          <span className="num-label">ポケモンを変更（性格・サブスキルなどはそのまま）</span>
+          <PokemonPicker inline placeholder="名前で検索（例: くわがのん）" onPick={(key) => { onChange(repickSpecies(e, key)); setEditSpecies(false); }} />
           <button type="button" className="btn" onClick={() => setEditSpecies(false)}>閉じる</button>
         </div>
       )}
@@ -175,13 +173,16 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
         <div className="check-box">
           <b>スクショから読み取りました。内容を確認してください。</b>
           {e.check.length > 0 && <ul>{e.check.map((c, i) => <li key={i}>{c}</li>)}</ul>}
-          <label className="sel">
-            <span className="num-label">ポケモン（違う場合は選び直し）</span>
-            <select value={e.pokemon} onChange={(ev) => onChange({ pokemon: ev.target.value, ingredient: 'AAA', evolveTo: null })}>
-              {POKEMON.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
-            </select>
-          </label>
-          <button type="button" className="btn" onClick={() => onChange({ check: undefined, base: ivSnapshot(e) })}>確認OK</button>
+          <span className="num-label">ポケモン: <b>{result.name}</b>（違う場合は選び直し）</span>
+          {!!e.shot?.candidates.length && (
+            <div className="cand-row" role="group" aria-label="スキルと食材から見た候補">
+              {e.shot.candidates.map((k) => (
+                <button key={k} type="button" className={k === e.pokemon ? 'on' : ''} aria-pressed={k === e.pokemon} onClick={() => onChange(repickSpecies(e, k))}>{jaName(k)}</button>
+              ))}
+            </div>
+          )}
+          <PokemonPicker inline placeholder="名前で検索（例: くわがのん）" onPick={(key) => onChange(repickSpecies(e, key))} />
+          <button type="button" className="btn" onClick={() => onChange({ check: undefined, shot: undefined, base: ivSnapshot(e) })}>確認OK</button>
         </div>
       )}
 

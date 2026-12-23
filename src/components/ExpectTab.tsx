@@ -17,6 +17,7 @@ import { Icon } from './Icon';
 import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 import { PokemonPicker } from './PokemonPicker';
+import { explainError, readScreenshot, toIvEntry } from '../lib/screenshot';
 
 interface Props {
   data: AppData;
@@ -91,14 +92,13 @@ export function ExpectTab({ data, update, openWide }: Props) {
   const [readErrors, setReadErrors] = useState<string[]>([]);
   const readFiles = async (files: File[]) => {
     if (files.length === 0) return;
-    const { readScreenshot, toIvEntry, explainError } = await import('../lib/screenshot');
     setReadErrors([]);
     setReading({ done: 0, total: files.length });
     const errors: string[] = [];
     for (let i = 0; i < files.length; i++) {
       try {
         const r = await readScreenshot(files[i], (stage) => setReading({ done: i, total: files.length, stage }));
-        if (!r.speciesName) {
+        if (!r.speciesName && !(r.mainSkill && r.nature)) {
           errors.push(`${files[i].name}: ポケモンの詳細画面として読み取れませんでした`);
         } else {
           const { entry, warnings } = toIvEntry(r);
