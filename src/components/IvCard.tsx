@@ -182,6 +182,7 @@ export function IvCard({ result, onChange, onRemove, onDuplicate, inTraining, on
             </div>
           )}
           <PokemonPicker inline placeholder="名前で検索（例: くわがのん）" onPick={(key) => onChange(repickSpecies(e, key))} />
+          {e.shot?.summary && <details><summary>AIが読み取った内容</summary><span className="muted">{e.shot.summary}</span></details>}
           <button type="button" className="btn" onClick={() => onChange({ check: undefined, shot: undefined, base: ivSnapshot(e) })}>確認OK</button>
         </div>
       )}

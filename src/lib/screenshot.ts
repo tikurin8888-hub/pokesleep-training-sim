@@ -1,8 +1,8 @@
 // スクショ（ポケモンの個体詳細画面）を Gemini（Firebase AI Logic）で読み取り、個体データにする
-import type { IvEntry } from '../model';
+import { newIvEntry, type IvEntry } from '../model';
 import { POKEMON } from '../data/pokemon';
 import { INGREDIENT_JA, NATURE_JA, SKILL_JA, SUBSKILL_JA } from '../data/expectLabels';
-import { defaultSkillLevel, maxSkillLevel, pokemonInfo } from './expect';
+import { buildIv, defaultSkillLevel, maxSkillLevel, pokemonInfo } from './expect';
 import { MAX_LEVEL } from './calc';
 import { normName as norm } from './search';
 
@@ -18,6 +18,8 @@ export interface ScreenshotRead {
   ingredients: string[];
   /** 食材アイコン右下の個数（x2 など。Lv1/30/60の順、読めなければ0） */
   ingredientCounts?: number[];
+  /** おてつだい時間（例: 38分16秒） */
+  helpTime?: string;
   confidence: string;
 }
 
@@ -51,28 +53,65 @@ export function matchSpecies(name: string, skillJa?: string, ingredientsJa?: str
   return [...cands].sort((a, b) => score(b.key) - score(a.key))[0].key;
 }
 
-/** 読めた食材のうち、その種族が持つ食材の数 */
-const ingredientHits = (key: string, ingredientsJa: string[]) => {
-  const info = pokemonInfo(key);
-  const own = [info?.ing1?.name, info?.ing2?.name, info?.ing3?.name].map((x) => (x ? norm(INGREDIENT_JA[x] ?? '') : ''));
-  return new Set(ingredientsJa.map(norm).filter((x) => x && own.includes(x))).size;
-};
+/** 「38分16秒ごと」→ 2296。読めなければ 0 */
+export function parseHelpSeconds(text: string | undefined): number {
+  const m = (text ?? '').normalize('NFKC').match(/(?:(\d+)\s*時間)?\s*(\d+)\s*分\s*(?:(\d+)\s*秒)?/);
+  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0) : 0;
+}
 
-/** 種族名が当てにならないとき、メインスキルと食材から候補を出す（合う順、最大6匹） */
-export function suggestSpecies(skillJa: string, ingredientsJa: string[]): string[] {
-  const read = new Set(ingredientsJa.map(norm).filter(Boolean)).size;
-  const skill = norm(skillJa);
-  return POKEMON
-    .map((p) => {
-      const info = pokemonInfo(p.key);
-      const skillHit = !!info && !!skill && norm(SKILL_JA[info.skill] ?? '') === skill;
-      return { key: p.key, skillHit, hits: ingredientHits(p.key, ingredientsJa), evo: p.evoLeft };
-    })
-    // 食材が1つも合わないものは除く。スキルが違うものは、食材が2種類以上合うときだけ残す
-    .filter((x) => read > 0 && x.hits > 0 && (x.skillHit || x.hits >= 2))
-    .sort((a, b) => (b.hits * 2 + (b.skillHit ? 2 : 0)) - (a.hits * 2 + (a.skillHit ? 2 : 0)) || a.evo - b.evo)
-    .slice(0, 6)
-    .map((x) => x.key);
+/** 1文字の違い・抜けを1と数えた、名前の違いの大きさ */
+function editDistance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+
+/** 読み取った内容でその種族のおてつだい時間を計算し、画面の値と合うか（リボンの段階は不明なので全部試す） */
+function helpTimeHit(key: string, r: ScreenshotRead, seconds: number): boolean {
+  if (!seconds || r.level < 1) return false;
+  const nature = byJa(NATURE_JA, r.nature) ?? 'Serious';
+  const subSkills = [0, 1, 2, 3, 4].map((i) => byJa(SUBSKILL_JA, r.subSkills[i] ?? ''));
+  return [0, 1, 2, 3, 4].some((ribbon) => {
+    const iv = buildIv(newIvEntry(key, { currentLv: Math.min(MAX_LEVEL, r.level), nature, subSkills, ribbon }));
+    const t = iv.frequencyWithHelpingBonus(iv.hasHelpingBonusInActiveSubSkills ? 1 : 0);
+    return t > 0 && Math.abs(t - seconds) <= 2;
+  });
+}
+
+/**
+ * 画面の内容（メインスキル・食材と個数・おてつだい時間・名前）が、各種族とどれだけ合うかを点数にして高い順に返す。
+ * おてつだい時間は種族ごとの差が大きいので重くする
+ */
+export function rankSpecies(r: ScreenshotRead): { key: string; score: number }[] {
+  const skill = norm(r.mainSkill);
+  const named = matchSpecies(r.speciesName, r.mainSkill, r.ingredients);
+  const names = [norm(r.speciesName), norm(r.nickname)].filter((x) => x.length >= 4);
+  const seconds = parseHelpSeconds(r.helpTime);
+  const scored = POKEMON.flatMap((p) => {
+    const info = pokemonInfo(p.key);
+    if (!info || !info.frequency) return [];
+    let score = 0;
+    if (skill && norm(SKILL_JA[info.skill] ?? '') === skill) score += 3;
+    const slots = [
+      [[info.ing1.name, info.ing1.c1]],
+      [[info.ing1.name, info.ing1.c2], [info.ing2.name, info.ing2.c2]],
+      [[info.ing1.name, info.ing1.c3], [info.ing2.name, info.ing2.c3], ...(info.ing3 ? [[info.ing3.name, info.ing3.c3]] : [])],
+    ];
+    slots.forEach((options, i) => {
+      const ja = norm(r.ingredients[i] ?? '');
+      const count = Number(r.ingredientCounts?.[i]) || 0;
+      score += Math.max(...options.map(([name, c]) => (ja && norm(INGREDIENT_JA[name] ?? '') === ja ? 2 : 0) + (count > 0 && c === count ? 1 : 0)));
+    });
+    if (helpTimeHit(p.key, r, seconds)) score += 6;
+    if (p.key === named) score += 3;
+    else if (names.some((x) => editDistance(x, norm(p.name)) <= 2)) score += 2;
+    return [{ key: p.key, score, evoLeft: p.evoLeft }];
+  });
+  return scored.sort((a, b) => b.score - a.score || a.evoLeft - b.evoLeft).map(({ key, score }) => ({ key, score }));
 }
 
 /** 食材名（Lv1/30/60の順）→ 'AAB' などの食材構成 */
@@ -107,17 +146,25 @@ export function matchIngredientType(key: string, ingredientsJa: string[], counts
   return s1 + (s2 ?? 'A') + (s3 ?? 'A');
 }
 
+/** 候補として扱う最低点と、名前より数値を優先する点差 */
+const MIN_SCORE = 5;
+const OVERRULE_MARGIN = 3;
+
 /** 読み取り結果 → 個体データ（と確認が必要な点） */
 export function toIvEntry(r: ScreenshotRead): { entry: Partial<IvEntry> & { pokemon: string }; warnings: string[] } {
   const warnings: string[] = [];
-  const key = matchSpecies(r.speciesName, r.mainSkill, r.ingredients);
-  const read = r.ingredients.filter((x) => x.trim());
-  // 種族が分からない、または読めた食材をどれも持たない種族のときは、スキルと食材から候補を出す
-  const doubtful = !key || (read.length >= 2 && ingredientHits(key, read) === 0);
-  const candidates = doubtful ? suggestSpecies(r.mainSkill, r.ingredients) : [];
-  const pokemon = key ?? candidates[0] ?? POKEMON[0].key;
-  if (!key) warnings.push(`ポケモン「${r.speciesName || '?'}」が特定できませんでした。${candidates.length ? '候補から選ぶか、' : ''}名前で検索して選んでください`);
-  else if (doubtful) warnings.push('食材がこのポケモンと合いません。ポケモンが違うかもしれません');
+  const named = matchSpecies(r.speciesName, r.mainSkill, r.ingredients);
+  const ranked = rankSpecies(r);
+  const best = ranked[0]?.score >= MIN_SCORE ? ranked[0] : undefined;
+  const namedScore = ranked.find((x) => x.key === named)?.score ?? 0;
+  // 名前から分かった種族でも、画面の数値が別の種族のほうにはっきり合うなら、そちらを選ぶ（ニックネームに引きずられた読み違い対策）
+  const overruled = !!named && !!best && best.key !== named && best.score - namedScore >= OVERRULE_MARGIN;
+  const key = named && !overruled ? named : best?.key ?? null;
+  const pokemon = key ?? POKEMON[0].key;
+  const candidates = named && !overruled ? [] : [...new Set([...ranked.slice(0, 5).filter((x) => x.score >= MIN_SCORE).map((x) => x.key), ...(named ? [named] : [])])];
+  const ja = POKEMON.find((p) => p.key === pokemon)?.name;
+  if (!key) warnings.push(`ポケモン「${r.speciesName || '?'}」が特定できませんでした。名前で検索して選んでください`);
+  else if (!named || overruled) warnings.push(`スキル・食材・おてつだい時間などから「${ja}」と判断しました（AIが読んだ種族名は「${r.speciesName || 'なし'}」）`);
   const level = Math.max(1, Math.min(MAX_LEVEL, Math.round(r.level) || 1));
   const nature = byJa(NATURE_JA, r.nature);
   if (!nature) warnings.push(`性格「${r.nature || '?'}」が読み取れませんでした`);
@@ -144,7 +191,7 @@ export function toIvEntry(r: ScreenshotRead): { entry: Partial<IvEntry> & { poke
       skillLevel,
       ingredient: ingredient ?? 'AAA',
       memo,
-      shot: { candidates, ingredients: r.ingredients, counts: r.ingredientCounts ?? [], skillLevel: r.skillLevel },
+      shot: { candidates, ingredients: r.ingredients, counts: r.ingredientCounts ?? [], skillLevel: r.skillLevel, summary: `名前欄「${r.nickname || '?'}」・種族名「${r.speciesName || '?'}」・${r.mainSkill || 'スキル?'}・食材 ${[0, 1, 2].map((i) => `${r.ingredients[i] || '?'}x${r.ingredientCounts?.[i] || '?'}`).join(' / ')}・おてつだい時間 ${r.helpTime || '?'}` },
     },
     warnings,
   };
@@ -174,7 +221,7 @@ async function toJpegBase64(file: File): Promise<string> {
 }
 
 const PROMPT = () => `これはスマホゲーム「Pokémon Sleep（ポケモンスリープ）」のポケモンの個体詳細画面のスクリーンショットです。次の項目を読み取ってJSONで返してください。
-- speciesName: ポケモンの種族名（日本語）。名前欄がニックネームの場合は、画像のポケモンの見た目・きのみ・メインスキル・食材から種族を判断する。どちらの場合も、必ず次の一覧の表記で答え、迷うときは最も近いものを入れて confidence を low にする: ${POKEMON.map((p) => p.name).join('、')}
+- speciesName: ポケモンの種族名（日本語）。名前欄の文字はプレイヤーが自由に付けたニックネームのことが多く、別のポケモンの名前に似ていても種族名とは限らない。名前欄が下の一覧と完全に一致しない場合は、名前に頼らず画像のポケモンの見た目・きのみ・メインスキル・食材から種族を判断する。どちらの場合も、必ず次の一覧の表記で答え、迷うときは最も近いものを入れて confidence を low にする: ${POKEMON.map((p) => p.name).join('、')}
 - nickname: 名前欄に表示されている文字（そのまま）
 - level: レベル（数字）
 - mainSkill: メインスキル名（例: エナジーチャージS）
@@ -183,6 +230,7 @@ const PROMPT = () => `これはスマホゲーム「Pokémon Sleep（ポケモ�
 - subSkills: サブスキル名を解放レベルの低い順（Lv10, 25, 50, 75/70, 100/80 の枠の順）に5つ。未解放（グレー表示や鍵）でも名前が見えていれば入れる。見えない枠は空文字
 - ingredients: 食材名を左から順に3つ（Lv1, Lv30, Lv60 の枠）。画面には名前が出ずアイコンだけなので、アイコンの見た目から次の一覧で選ぶ: ${Object.values(INGREDIENT_JA).join('、')}。一部が隠れていても分かれば入れる。分からなければ空文字
 - ingredientCounts: 各食材アイコン右下の個数（x2 なら 2）を左から3つ。読めなければ0
+- helpTime: 「おてつだい時間」の値（例: 38分16秒）。見えなければ空文字
 - confidence: 読み取りの確かさ high / medium / low
 該当する画面でなければ speciesName を空文字にしてください。`;
 
@@ -229,6 +277,7 @@ async function getModels(onStage?: Stage) {
       subSkills: S.array({ items: S.string() }),
       ingredients: S.array({ items: S.string() }),
       ingredientCounts: S.array({ items: S.integer() }),
+      helpTime: S.string(),
       confidence: S.enumString({ enum: ['high', 'medium', 'low'] }),
     },
   });
@@ -267,6 +316,7 @@ export async function readScreenshot(file: File, onStage?: Stage): Promise<Scree
         subSkills: json.subSkills ?? [],
         ingredients: json.ingredients ?? [],
         ingredientCounts: (json.ingredientCounts ?? []).map((n) => Number(n) || 0),
+        helpTime: json.helpTime ?? '',
         confidence: json.confidence ?? 'medium',
       };
     } catch (e) {
