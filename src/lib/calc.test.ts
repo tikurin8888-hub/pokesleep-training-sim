@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocate, calcCandy, expBetween, napDays, pickCombo, sleepDays } from './calc';
+import { allocate, calcCandy, expBetween, levelChoices, napDays, pickCombo, sleepDays } from './calc';
 import { newEntry } from '../model';
 import { POKEMON } from '../data/pokemon';
 
@@ -89,4 +89,10 @@ describe('allocate', () => {
     expect(r.byId.b.shortageAfter).toBe(0);
     expect(r.byId.b.waste).toBe(50);
   });
+});
+
+describe('levelChoices', () => {
+  it('現在Lvと、それより上の節目だけ', () => expect(levelChoices(27, 60)).toEqual([27, 30, 50, 60, 70]));
+  it('現在Lvが節目でも重ならない', () => expect(levelChoices(30, 30)).toEqual([30, 50, 60, 70]));
+  it('節目でない目標Lvも入れる', () => expect(levelChoices(40, 55)).toEqual([40, 50, 55, 60, 70]));
 });
