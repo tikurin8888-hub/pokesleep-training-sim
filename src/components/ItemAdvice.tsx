@@ -1,5 +1,6 @@
 import { SUBSKILL_SHORT } from '../data/expectLabels';
-import { MIN_GAIN, type Change, type MintAdvice, type SeedAdvice, type SeedOption } from '../lib/items';
+import { MIN_CANDY_SAVED, MIN_GAIN, type Change, type MintAdvice, type Saved, type SeedAdvice, type SeedOption } from '../lib/items';
+import { fmt } from '../lib/compute';
 import type { Evaluation } from '../lib/select';
 import { GRADE, ROLE_JA } from './Judge';
 
@@ -37,18 +38,28 @@ function seedText({ verdict, now, later }: SeedAdvice, currentLv: number): strin
 function mintText(m: MintAdvice, role: string): string {
   if (m.verdict === 'none') return '性格の補正がないので、使っても変わりません。';
   if (m.suits) return `今の性格は${role}役に合っています。使うと${role}が減ります。`;
-  if (m.verdict === 'hold') return poorReason(m);
+  if (m.forCandy) return '能力はほぼ変わらず、EXP↓が消えて必要なアメが大きく減ります。使うなら育てる前がおすすめです。';
+  if (m.verdict === 'hold') {
+    if (m.saved.candy <= 0 || Math.max(m.role, m.total) >= MIN_GAIN) return poorReason(m);
+    if (m.after === 'go') return 'EXP↓が消えてアメは減りますが、「続行」のままです。先にもっと良い子を探すほうが得です。';
+    return m.saved.candy >= MIN_CANDY_SAVED ? 'EXP↓が消えてアメは減りますが、総合力が下がります。' : 'EXP↓は消えますが、能力は伸びず、減るアメも多くありません。';
+  }
   const exp = m.exp === 'up' ? 'EXP↑も消えるので、目標Lvまで育ててから使うのがおすすめです。' : m.exp === 'down' ? 'EXP↓も消えるので、育てる前に使うと得です。' : '';
   return `性格の下降が消えて、${m.role >= MIN_GAIN ? `${role}役として` : '総合力が'}伸びます。${exp}`;
 }
 
-function Row({ label, sub, c, role }: { label: string; sub?: string; c: Change; role: string }) {
+/** かけらは大きいので万単位にする */
+const shards = (n: number) => (n >= 10000 ? `${Math.round(n / 10000)}万` : fmt(n));
+const change = (n: number, f: (x: number) => string) => (n > 0 ? `−${f(n)}` : `+${f(-n)}`);
+
+function Row({ label, sub, c, role, saved }: { saved?: Saved; label: string; sub?: string; c: Change; role: string }) {
   return (
     <li>
       <span>{label}{sub && <small>{sub}</small>}</span>
       <span>{role} <b>{signed(c.role)}</b></span>
       <span>総合 <b>{signed(c.total)}</b></span>
       <span>{c.before === c.after ? `${GRADE[c.after].short}のまま` : <>{GRADE[c.before].short}→<b>{GRADE[c.after].short}</b></>}</span>
+      {!!saved?.candy && <span className="item-saved">通常アメ <b>{change(saved.candy, fmt)}個</b>・かけら <b>{change(saved.shards, shards)}</b><small>今から目標Lvまで</small></span>}
     </li>
   );
 }
@@ -75,7 +86,7 @@ export function ItemAdvice({ advice: { seed, mint }, specialty, currentLv }: {
       <div className="item-advice">
         <div className="item-advice-head">まっしろミント <b className={'v-' + mint.verdict}>{MINT_LABEL[mint.verdict]}</b></div>
         <p>{mintText(mint, role)}</p>
-        {mint.verdict !== 'none' && <ul className="item-changes"><Row label="性格の補正なし" c={mint} role={role} /></ul>}
+        {mint.verdict !== 'none' && <ul className="item-changes"><Row label="性格の補正なし" c={mint} role={role} saved={mint.saved} /></ul>}
       </div>
     </>
   );
