@@ -149,10 +149,10 @@ export const defaultExpectSettings = (): ExpectSettings => ({
   sortLevel: 'target',
 });
 
-/** 厳選タブの合格ライン（食数、または1日3食に対する%） */
+/** 判定の合格ライン（食数、または1日3食に対する%） */
 export interface PassLine { value: number; unit: 'meal' | 'pct' }
 
-/** 厳選タブの設定 */
+/** 判定の設定 */
 export interface SelectSettings {
   /** 食材ごとの「一番使う料理」（recipes.ts の key）。未設定ならその食材を一番多く使う料理 */
   dishes: Record<string, string>;

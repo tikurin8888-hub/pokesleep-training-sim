@@ -22,16 +22,23 @@ interface Props {
   onDuplicate: () => void;
   /** アメを共通にしている同じ系統のポケモン名 */
   familyNames?: string[];
+  /** ボックスに同じ個体がいるとき、その画面を開く */
+  onOpenBox?: () => void;
 }
 
 const countsText = (c: CandyCounts, prefix: string) =>
   (['L', 'M', 'S'] as const).filter((s) => c[s] > 0).map((s) => `${prefix}${s}×${c[s]}`);
 
-export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets, onChange, onMove, onMoveTo, onRemove, onDuplicate, familyNames = [] }: Props) {
+type PlanProps = Pick<Props, 'row' | 'expMode' | 'incenseOnGsd' | 'napTickets' | 'onChange' | 'familyNames'> & {
+  /** Lv・性格・進化を別の場所で入れるとき（ボックスの画面）は、その入力欄を出さない */
+  compact?: boolean;
+};
+
+/** 必要なアメ・かけら・日数と、その入力欄 */
+export function CandyPlan({ row, expMode, incenseOnGsd, napTickets, onChange, familyNames = [], compact }: PlanProps) {
   const { entry: e, pokemon: p, candy, alloc } = row;
   const levelExp = p ? expBetween(e.currentLv, e.currentLv + 1, p.exp) : 0;
   const allocParts = alloc ? [...countsText(alloc.type, 'タイプ'), ...countsText(alloc.universal, '万能')] : [];
-  const typeName = p ? TYPE_LABEL[p.type] : '';
   const targets = p ? evolutionTargets(p) : [];
   const targetKey = e.evolveTo ?? (p ? defaultEvolutionTarget(p) : null);
   const autoEvoCandy = row.evo.reduce((a, s) => a + s.candy, 0);
@@ -42,34 +49,7 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
   const pct = (n: number) => `${candy.candy > 0 ? Math.min(100, (n / candy.candy) * 100) : 0}%`;
 
   return (
-    <div className={'card entry' + (e.enabled ? '' : ' off')}>
-      <div className="entry-head">
-        <Moon type={p?.type} size={40} />
-        <div className="who">
-          <strong>{p?.name ?? e.pokemon}{row.evo.length > 0 && <span className="evo-to">→ {row.evo[row.evo.length - 1].to.name}</span>}</strong>
-          <span className="muted">{[e.memo, typeName].filter(Boolean).join('・')}</span>
-        </div>
-        <label className="switch" title="計算に含める">
-          <input type="checkbox" checked={e.enabled} onChange={(ev) => onChange({ enabled: ev.target.checked })} />
-          <span />
-        </label>
-        <button type="button" className="icon" onClick={() => onChange({ collapsed: true })} aria-label="閉じる" title="閉じる"><Icon name="close" /></button>
-      </div>
-      <div className="entry-order">
-        <label className="muted small-note">優先順位{' '}
-          <select className="order-select" value={index} onChange={(ev) => onMoveTo(Number(ev.target.value))}>
-            {Array.from({ length: count }, (_, k) => <option key={k} value={k}>{k + 1}位</option>)}
-          </select>
-        </label>
-        <div className="entry-tools">
-          <button type="button" className="icon" disabled={index === 0} onClick={() => onMoveTo(0)} aria-label="一番上へ" title="一番上へ（優先順位1位）"><Icon name="top" /></button>
-          <button type="button" className="icon" disabled={index === 0} onClick={() => onMove(-1)} aria-label="上へ"><Icon name="up" /></button>
-          <button type="button" className="icon" disabled={index === count - 1} onClick={() => onMove(1)} aria-label="下へ"><Icon name="down" /></button>
-          <button type="button" className="icon" onClick={onDuplicate} aria-label="複製" title="複製"><Icon name="copy" /></button>
-          <button type="button" className="icon danger" onClick={onRemove} aria-label="削除" title="削除"><Icon name="trash" /></button>
-        </div>
-      </div>
-
+    <>
       <div className="seg method">
         {(Object.keys(METHOD_INFO) as Method[]).map((m) => (
           <button key={m} type="button" className={e.method === m ? 'on m-' + m : ''} onClick={() => onChange({ method: m })}>
@@ -89,7 +69,7 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
         </div>
       )}
 
-      {targets.length > 0 && (
+      {!compact && targets.length > 0 && (
         <div className={'evo-row' + (e.evolve ? ' on' : '')}>
           <label className="check">
             <input type="checkbox" checked={!!e.evolve} onChange={(ev) => onChange({ evolve: ev.target.checked })} />
@@ -113,13 +93,13 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
       )}
 
       <div className="entry-grid">
-        <NumberInput label="現在Lv" value={e.currentLv} min={1} max={MAX_LEVEL - 1}
-          onChange={(v) => onChange({ currentLv: v ?? 1, targetLv: Math.max(e.targetLv, (v ?? 1) + 1), expToNext: null })} />
-        <NumberInput label="目標Lv" value={e.targetLv} min={2} max={MAX_LEVEL} onChange={(v) => onChange({ targetLv: v ?? 2 })} />
+        {!compact && <NumberInput label="現在Lv" value={e.currentLv} min={1} max={MAX_LEVEL - 1}
+          onChange={(v) => onChange({ currentLv: v ?? 1, targetLv: Math.max(e.targetLv, (v ?? 1) + 1), expToNext: null })} />}
+        {!compact && <NumberInput label="目標Lv" value={e.targetLv} min={2} max={MAX_LEVEL} onChange={(v) => onChange({ targetLv: v ?? 2 })} />}
         <NumberInput label={`次Lvまで残りEXP（最大${levelExp}）`} value={e.expToNext} min={1} max={levelExp || 99999} allowEmpty
           placeholder={String(levelExp)} onChange={(v) => onChange({ expToNext: v })} />
         <NumberInput label={familyNames.length ? `手持ちアメ（${familyNames.join('・')}と共通）` : '手持ちアメ'} value={e.ownCandy} min={0} max={99999} onChange={(v) => onChange({ ownCandy: v ?? 0 })} />
-        <div className="num nature">
+        {!compact && <div className="num nature">
           <span className="num-label">性格（EXP補正）</span>
           <div className="seg small">
             {(['up', 'none', 'down'] as Nature[]).map((n) => (
@@ -128,7 +108,7 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
               </button>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
 
       {candy.valid ? (
@@ -160,8 +140,47 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
       ) : (
         <div className="entry-result muted">ポケモンのデータが見つかりません</div>
       )}
+    </>
+  );
+}
+
+export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets, onChange, onMove, onMoveTo, onRemove, onDuplicate, familyNames, onOpenBox }: Props) {
+  const { entry: e, pokemon: p } = row;
+  const typeName = p ? TYPE_LABEL[p.type] : '';
+
+  return (
+    <div className={'card entry' + (e.enabled ? '' : ' off')}>
+      <div className="entry-head">
+        <Moon type={p?.type} size={40} />
+        <div className="who">
+          <strong>{p?.name ?? e.pokemon}{row.evo.length > 0 && <span className="evo-to">→ {row.evo[row.evo.length - 1].to.name}</span>}</strong>
+          <span className="muted">{[e.memo, typeName].filter(Boolean).join('・')}</span>
+        </div>
+        <label className="switch" title="計算に含める">
+          <input type="checkbox" checked={e.enabled} onChange={(ev) => onChange({ enabled: ev.target.checked })} />
+          <span />
+        </label>
+        <button type="button" className="icon" onClick={() => onChange({ collapsed: true })} aria-label="閉じる" title="閉じる"><Icon name="close" /></button>
+      </div>
+      <div className="entry-order">
+        <label className="muted small-note">優先順位{' '}
+          <select className="order-select" value={index} onChange={(ev) => onMoveTo(Number(ev.target.value))}>
+            {Array.from({ length: count }, (_, k) => <option key={k} value={k}>{k + 1}位</option>)}
+          </select>
+        </label>
+        <div className="entry-tools">
+          <button type="button" className="icon" disabled={index === 0} onClick={() => onMoveTo(0)} aria-label="一番上へ" title="一番上へ（優先順位1位）"><Icon name="top" /></button>
+          <button type="button" className="icon" disabled={index === 0} onClick={() => onMove(-1)} aria-label="上へ"><Icon name="up" /></button>
+          <button type="button" className="icon" disabled={index === count - 1} onClick={() => onMove(1)} aria-label="下へ"><Icon name="down" /></button>
+          <button type="button" className="icon" onClick={onDuplicate} aria-label="複製" title="複製"><Icon name="copy" /></button>
+          <button type="button" className="icon danger" onClick={onRemove} aria-label="削除" title="削除"><Icon name="trash" /></button>
+        </div>
+      </div>
+
+      <CandyPlan {...{ row, expMode, incenseOnGsd, napTickets, onChange, familyNames }} />
 
       <input className="memo" placeholder="メモ" value={e.memo} onChange={(ev) => onChange({ memo: ev.target.value })} />
+      {onOpenBox && <div className="send-row"><button type="button" className="btn ghost send-btn" onClick={onOpenBox}>判定・期待値を見る</button></div>}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { POKEMON } from '../data/pokemon';
 import type { PokemonData } from '../data/types';
-import type { AppData, Entry, Inventory } from '../model';
+import { entryFromIv, type AppData, type Entry, type Inventory, type IvEntry } from '../model';
 import { defaultEvolutionTarget, evolutionPath, type EvoStep } from '../data/evolution';
 import { allocate, calcCandy, napDays, sleepDays, type Allocation, type CandyResult, type SleepResult } from './calc';
 
@@ -131,3 +131,29 @@ export const fmt = (n: number) => n.toLocaleString('ja-JP');
 
 /** ずっとチケットを使うときに必要な枚数（1枚=7日） */
 export const fullTickets = (days: number) => (isFinite(days) ? Math.max(1, Math.ceil(days / 7 - 1e-9)) : 0);
+
+/** 育成リストに入れる前に決めておける項目 */
+export type TrainingDraft = Partial<Pick<Entry, 'method' | 'expToNext' | 'ownCandy'>>;
+
+/** 個体を育成リストに入れる。手持ちアメは同じ系統で共通にし、入れたものを選んだ状態にする */
+export function sendIvToTraining(d: AppData, iv: IvEntry, draft: TrainingDraft = {}): AppData {
+  const made = { ...entryFromIv(iv), ...draft };
+  const fam = candyFamily(made.pokemon);
+  const ownCandy = draft.ownCandy ?? d.entries.find((t) => candyFamily(t.pokemon) === fam)?.ownCandy ?? made.ownCandy;
+  const rest = d.entries.map((t) => ({ ...t, collapsed: true, ...(candyFamily(t.pokemon) === fam ? { ownCandy } : {}) }));
+  const entry = { ...made, ownCandy };
+  return { ...d, entries: d.settings.addToTop ? [entry, ...rest] : [...rest, entry] };
+}
+
+/**
+ * ボックスの個体を Lv まで育てるときのアメ計算。保存データは変えない。
+ * 育成リストにいればその設定で、いなければ「入れたとしたら」で計算する。今のLv以下なら null。
+ */
+export function previewTraining(d: AppData, iv: IvEntry, lv: number, draft?: TrainingDraft): Row | null {
+  if (lv <= iv.currentLv) return null;
+  const linked = d.entries.find((e) => e.fromIv === iv.id);
+  const next = linked
+    ? { ...d, entries: d.entries.map((e) => (e.id === linked.id ? { ...e, targetLv: lv } : e)) }
+    : sendIvToTraining(d, { ...iv, targetLv: lv }, draft);
+  return compute(next).rows.find((r) => r.entry.fromIv === iv.id) ?? null;
+}

@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Icon } from './Icon';
 
 type Item = { id: string; name: string };
@@ -13,12 +13,16 @@ type Props = {
 /** つまみをこの距離以上動かしたらスワイプとみなす（px） */
 const SWIPE = 30;
 
+/** 最後のシートの高さ。タブを移って同じポケモンを開いたままにするとき、高さも引き継ぐ */
+let lastTall = false;
+
 /**
  * 選んだポケモンの詳細。PCでは右側の列、スマホでは下から出るシートになる。
  * スマホでは選ぶと広く開き、つまみを押すか下へスワイプすると低くなってリストが見える。
  */
 export function DetailPanel({ open, active, label, hint, items, currentId, onSelect, startTall = false, children }: Props) {
-  const [tall, setTall] = useState(startTall);
+  const [tall, setTall] = useState(startTall || lastTall);
+  useEffect(() => { lastTall = tall; }, [tall]);
   // 新しく選んだときは広く開く。前後ボタンで移ったときと、前回の選択が残っていたときは高さを変えない
   const [shownId, setShownId] = useState(currentId);
   if (shownId !== currentId) {
