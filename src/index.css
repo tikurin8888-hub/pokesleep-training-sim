@@ -223,6 +223,14 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .import-list li { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: .85rem; }
 .import-list .grow { flex: 1; min-width: 0; }
 .import-list .btn { padding: 4px 10px; font-size: .78rem; }
+.import-list li:has(.import-row) { padding: 0; }
+.import-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 42px; cursor: pointer; }
+.import-row input { flex: none; width: 20px; height: 20px; }
+.import-row.done { opacity: .55; cursor: default; }
+.import-list .bulk { margin: 8px 0 4px; }
+.import-list .bulk button:disabled { opacity: .5; }
+.import-go { position: sticky; bottom: 0; padding: 8px 0; background: var(--card); }
+.import-go .btn { width: 100%; min-height: 44px; font-size: .9rem; }
 .lv-seg { flex: 1 1 200px !important; }
 .iv-table td { vertical-align: top; }
 .iv-table tr.iv-first td { border-bottom-style: dashed; }
@@ -547,6 +555,8 @@ input[type='checkbox'] { accent-color: var(--brand); }
   }
   .app { padding-bottom: calc(var(--nav-h) + 24px); }
   .app:has(.col-detail.open.active) { padding-bottom: calc(var(--nav-h) + var(--sheet-h) + 16px); }
+  /* 下のタブに隠れない位置で止める */
+  .import-go { bottom: var(--nav-h); }
   .views { position: sticky; top: 46px; z-index: 10; background: var(--bg); padding: 4px 14px 6px; }
   .views > button { flex: 1; min-height: 38px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: .85rem; }
   .views { display: flex; gap: 2px; }
