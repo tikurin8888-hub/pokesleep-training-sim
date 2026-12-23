@@ -1,8 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useViewScroll } from './lib/useViewScroll';
-import { entryFromIv, newEntry, syncIvFromEntry, type AppData, type Entry, type Method, type Settings } from './model';
-import { candyFamily, compute, EXP_MODE_LABEL, fmt, type ExpMode } from './lib/compute';
+import { newEntry, syncIvFromEntry, type AppData, type Entry, type Method, type Settings } from './model';
+import { candyFamily, compute, EXP_MODE_LABEL, fmt, sendIvsToTraining, type ExpMode } from './lib/compute';
 import { cloudAvailable, loadLocal, normalize, saveCloud, saveLocal, signIn, signOutCloud, watchCloud, watchUser, type CloudUser } from './lib/storage';
+import { BoxImport } from './components/BoxImport';
 import { EntryCard } from './components/EntryCard';
 import { DetailPanel, revealTile } from './components/DetailPanel';
 import { Icon, type IconName } from './components/Icon';
@@ -10,8 +11,6 @@ import { Moon } from './components/Moon';
 import { InventoryPanel } from './components/InventoryPanel';
 import { NumberInput } from './components/NumberInput';
 import { PokemonPicker } from './components/PokemonPicker';
-import { POKEMON } from './data/pokemon';
-import { TYPE_COLOR } from './data/types';
 import { SummaryTable } from './components/SummaryTable';
 import { MAX_LEVEL, METHOD_INFO } from './lib/calc';
 import { saveNodeAsPng } from './lib/saveImage';
@@ -156,6 +155,12 @@ export default function App() {
     setEntries((es) => es.map((e) => ({ ...e, collapsed: e.id !== id })));
   };
 
+  const toggleIvImport = () => {
+    // 開いた詳細シートがスマホで一覧に重なるので、先に閉じる
+    if (!showIvImport && selectedIdx >= 0) selectEntry(null);
+    setShowIvImport(!showIvImport);
+  };
+
   // ---- タブの切り替え: 開いているポケモンを、移った先でも開いておく
   const goTab = (to: Tab) => {
     if (to === tab) return;
@@ -241,29 +246,13 @@ export default function App() {
                 <div className="bulk add-row">
                   <PokemonPicker onPick={(key) => setEntries((es) => insertNew(es, withFamilyCandy(es, newEntry(key))))} />
                   {data.ivEntries.length > 0 && (
-                    <button type="button" aria-label="ボックスから取り込む" title="ボックスから取り込む" aria-expanded={showIvImport} onClick={() => setShowIvImport((v) => !v)}>
+                    <button type="button" aria-label="ボックスから取り込む" title="ボックスから取り込む" aria-expanded={showIvImport} onClick={toggleIvImport}>
                       <Icon name="import" /><span className="long">ボックスから取り込む{showIvImport ? ' ▲' : ' ▼'}</span>
                     </button>
                   )}
                 </div>
                 {showIvImport && (
-                  <div className="card import-list">
-                    <p className="note">ポケモン・現在Lv・目標Lv・メモ・性格のEXP補正をコピーします。</p>
-                    <ul>
-                      {data.ivEntries.map((iv) => {
-                        const p = POKEMON.find((x) => x.key === iv.pokemon);
-                        const already = data.entries.some((e) => e.fromIv === iv.id);
-                        return (
-                          <li key={iv.id}>
-                            {p && <span className="type-dot" style={{ background: TYPE_COLOR[p.type] }} />}
-                            <span className="grow">{p?.name ?? iv.pokemon} <small className="muted">Lv{iv.currentLv}→{iv.targetLv}{iv.memo ? `・${iv.memo}` : ''}</small></span>
-                            {already && <small className="muted">取り込み済み</small>}
-                            <button type="button" className="btn" onClick={() => { setEntries((es) => insertNew(es, withFamilyCandy(es, entryFromIv(iv)))); setShowIvImport(false); }}>取り込む</button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
+                  <BoxImport data={data} onImport={(ids) => { update((d) => sendIvsToTraining(d, ids)); setShowIvImport(false); }} />
                 )}
                 {data.entries.length > 0 && (
                   <div className="bulk bulk-on">

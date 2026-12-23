@@ -145,6 +145,16 @@ export function sendIvToTraining(d: AppData, iv: IvEntry, draft: TrainingDraft =
   return { ...d, entries: d.settings.addToTop ? [entry, ...rest] : [...rest, entry] };
 }
 
+/** 個体をまとめて育成リストに入れる（ids の順がそのまま優先順位）。すでに入っている個体は飛ばす。2匹以上なら詳細は開かない */
+export function sendIvsToTraining(d: AppData, ids: string[]): AppData {
+  const ivs = ids
+    .filter((id) => !d.entries.some((e) => e.fromIv === id))
+    .flatMap((id) => d.ivEntries.find((iv) => iv.id === id) ?? []);
+  // 先頭に入れる設定では後ろから入れて、選んだ並びを保つ
+  const next = (d.settings.addToTop ? [...ivs].reverse() : ivs).reduce((acc, iv) => sendIvToTraining(acc, iv), d);
+  return ivs.length > 1 ? { ...next, entries: next.entries.map((e) => ({ ...e, collapsed: true })) } : next;
+}
+
 /**
  * ボックスの個体を Lv まで育てるときのアメ計算。保存データは変えない。
  * 育成リストにいればその設定で、いなければ「入れたとしたら」で計算する。今のLv以下なら null。
