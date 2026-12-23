@@ -16,17 +16,18 @@ const STAGE2_EQUIV = new Set([
   'Ninetales', 'Ninetales (Alola)', 'Arcanine', 'Arcanine (Hisui)',
   'Vaporeon', 'Jolteon', 'Flareon', 'Espeon', 'Umbreon', 'Leafeon', 'Glaceon', 'Sylveon',
   'Musharna', 'Lucario',
+  'Frosmoth', // ユキハミのアメ80（実装後の攻略情報で確認 2026-12-23）
   // 以下は本家で道具・なつき進化のため 2進化相当と推定（未確認）
   'Whimsicott', 'Honchkrow', 'Mismagius', 'Weavile', 'Slowking', 'Steelix',
   'Gourgeist (Small)', 'Gourgeist (Medium)', 'Gourgeist (Large)', 'Gourgeist (Jumbo)',
-  'Cetitan', 'Frosmoth',
+  'Cetitan',
 ]);
 
 /** 推定値（Wikiで個別に確認できていない進化先） */
 const UNCERTAIN = new Set([
   'Whimsicott', 'Honchkrow', 'Mismagius', 'Weavile', 'Slowking', 'Steelix',
   'Gourgeist (Small)', 'Gourgeist (Medium)', 'Gourgeist (Large)', 'Gourgeist (Jumbo)',
-  'Cetitan', 'Frosmoth',
+  'Cetitan',
 ]);
 
 /** 区分ルールの例外（進化先 → アメ数） */
