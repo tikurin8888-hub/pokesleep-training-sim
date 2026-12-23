@@ -4,6 +4,7 @@ import { POKEMON } from '../data/pokemon';
 import { INGREDIENT_JA, NATURE_JA, SKILL_JA, SUBSKILL_JA } from '../data/expectLabels';
 import { defaultSkillLevel, maxSkillLevel, pokemonInfo } from './expect';
 import { MAX_LEVEL } from './calc';
+import { normName as norm } from './search';
 
 /** Gemini が返す読み取り結果 */
 export interface ScreenshotRead {
@@ -22,10 +23,6 @@ export interface ScreenshotRead {
 
 /** 試すモデル（上から順に。見つからない・上限のときは次へ） */
 const MODELS = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-flash-lite-latest'];
-
-const toKatakana = (s: string) => s.replace(/[\u3041-\u3096]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
-const norm = (s: string) =>
-  toKatakana(s.normalize('NFKC')).replace(/[\s・()（）]/g, '').toLowerCase();
 
 const byJa = (table: Record<string, string>, ja: string) => {
   const n = norm(ja);
