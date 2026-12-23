@@ -1,5 +1,6 @@
 import { forwardRef } from 'react';
 import { TYPE_COLOR } from '../data/types';
+import { Icon } from './Icon';
 import type { CandyCounts } from '../lib/calc';
 import { EXP_MODE_LABEL, expModeText, fmt, type Computed, type ExpMode } from '../lib/compute';
 
@@ -11,17 +12,19 @@ interface Props {
   /** 万能アメ・タイプアメの割当を表示する */
   showAlloc: boolean;
   napTickets: number;
+  /** 行を押したとき。集計に含める/含めないを切り替える */
+  onToggle: (id: string, enabled: boolean) => void;
 }
 
 const METHOD_SHORT = { normal: '通常', mini: 'ミニ', boost: 'アメブ' } as const;
 const short = (c: CandyCounts, p: string) => (['L', 'M', 'S'] as const).filter((s) => c[s] > 0).map((s) => `${p}${s}${c[s]}`);
 
-export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTable({ computed, expMode, showOff, ownedShards, showAlloc, napTickets }, ref) {
+export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTable({ computed, expMode, showOff, ownedShards, showAlloc, napTickets, onToggle }, ref) {
   const rows = computed.rows.filter((r) => showOff || r.entry.enabled);
   const t = computed.totals;
   return (
     <div className="summary" ref={ref}>
-      <div className="summary-title">ポケスリ育成リスト <small>{new Date().toLocaleDateString('ja-JP')}</small></div>
+      <div className="summary-title">ポケスリ育成リスト <small>{new Date().toLocaleDateString('ja-JP')}</small>{rows.length > 0 && <small className="tap-hint">タップでオン/オフ</small>}</div>
       <div className="table-wrap">
         <table>
           <thead>
@@ -39,16 +42,19 @@ export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTa
           </thead>
           <tbody>
             {rows.length === 0 && (
-              <tr><td colSpan={showAlloc ? 9 : 8} className="muted center">ポケモンが登録されていません</td></tr>
+              <tr><td colSpan={showAlloc ? 9 : 8} className="muted center">{computed.rows.length > 0 ? 'ONのポケモンがいません' : 'ポケモンが登録されていません'}</td></tr>
             )}
             {rows.map((r) => {
               const a = r.alloc;
               const parts = a ? [...short(a.type, 'タ'), ...short(a.universal, '万')] : [];
               return (
-                <tr key={r.entry.id} className={r.entry.enabled ? '' : 'off'}>
+                <tr key={r.entry.id} className={'tap-row' + (r.entry.enabled ? '' : ' off')} onClick={() => onToggle(r.entry.id, !r.entry.enabled)}>
                   <td className="name">
-                    {r.pokemon && <span className="type-dot" style={{ background: TYPE_COLOR[r.pokemon.type] }} />}
-                    {r.pokemon?.name ?? r.entry.pokemon}
+                    {/* 押したときの切り替えは行（tr）で受ける。ボタンはキーボードと読み上げ用 */}
+                    <button type="button" className="row-toggle" aria-pressed={r.entry.enabled} title={r.entry.enabled ? '集計から外す' : '集計に含める'}>
+                      <span className="row-dot" style={{ ['--tc' as string]: r.pokemon ? TYPE_COLOR[r.pokemon.type] : '#aab' }}><Icon name="check" size={12} /></span>
+                      {r.pokemon?.name ?? r.entry.pokemon}
+                    </button>
                     {r.evo.length > 0 && <span className="evo-to">→{r.evo[r.evo.length - 1].to.name}</span>}
                     {r.entry.memo && <small className="memo-mini">{r.entry.memo}</small>}
                   </td>
