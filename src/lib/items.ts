@@ -5,8 +5,10 @@
 // - たね: 開放済みで、上のランクがあるサブスキルから1つがランダムで上がる。上のランクを（未開放の枠も含めて）
 //   すでに持っているものは対象外。
 // - ミント: 性格の補正（EXPも含む）が上下とも消える。元には戻せない。
-import { expNatureOf, type ExpectSettings, type IvEntry, type Nature, type SelectSettings } from '../model';
+import { expNatureOf, newEntry, type ExpectSettings, type IvEntry, type Nature, type SelectSettings } from '../model';
+import { POKEMON } from '../data/pokemon';
 import NatureData from '../vendor/nitoyon/util/Nature';
+import { calcCandy } from './calc';
 import { SUBSKILL_LEVELS, calcLevel, maxSkillLevel, targetIv, type LevelResult } from './expect';
 import { evaluate, withRecipe, type Evaluation, type Grade, type HeavyResult } from './select';
 
@@ -24,6 +26,11 @@ const NEUTRAL = 'Serious';
 export const MIN_GAIN = 5;
 /** ミントで役割の数がこの%より減るなら、今の性格のほうが役割に合っている */
 const ROLE_LOSS = -1;
+
+/** ミントで総合がこの%より減るなら、アメの節約のためだけには使わない */
+const TOTAL_LOSS = -1;
+/** EXP↓を消して減るアメ（通常アメ）がこれ以上なら、能力が伸びなくても使う候補にする */
+export const MIN_CANDY_SAVED = 400;
 
 /** 使った後の評価。best: 終了になる / fair: 妥協になる / poor: 伸びが小さい、または続行のまま */
 export type Fit = 'best' | 'fair' | 'poor';
@@ -49,9 +56,11 @@ export type SeedAdvice = {
   later: SeedOption[];
 };
 
+export interface Saved { candy: number; shards: number }
+
 export type MintAdvice =
   | { verdict: 'none' }
-  | ({ verdict: 'use' | 'maybe' | 'hold'; /** 今の性格のほうが役割に合っている */ suits: boolean; exp: Nature } & Change);
+  | ({ verdict: 'use' | 'maybe' | 'hold'; /** 今の性格のほうが役割に合っている */ suits: boolean; exp: Nature; /** 育てる前に使ったとき、目標Lvまでに減るアメとかけら（通常アメ。EXP↑なら増えるので負） */ saved: Saved; /** 能力は伸びないが、アメが大きく減るので候補 */ forCandy: boolean } & Change);
 
 /** たねで上がるサブスキルの枠 */
 export function seedSlots(subSkills: (string | null)[]): { slot: number; from: string; to: string }[] {
@@ -113,9 +122,22 @@ function adviseSeed(e: IvEntry, before: Evaluation, h: HeavyResult, s: ExpectSet
   return { verdict, now, later };
 }
 
+/** 今のLvから目標Lvまでを、性格の補正なしで育てると減るアメとかけら */
+function savedByMint(e: IvEntry): Saved {
+  const p = POKEMON.find((x) => x.key === e.pokemon);
+  const cost = (nature: Nature) => calcCandy({ ...newEntry(e.pokemon), currentLv: e.currentLv, targetLv: e.targetLv, nature }, p);
+  const now = cost(expNatureOf(e.nature));
+  const after = cost('none');
+  return { candy: now.candy - after.candy, shards: now.shards - after.shards };
+}
+
 function adviseMint(e: IvEntry, before: Evaluation, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): MintAdvice {
   if (new NatureData(e.nature || NEUTRAL).isNeautral) return { verdict: 'none' };
   const c = compare(before, { ...e, nature: NEUTRAL }, h, s, sel);
   const suits = c.role < ROLE_LOSS;
-  return { ...c, suits, exp: expNatureOf(e.nature), verdict: suits || c.fit === 'poor' ? 'hold' : c.fit === 'best' ? 'use' : 'maybe' };
+  const saved = savedByMint(e);
+  const base = { ...c, suits, exp: expNatureOf(e.nature), saved };
+  if (!suits && c.fit !== 'poor') return { ...base, forCandy: false, verdict: c.fit === 'best' ? 'use' : 'maybe' };
+  const forCandy = !suits && c.total >= TOTAL_LOSS && c.after !== 'go' && saved.candy >= MIN_CANDY_SAVED;
+  return { ...base, forCandy, verdict: forCandy ? 'maybe' : 'hold' };
 }

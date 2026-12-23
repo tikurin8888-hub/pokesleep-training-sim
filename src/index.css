@@ -328,6 +328,7 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .item-changes { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
 .item-changes li { display: flex; flex-wrap: wrap; gap: 0 10px; background: var(--cell); border-radius: 8px; padding: 5px 8px; font-size: .78rem; }
 .item-changes li > span:first-child { flex: 1 0 100%; }
+.item-changes .item-saved { flex: 1 0 100%; }
 .item-changes small { color: var(--muted); margin-left: 4px; }
 .pick-ing + .pick-ing, details .pick-ing { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 10px; }
 .pick-ing-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: .85rem; }

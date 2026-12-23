@@ -42,6 +42,19 @@ describe('まっしろミント', () => {
     expect(m.verdict).toBe('use');
     expect(m.verdict !== 'none' && m.role).toBeGreaterThan(5);
   });
+  test('EXP↓: 役割も総合も減らず、アメが400個以上減るなら候補。役割が減る性格は温存', () => {
+    const subs = ['Ingredient Finder M', 'Helping Speed M', 'Sleep EXP Bonus'];
+    const mint = (nature: string, lv = 10, p = 'Dragonite', s = subs, ingredient = 'AAA') => run(mk(p, lv, nature, s, { skillLevel: 3, ingredient })).mint;
+    expect(mint('Sassy')).toMatchObject({ verdict: 'maybe', forCandy: true, saved: { candy: 538, shards: 154751 } });
+    expect(mint('Relaxed')).toMatchObject({ verdict: 'maybe', forCandy: true });
+    expect(mint('Quiet')).toMatchObject({ verdict: 'hold', suits: true, saved: { candy: 538 } });
+    expect(mint('Brave')).toMatchObject({ verdict: 'hold', suits: true });
+    // 残りのLvが少ない・必要EXPが少ない・続行のままの個体は温存
+    expect(mint('Sassy', 50)).toMatchObject({ verdict: 'hold', saved: { candy: 246 } });
+    expect(mint('Sassy', 10, 'Venusaur')).toMatchObject({ verdict: 'hold', saved: { candy: 358 } });
+    expect(mint('Sassy', 10, 'Dragonite', ['Sleep EXP Bonus', 'Skill Trigger S', 'Inventory Up S'], 'ABC')).toMatchObject({ verdict: 'hold', after: 'go', saved: { candy: 538 } });
+    expect(mint('Sassy', 60)).toMatchObject({ verdict: 'hold', saved: { candy: 0 } });
+  });
   test('役割に合う性格・補正なし・平凡な個体には使わない', () => {
     expect(run(mk('Venusaur', 60, 'Modest', good)).mint).toMatchObject({ verdict: 'hold', suits: true });
     expect(run(mk('Venusaur', 60, 'Serious', good)).mint.verdict).toBe('none');
