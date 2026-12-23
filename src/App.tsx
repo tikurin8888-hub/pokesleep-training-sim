@@ -39,7 +39,7 @@ export default function App() {
   const [openWide, setOpenWide] = useState(false); // 厳選から「個体を直す」で来たときは詳細を広く開く
   const [view, setView] = useViewScroll<View>('list');
   const [expMode, setExpMode] = useState<ExpMode>('sleep');
-  const [showOff, setShowOff] = useState(false);
+  const [showOff, setShowOff] = useState(true); // 表でオフにした行をその場で戻せるよう、最初から出しておく
   const [showIvImport, setShowIvImport] = useState(false);
   const [user, setUser] = useState<CloudUser | null>(null);
   const [sync, setSync] = useState<SyncState>('local');
@@ -307,7 +307,8 @@ export default function App() {
                   <label className="check"><input type="checkbox" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} />OFFも表示</label>
                   <button type="button" className="btn" disabled={saving} onClick={saveImage}><Icon name="camera" />{saving ? '作成中…' : 'リストを画像で保存'}</button>
                 </div>
-                <SummaryTable ref={tableRef} computed={computed} expMode={expMode} showOff={showOff} ownedShards={s.ownedShards} showAlloc={s.useUniversal || s.useTypeCandy} napTickets={s.napTickets} />
+                <SummaryTable ref={tableRef} computed={computed} expMode={expMode} showOff={showOff} ownedShards={s.ownedShards} showAlloc={s.useUniversal || s.useTypeCandy} napTickets={s.napTickets}
+                  onToggle={(id, enabled) => patchEntry(id, { enabled })} />
               </section>
 
               <section className={'view-candy' + (view === 'candy' ? ' active' : '')}>
