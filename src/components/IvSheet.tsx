@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { type AppData, type Entry, type IvEntry, type SelectSettings } from '../model';
-import { MAX_LEVEL } from '../lib/calc';
+import { MAX_LEVEL, levelChoices } from '../lib/calc';
 import { candyFamily, fmt, POKEMON_BY_KEY, previewTraining, type ExpMode, type TrainingDraft } from '../lib/compute';
 import { computeIv, jaName, type IvResult } from '../lib/expect';
 import { evaluate, type Evaluation } from '../lib/select';
@@ -45,10 +45,12 @@ export function IvSheet({ data, result, ev, fresh, failed, setSel, onChange, onR
   const [editing, setEditing] = useState(() => !!e.check || e.subSkills.every((x) => !x));
   /** お試しのLv。保存データは変えない */
   const [trial, setTrial] = useState<number | null>(null);
+  const [otherLv, setOtherLv] = useState(false);
   const [draft, setDraft] = useState<TrainingDraft>({});
 
   const trialLv = trial !== null && trial !== e.targetLv ? trial : null;
   const lv = trialLv ?? e.targetLv;
+  const choices = levelChoices(e.currentLv, e.targetLv);
   const shown = useMemo<IvEntry>(() => (trialLv === null ? e : { ...e, targetLv: trialLv }), [e, trialLv]);
   const shownResult = useMemo(() => (trialLv === null ? result : computeIv(shown, data.expect)), [trialLv, result, shown, data.expect]);
 
@@ -69,7 +71,7 @@ export function IvSheet({ data, result, ev, fresh, failed, setSel, onChange, onR
 
   const choose = (v: View) => { lastView = v; setView(v); setEditing(false); };
   const edit = () => { setTrial(null); setEditing((v) => !v); };
-  const saveTarget = () => { onChange({ targetLv: lv }); setTrial(null); };
+  const saveTarget = () => { onChange({ targetLv: lv }); setTrial(null); setOtherLv(false); };
   const send = () => { onSendToTraining(shown, draft); setTrial(null); setDraft({}); };
 
   const total = shownResult.target?.total;
@@ -94,13 +96,15 @@ export function IvSheet({ data, result, ev, fresh, failed, setSel, onChange, onR
 
       <div className="sheet-top">
         <div className={'trial' + (trialLv !== null ? ' on' : '')}>
-          <div className="trial-row">
-            <NumberInput label="Lvを変えて見る" value={lv} min={1} max={MAX_LEVEL} onChange={(v) => setTrial(v)} />
-            <div className="seg small">
-              {e.currentLv !== e.targetLv && <button type="button" className={lv === e.currentLv ? 'on' : ''} onClick={() => setTrial(e.currentLv)}>現在 {e.currentLv}</button>}
-              <button type="button" className={trialLv === null ? 'on' : ''} onClick={() => setTrial(null)}>目標 {e.targetLv}</button>
-            </div>
+          <div className="lv-chips" role="group" aria-label="Lvを選んで見る">
+            {choices.map((x) => (
+              <button key={x} type="button" className={lv === x ? 'on' : ''} aria-pressed={lv === x} onClick={() => setTrial(x)}>
+                <small>{x === e.currentLv ? '現在' : x === e.targetLv ? '目標' : 'Lv'}</small><b>{x}</b>
+              </button>
+            ))}
+            <button type="button" className={'other' + (choices.includes(lv) ? '' : ' on')} aria-expanded={otherLv} onClick={() => setOtherLv((v) => !v)}>ほか</button>
           </div>
+          {otherLv && <NumberInput className="other-lv" label="ほかのLv" value={lv} min={1} max={MAX_LEVEL} onChange={(v) => setTrial(v)} />}
           {trialLv !== null && (
             <div className="trial-note">
               <span>お試し中（保存なし）</span>

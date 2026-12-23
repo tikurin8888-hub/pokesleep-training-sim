@@ -266,3 +266,10 @@ export function allocate(
   }
   return { byId: out, remaining: { universal: uni, type: types } };
 }
+
+/** 期待値が大きく変わる節目のLv（サブスキル・食材が開く）。対応レベルを上げれば80も出る */
+const MILESTONES = [10, 25, 30, 50, 60, 70, 80];
+
+/** Lvの選択肢: 現在Lvと、それより上の節目。節目でない目標Lvも入れる */
+export const levelChoices = (current: number, target: number): number[] =>
+  [...new Set([current, target, ...MILESTONES])].filter((lv) => lv >= current && lv <= MAX_LEVEL).sort((a, b) => a - b);
