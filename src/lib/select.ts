@@ -228,7 +228,7 @@ export interface Evaluation {
 export interface HeavyResult { result: LevelResult; specialty: Role['kind']; ideals: Record<string, Ideal>; pool: Pool }
 
 /** 厳選では食材を料理に使う前提で総合を出す */
-const withRecipe = (s: ExpectSettings): ExpectSettings => ({ ...s, useRecipe: true });
+export const withRecipe = (s: ExpectSettings): ExpectSettings => ({ ...s, useRecipe: true });
 
 const specialtyOf = (iv: PokemonIv): Role['kind'] =>
   iv.pokemon.specialty === 'Ingredients' ? 'ing' : iv.pokemon.specialty === 'Skills' ? 'skill' : 'berry';

@@ -60,7 +60,7 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
       const d = heavy.get(entry.id);
       const fresh = d && d.entry === entry && d.expect === s;
       // 直した直後は前の判定を残しておく（計算し直すあいだに並び順や表示が飛ばないように）
-      return { entry, result, fresh: !!fresh, failed: !!fresh && !d.heavy, ev: d?.heavy ? evaluate(entry, d.heavy, sel) : null };
+      return { entry, result, done: d, fresh: !!fresh, failed: !!fresh && !d.heavy, ev: d?.heavy ? evaluate(entry, d.heavy, sel) : null };
     });
     // Lv順はゲームのボックスと同じ（現在Lvの高い順→図鑑番号順→登録順）。評価順は判定→総合の順位
     list.sort((a, b) => b.entry.currentLv - a.entry.currentLv || dexOf(a.entry.pokemon) - dexOf(b.entry.pokemon));
@@ -270,6 +270,7 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
               data={data}
               result={selected.result}
               ev={selected.ev}
+              done={selected.done}
               fresh={selected.fresh}
               failed={selected.failed}
               setSel={setSel}

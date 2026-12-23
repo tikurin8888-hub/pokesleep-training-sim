@@ -1,0 +1,121 @@
+// サブスキルのたね・まっしろミントを使う価値の助言。
+// 使った後の姿を同じポケモンのランダムな個体と比べ、厳選と同じ基準（続行・妥協・終了）で決める。
+//
+// ゲームの仕様:
+// - たね: 開放済みで、上のランクがあるサブスキルから1つがランダムで上がる。上のランクを（未開放の枠も含めて）
+//   すでに持っているものは対象外。
+// - ミント: 性格の補正（EXPも含む）が上下とも消える。元には戻せない。
+import { expNatureOf, type ExpectSettings, type IvEntry, type Nature, type SelectSettings } from '../model';
+import NatureData from '../vendor/nitoyon/util/Nature';
+import { SUBSKILL_LEVELS, calcLevel, maxSkillLevel, targetIv, type LevelResult } from './expect';
+import { evaluate, withRecipe, type Evaluation, type Grade, type HeavyResult } from './select';
+
+const NEXT_RANK: Record<string, string> = {
+  'Helping Speed S': 'Helping Speed M',
+  'Ingredient Finder S': 'Ingredient Finder M',
+  'Skill Trigger S': 'Skill Trigger M',
+  'Skill Level Up S': 'Skill Level Up M',
+  'Inventory Up S': 'Inventory Up M',
+  'Inventory Up M': 'Inventory Up L',
+};
+const NEUTRAL = 'Serious';
+
+/** 役割か総合がこの%以上伸びなければ、貴重な道具を使うほどではない */
+export const MIN_GAIN = 5;
+/** ミントで役割の数がこの%より減るなら、今の性格のほうが役割に合っている */
+const ROLE_LOSS = -1;
+
+/** 使った後の評価。best: 終了になる / fair: 妥協になる / poor: 伸びが小さい、または続行のまま */
+export type Fit = 'best' | 'fair' | 'poor';
+
+export interface Change {
+  /** 役割（主な食材・きのみ・スキル）の伸び(%) */
+  role: number;
+  /** 総合力の伸び(%) */
+  total: number;
+  before: Grade;
+  after: Grade;
+  fit: Fit;
+}
+
+export interface SeedOption extends Change { slot: number; openLv: number; from: string; to: string }
+
+export type SeedAdvice = {
+  /** use: 使う価値あり / maybe: 条件つき / wait: 本命が開くまで待つ / hold: 温存 / none: 上げられるものがない */
+  verdict: 'use' | 'maybe' | 'wait' | 'hold' | 'none';
+  /** 今使うと、この中から1つがランダムで上がる */
+  now: SeedOption[];
+  /** まだ開いていないが、見ているLvまでに開いて候補に加わるもの */
+  later: SeedOption[];
+};
+
+export type MintAdvice =
+  | { verdict: 'none' }
+  | ({ verdict: 'use' | 'maybe' | 'hold'; /** 今の性格のほうが役割に合っている */ suits: boolean; exp: Nature } & Change);
+
+/** たねで上がるサブスキルの枠 */
+export function seedSlots(subSkills: (string | null)[]): { slot: number; from: string; to: string }[] {
+  return subSkills.flatMap((from, slot) => {
+    const to = from ? NEXT_RANK[from] : undefined;
+    return from && to && !subSkills.includes(to) ? [{ slot, from, to }] : [];
+  });
+}
+
+/** たねを使った後の個体。開放済みのスキルLvアップSなら、今のスキルLvも1上がる */
+export function applySeed(e: IvEntry, slot: number, to: string): IvEntry {
+  const opened = SUBSKILL_LEVELS[slot] <= e.currentLv;
+  return {
+    ...e,
+    subSkills: e.subSkills.map((x, i) => (i === slot ? to : x)),
+    skillLevel: to === 'Skill Level Up M' && opened ? Math.min(maxSkillLevel(e.pokemon), e.skillLevel + 1) : e.skillLevel,
+  };
+}
+
+const pct = (after: number, before: number) => (before > 0 ? (after / before - 1) * 100 : 0);
+
+function roleGain(before: Evaluation, after: LevelResult): number {
+  const b = before.result;
+  if (before.specialty === 'berry') return pct(after.berryEnergy, b.berryEnergy);
+  // 回数だけでなく1回の効果も含める（スキルLvアップは回数を変えない）
+  if (before.specialty === 'skill') return b.skillValue > 0 ? pct(after.skillValue, b.skillValue) : pct(after.skillCount, b.skillCount);
+  const count = (r: LevelResult) => r.ingredients.find((x) => x.name === before.main?.name)?.count ?? 0;
+  return pct(count(after), count(b));
+}
+
+function compare(before: Evaluation, e: IvEntry, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): Change {
+  const result = calcLevel(targetIv(e), withRecipe(s));
+  const ev = evaluate(e, { ...h, result }, sel);
+  const role = roleGain(before, result);
+  const total = pct(result.total, before.result.total);
+  const enough = Math.max(role, total) >= MIN_GAIN;
+  return {
+    role, total, before: before.grade, after: ev.grade,
+    fit: !enough || ev.grade === 'go' ? 'poor' : ev.grade === 'stop' ? 'best' : 'fair',
+  };
+}
+
+/** h は e と s で計算したもの（heavySteps の結果） */
+export function adviseItems(e: IvEntry, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): { seed: SeedAdvice; mint: MintAdvice } {
+  const before = evaluate(e, h, sel);
+  return { seed: adviseSeed(e, before, h, s, sel), mint: adviseMint(e, before, h, s, sel) };
+}
+
+function adviseSeed(e: IvEntry, before: Evaluation, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): SeedAdvice {
+  const options = seedSlots(e.subSkills)
+    .map((o): SeedOption => ({ ...o, openLv: SUBSKILL_LEVELS[o.slot], ...compare(before, applySeed(e, o.slot, o.to), h, s, sel) }));
+  const now = options.filter((o) => o.openLv <= e.currentLv);
+  const later = options.filter((o) => o.openLv > e.currentLv && o.openLv <= e.targetLv);
+  const good = (o: SeedOption) => o.fit !== 'poor';
+  const verdict = now.length > 0 && now.every((o) => o.fit === 'best') ? 'use'
+    : now.some(good) ? 'maybe'
+      : later.some(good) ? 'wait'
+        : now.length + later.length > 0 ? 'hold' : 'none';
+  return { verdict, now, later };
+}
+
+function adviseMint(e: IvEntry, before: Evaluation, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): MintAdvice {
+  if (new NatureData(e.nature || NEUTRAL).isNeautral) return { verdict: 'none' };
+  const c = compare(before, { ...e, nature: NEUTRAL }, h, s, sel);
+  const suits = c.role < ROLE_LOSS;
+  return { ...c, suits, exp: expNatureOf(e.nature), verdict: suits || c.fit === 'poor' ? 'hold' : c.fit === 'best' ? 'use' : 'maybe' };
+}

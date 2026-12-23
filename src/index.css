@@ -310,6 +310,17 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .pick-verdict { color: var(--ink); }
 .pick-verdict.g-stop b { color: var(--ok); }
 .pick-verdict.g-settle b { color: var(--mini); }
+.item-advice + .item-advice { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 10px; }
+.item-advice-head { display: flex; align-items: center; gap: 8px; font-size: .85rem; }
+.item-advice-head b { margin-left: auto; font-size: .8rem; color: var(--muted); }
+.item-advice-head b.v-use { color: var(--ok); }
+.item-advice-head b.v-maybe { color: var(--mini); }
+.item-advice-head b.v-wait { color: var(--near); }
+.item-advice p { margin: 4px 0 0; line-height: 1.6; }
+.item-changes { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.item-changes li { display: flex; flex-wrap: wrap; gap: 0 10px; background: var(--cell); border-radius: 8px; padding: 5px 8px; font-size: .78rem; }
+.item-changes li > span:first-child { flex: 1 0 100%; }
+.item-changes small { color: var(--muted); margin-left: 4px; }
 .pick-ing + .pick-ing, details .pick-ing { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 10px; }
 .pick-ing-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: .85rem; }
 .pick-ing-head span.ok, .pick-ing-head span.warn { margin-left: auto; font-size: .75rem; font-weight: bold; }

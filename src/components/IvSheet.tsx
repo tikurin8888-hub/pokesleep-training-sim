@@ -3,12 +3,14 @@ import { type AppData, type Entry, type IvEntry, type SelectSettings } from '../
 import { MAX_LEVEL, levelChoices } from '../lib/calc';
 import { candyFamily, fmt, POKEMON_BY_KEY, previewTraining, type ExpMode, type TrainingDraft } from '../lib/compute';
 import { computeIv, jaName, type IvResult } from '../lib/expect';
+import { adviseItems } from '../lib/items';
 import { evaluate, type Evaluation } from '../lib/select';
 import { TYPE_LABEL } from '../data/types';
 import { CandyPlan } from './EntryCard';
 import { Icon } from './Icon';
 import { IvCheckBox, IvInputPane, IvResultPane, f0 } from './IvCard';
-import { GRADE, JudgeDetail, scoreText, useHeavy } from './Judge';
+import { ItemAdvice } from './ItemAdvice';
+import { GRADE, JudgeDetail, scoreText, useHeavy, type Done } from './Judge';
 import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 
@@ -21,6 +23,8 @@ interface Props {
   result: IvResult;
   /** 目標Lvでの判定（まだ計算していなければ null） */
   ev: Evaluation | null;
+  /** ev のもとになった計算（種・ミントの助言に使う） */
+  done: Done | undefined;
   /** ev が今の入力内容で計算したものか */
   fresh: boolean;
   /** 期待値データがなく判定できない */
@@ -38,7 +42,7 @@ interface Props {
 }
 
 /** 1匹の画面: Lvを1か所で変えると、判定・期待値・育成のアメが同時に変わる */
-export function IvSheet({ data, result, ev, fresh, failed, setSel, onChange, onRemove, onDuplicate, onClose, expMode, onPatchEntry, onSendToTraining, onOpenPlan }: Props) {
+export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, setSel, onChange, onRemove, onDuplicate, onClose, expMode, onPatchEntry, onSendToTraining, onOpenPlan }: Props) {
   const e = result.entry;
   const [view, setView] = useState<View>(lastView);
   // スマホだけ「入力」と内訳を切り替える（PCは両方出す）。まだサブスキルを入れていない個体は入力から
@@ -60,6 +64,9 @@ export function IvSheet({ data, result, ev, fresh, failed, setSel, onChange, onR
   const busy = trialLv === null ? !fresh : !trialReady;
   // 計算が終わるまでは、目標Lvの判定を薄く出しておく
   const shownEv = trialLv !== null && trialReady && done.heavy ? evaluate(shown, done.heavy, data.select) : ev;
+  // 判定と同じ計算（入力を直した直後は、直す前のもの）から出して、判定と食い違わないようにする
+  const base = trialLv !== null && trialReady && done.heavy ? done : targetDone;
+  const advice = useMemo(() => (base?.heavy ? adviseItems(base.entry, base.heavy, base.expect, data.select) : null), [base, data.select]);
 
   const row = useMemo(() => previewTraining(data, e, lv, draft), [data, e, lv, draft]);
   const linkedIdx = data.entries.findIndex((t) => t.fromIv === e.id);
@@ -124,7 +131,8 @@ export function IvSheet({ data, result, ev, fresh, failed, setSel, onChange, onR
       <div className="sheet-view">
         {view === 'judge' && (failed
           ? <p className="muted">このポケモンの期待値データがまだないため、判定できません。</p>
-          : shownEv ? <JudgeDetail ev={shownEv} busy={busy} sel={data.select} setSel={setSel} /> : <p className="muted">計算中…</p>)}
+          : shownEv ? <JudgeDetail ev={shownEv} busy={busy} sel={data.select} setSel={setSel}
+              items={advice && <ItemAdvice advice={advice} specialty={shownEv.specialty} currentLv={e.currentLv} />} /> : <p className="muted">計算中…</p>)}
         {view === 'expect' && <IvResultPane result={shownResult} trial={trialLv !== null} />}
         {view === 'candy' && (
           <>
