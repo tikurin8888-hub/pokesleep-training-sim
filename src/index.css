@@ -296,10 +296,9 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .ing-choice.on small { color: var(--brand); font-weight: bold; }
 
 /* 厳選タブ */
-.g-pass { color: var(--ok); }
-.g-near { color: var(--near); }
-.g-total { color: var(--mini); }
-.g-skip { color: var(--muted); }
+.g-stop { color: var(--ok); }
+.g-settle { color: var(--mini); }
+.g-go { color: var(--muted); }
 .pick-tools { display: flex; align-items: center; gap: 10px; }
 .pick-tools .seg { width: 170px; }
 .pick-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0 4px 8px; padding: 0; font-size: .72rem; color: var(--muted); }
@@ -309,9 +308,8 @@ td .evo-to { margin-left: 3px; font-size: .7rem; }
 .pick-verdict { margin: 4px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--cell); line-height: 1.6; }
 .pick-verdict b { display: block; font-size: .95rem; }
 .pick-verdict { color: var(--ink); }
-.pick-verdict.g-pass b { color: var(--ok); }
-.pick-verdict.g-near b { color: var(--near); }
-.pick-verdict.g-total b { color: var(--mini); }
+.pick-verdict.g-stop b { color: var(--ok); }
+.pick-verdict.g-settle b { color: var(--mini); }
 .pick-ing + .pick-ing, details .pick-ing { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 10px; }
 .pick-ing-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: .85rem; }
 .pick-ing-head span.ok, .pick-ing-head span.warn { margin-left: auto; font-size: .75rem; font-weight: bold; }
