@@ -57,6 +57,8 @@ const compositions = (iv: PokemonIv) => INGREDIENT_TYPES.filter((t) => iv.pokemo
 /** 神個体を探す対象: 食材（名前）・きのみ・スキル回数 */
 export type Role = { kind: 'ing'; ing: string } | { kind: 'berry' } | { kind: 'skill' };
 
+export const roleId = (role: Role) => (role.kind === 'ing' ? role.ing : role.kind);
+
 export const roleValue = (r: LevelResult, role: Role): number =>
   role.kind === 'ing' ? r.ingredients.find((x) => x.name === role.ing)?.count ?? 0
     : role.kind === 'berry' ? r.berryEnergy : r.skillCount;
@@ -101,7 +103,7 @@ export function findIdeal(iv: PokemonIv, role: Role, s: ExpectSettings): Ideal {
 
 // ---------------------------------------------------------------- ランダムな個体
 
-export const POOL_SIZE = 1000;
+export const POOL_SIZE = 2000;
 /** サブスキル1つあたりの出やすさ（攻略・検証Wikiの検証値。金2.3% 青5.7% 白12.5%） */
 const SUB_WEIGHT = { gold: 2.3, blue: 5.7, white: 12.5 };
 
@@ -132,15 +134,37 @@ function randomBuild(rand: () => number, hasC: boolean): Build {
   };
 }
 
-/** ランダムな個体の総合エナジー（大きい順）。重いので途中で yield して画面を止めない */
-function* randomTotals(iv: PokemonIv, s: ExpectSettings): Generator<void, number[]> {
+/** ランダムな個体の成績。totals・values はどれも大きい順 */
+export interface Pool {
+  totals: number[];
+  /** 役割ごとの数（食材名・berry・skill） */
+  values: Record<string, number[]>;
+}
+
+/** ランダムな個体を作って成績を集める。重いので途中で yield して画面を止めない */
+function* randomPool(iv: PokemonIv, s: ExpectSettings): Generator<void, Pool> {
   const rand = rng(20261222);
-  const out: number[] = [];
+  const p = iv.pokemon;
+  const roles: Role[] = [{ kind: 'berry' }, { kind: 'skill' }, ...[p.ing1, p.ing2, p.ing3].flatMap((x): Role[] => (x ? [{ kind: 'ing', ing: x.name }] : []))];
+  const totals: number[] = [];
+  const values: Record<string, number[]> = Object.fromEntries(roles.map((r) => [roleId(r), []]));
   for (let i = 0; i < POOL_SIZE; i++) {
-    out.push(calcLevel(variant(iv, randomBuild(rand, !!iv.pokemon.ing3)), s).total);
+    const r = calcLevel(variant(iv, randomBuild(rand, !!p.ing3)), s);
+    totals.push(r.total);
+    for (const role of roles) values[roleId(role)].push(roleValue(r, role));
     if (i % 25 === 24) yield;
   }
-  return out.sort((a, b) => b - a);
+  const desc = (a: number, b: number) => b - a;
+  Object.values(values).forEach((v) => v.sort(desc));
+  return { totals: totals.sort(desc), values };
+}
+
+/** 「良い子」とみなす差（今より1割以上） */
+export const BETTER = 1.1;
+/** 今より1割以上良い子が何匹に1匹か。ランダムな個体の中に1匹もいなければ Infinity */
+export function oneIn(sorted: number[], value: number): number {
+  const better = sorted.filter((x) => x > 0 && x >= value * BETTER).length;
+  return better > 0 ? sorted.length / better : Infinity;
 }
 
 /** 上位何%か（同じ値は半分ずつ数える） */
@@ -168,8 +192,13 @@ export interface IngScore {
   ideal: Ideal;
   /** 神個体比(%) */
   god: number;
+  /** 合格ラインに届いている */
+  passed: boolean;
+  /** この食材を1割以上多く集める子が何匹に1匹か */
+  oneIn: number;
 }
-export type Grade = 'pass' | 'near' | 'total' | 'skip';
+/** 厳選の目安。stop: 終了 / settle: 妥協 / go: 続行 */
+export type Grade = 'stop' | 'settle' | 'go';
 
 export interface Evaluation {
   result: LevelResult;
@@ -182,6 +211,10 @@ export interface Evaluation {
   roleGod: number | null;
   roleIdeal: Ideal | null;
   roleNow: number;
+  /** 役割の数が1割以上多い子は何匹に1匹か（食材得意は一番会いにくい食材） */
+  roleOneIn: number;
+  /** 総合力が1割以上高い子は何匹に1匹か。スキルを換算できないスキル得意は比べられないので null */
+  totalOneIn: number | null;
   topPct: number;
   /** ランダムな個体の真ん中・上位10%の総合 */
   median: number;
@@ -192,7 +225,7 @@ export interface Evaluation {
 }
 
 /** 重い計算（神個体・ランダム個体）だけの結果。料理や合格ラインを変えても計算し直さない */
-export interface HeavyResult { result: LevelResult; specialty: Role['kind']; ideals: Record<string, Ideal>; pool: number[] }
+export interface HeavyResult { result: LevelResult; specialty: Role['kind']; ideals: Record<string, Ideal>; pool: Pool }
 
 /** 厳選では食材を料理に使う前提で総合を出す */
 const withRecipe = (s: ExpectSettings): ExpectSettings => ({ ...s, useRecipe: true });
@@ -205,7 +238,7 @@ export function poolKey(iv: PokemonIv, s: ExpectSettings): string {
   return JSON.stringify([iv.pokemonName, iv.level, iv.ribbon, baseSkillLevel(iv), { ...s, useRecipe: true, sortBy: '', sortLevel: '' }]);
 }
 
-const cache = new Map<string, { pool?: number[]; ideals: Record<string, Ideal> }>();
+const cache = new Map<string, { pool?: Pool; ideals: Record<string, Ideal> }>();
 
 /** 1匹ぶんの重い計算。少し進むごとに yield する */
 export function* heavySteps(e: IvEntry, settings: ExpectSettings): Generator<void, HeavyResult> {
@@ -221,15 +254,14 @@ export function* heavySteps(e: IvEntry, settings: ExpectSettings): Generator<voi
   const roles: Role[] = result.ingredients.map((x) => ({ kind: 'ing', ing: x.name }));
   if (specialty !== 'ing') roles.push({ kind: specialty });
   for (const role of roles) {
-    const id = role.kind === 'ing' ? role.ing : role.kind;
-    hit.ideals[id] ??= findIdeal(iv, role, s);
+    hit.ideals[roleId(role)] ??= findIdeal(iv, role, s);
     yield;
   }
-  hit.pool ??= yield* randomTotals(iv, s);
+  hit.pool ??= yield* randomPool(iv, s);
   return { result, specialty, ideals: hit.ideals, pool: hit.pool };
 }
 
-const GRADE_ORDER: Grade[] = ['pass', 'near', 'total', 'skip'];
+const GRADE_ORDER: Grade[] = ['stop', 'settle', 'go'];
 export const gradeRank = (g: Grade) => GRADE_ORDER.indexOf(g);
 
 const ratio = (v: number, ideal: Ideal) => (ideal.value > 0 ? Math.min(100, (v / ideal.value) * 100) : 0);
@@ -240,34 +272,38 @@ export function evaluate(e: IvEntry, h: HeavyResult, sel: SelectSettings): Evalu
   const ings: IngScore[] = result.ingredients.map((x) => {
     const dish = dishFor(x.name, sel);
     const need = dish?.ingredients[x.name as IngredientName] ?? 0;
+    const meals = need > 0 ? x.count / need : 0;
+    const line = lineMeals(lineFor(x.name, sel));
     return {
       name: x.name, label: x.label, icon: x.icon, count: x.count, dish, need,
-      meals: need > 0 ? x.count / need : 0,
-      line: lineMeals(lineFor(x.name, sel)),
+      meals, line,
       ideal: h.ideals[x.name],
       god: ratio(x.count, h.ideals[x.name]),
+      passed: need > 0 && meals >= line,
+      oneIn: oneIn(h.pool.values[x.name] ?? [], x.count),
     };
   });
-  const passed = (x: IngScore) => x.need > 0 && x.meals >= x.line;
-  const near = (x: IngScore) => x.god >= sel.nearGod;
-  const rank = (x: IngScore) => (passed(x) ? 0 : near(x) ? 1 : 2);
-  ings.sort((a, b) => rank(a) - rank(b) || b.meals / (b.line || 1) - a.meals / (a.line || 1));
+  // 代表の食材: 合格ラインに届いたもの→これより多い子に会いにくいもの→ラインに近いもの
+  ings.sort((a, b) => Number(b.passed) - Number(a.passed) || (a.oneIn === b.oneIn ? 0 : b.oneIn - a.oneIn) || b.meals / (b.line || 1) - a.meals / (a.line || 1));
   const main = ings[0] ?? null;
 
   const role: Role | null = specialty === 'ing' ? null : { kind: specialty };
   const roleIdeal = role ? h.ideals[role.kind] : null;
   const roleNow = role ? roleValue(result, role) : 0;
   const roleGod = roleIdeal ? ratio(roleNow, roleIdeal) : null;
-  const topPct = topPercent(h.pool, result.total);
+  const topPct = topPercent(h.pool.totals, result.total);
 
-  // 食材得意は食数→神個体比、きのみ・スキル得意は得意分野の神個体比で判定する（食材は参考表示だけ）
-  const byRole: Grade | null = roleGod !== null
-    ? (roleGod >= sel.nearGod ? 'pass' : null)
-    : main && passed(main) ? 'pass' : main && near(main) ? 'near' : null;
-  const grade: Grade = byRole ?? (topPct <= sel.topPct ? 'total' : 'skip');
+  const roleOneIn = role ? oneIn(h.pool.values[role.kind], roleNow) : Math.max(0, ...ings.map((x) => x.oneIn));
+  const totalOneIn = specialty === 'skill' && !result.convertible ? null : oneIn(h.pool.totals, result.total);
+
+  // 役割と総合のうち、これより良い子に会いにくいほうで決める（どちらかが飛び抜けていれば残す価値がある）。
+  // 続行になる子でも、料理が足りているか総合が上位なら妥協に上げる
+  const rarest = Math.max(roleOneIn, totalOneIn ?? 0);
+  const enough = (specialty === 'ing' && !!main?.passed) || topPct <= sel.topPct;
+  const grade: Grade = rarest > sel.stopBeyond ? 'stop' : rarest > sel.goWithin || enough ? 'settle' : 'go';
   return {
-    result, specialty, ings, main, roleGod, roleIdeal, roleNow, topPct,
-    median: h.pool[Math.floor(h.pool.length / 2)], top10: h.pool[Math.floor(h.pool.length / 10)],
+    result, specialty, ings, main, roleGod, roleIdeal, roleNow, roleOneIn, totalOneIn, topPct,
+    median: h.pool.totals[Math.floor(h.pool.totals.length / 2)], top10: h.pool.totals[Math.floor(h.pool.totals.length / 10)],
     grade,
     missingSubs: SUBSKILL_LEVELS.some((lv, i) => lv <= result.level && !e.subSkills[i]),
   };

@@ -3,7 +3,7 @@ import { defaultExpectSettings, defaultSelectSettings, newIvEntry, type IvEntry 
 import { DISHES } from '../data/recipes';
 import { INGREDIENT_JA } from '../data/expectLabels';
 import { INGREDIENT_TYPES, calcLevel, targetIv } from './expect';
-import { dishFor, evaluate, findIdeal, heavySteps, lineMeals, topPercent } from './select';
+import { dishFor, evaluate, findIdeal, heavySteps, lineMeals, oneIn, topPercent } from './select';
 
 const run = (e: IvEntry, sel = defaultSelectSettings(), s = defaultExpectSettings()) => {
   const g = heavySteps(e, s);
@@ -73,15 +73,41 @@ describe('判定', () => {
     expect(lineMeals({ value: 80, unit: 'pct' })).toBeCloseTo(2.4);
     const r = run(good);
     expect(r.main!.meals).toBeCloseTo(r.main!.count / 38);
-    expect(r.grade).toBe('pass');
+    expect(r.main!.passed).toBe(true);
+    expect(r.grade).toBe('stop');
   });
-  test('食数が足りなくても神個体に近ければ near', () => {
-    expect(run(good, { ...defaultSelectSettings(), defaultLine: { value: 9, unit: 'meal' } }).grade).toBe('near');
-  });
-  test('食材が弱く総合も低い個体は見送り', () => {
+  test('良い子がすぐ見つかり総合も低い個体は続行', () => {
     const r = run(bad);
     expect(r.topPct).toBeGreaterThan(50);
-    expect(r.grade).toBe('skip');
+    expect(r.roleOneIn).toBeLessThan(30);
+    expect(r.grade).toBe('go');
+  });
+  test('境目の匹数を変えると目安が変わる', () => {
+    const e = newIvEntry('Raichu', { ...lv60, subSkills: ['Berry Finding S', 'Skill Trigger S', 'Inventory Up S', null, null] });
+    const sel = { ...defaultSelectSettings(), topPct: 1 };
+    expect(run(e, sel).grade).toBe('settle');
+    expect(run(e, { ...sel, stopBeyond: 40 }).grade).toBe('stop');
+    expect(run(e, { ...sel, goWithin: 140 }).grade).toBe('go');
+  });
+  test('続行になる子でも、合格ラインに届けば妥協', () => {
+    const e = newIvEntry('Venusaur', { ...lv60, subSkills: ['Skill Trigger S', 'Sleep EXP Bonus', 'Helping Speed S', null, null] });
+    const sel = { ...defaultSelectSettings(), topPct: 1 };
+    expect(run(e, { ...sel, defaultLine: { value: 9, unit: 'meal' } }).grade).toBe('go');
+    expect(run(e, { ...sel, defaultLine: { value: 1, unit: 'meal' } }).grade).toBe('settle');
+  });
+  test('ABCできのみの数Sのカイリュー: 食材では続行でも、総合が飛び抜けていれば終了', () => {
+    const mk = (nature: string, ...a: string[]) => run(newIvEntry('Dragonite', { ...lv60, nature, skillLevel: 3, ingredient: 'ABC', subSkills: [...a, 'Skill Trigger S', 'Dream Shard Bonus', 'Sleep EXP Bonus'].slice(0, 3).concat([null!, null!]) }));
+    expect(mk('Serious', 'Berry Finding S').grade).toBe('go');
+    expect(mk('Quiet', 'Berry Finding S').grade).toBe('settle');
+    const r = mk('Serious', 'Berry Finding S', 'Helping Speed M');
+    expect(r.roleOneIn).toBeLessThan(30);
+    expect(r.totalOneIn!).toBeGreaterThan(150);
+    expect(r.grade).toBe('stop');
+  });
+  test('1割以上良い子が何匹に1匹か', () => {
+    expect(oneIn([12, 11, 10, 9], 10)).toBe(2);
+    expect(oneIn([12, 11, 10, 9], 12)).toBe(Infinity);
+    expect(oneIn([5, 0, 0, 0], 0)).toBe(4);
   });
   test('食材確率M＋性格にきのみの数Sと所持数Lを持つ個体は、ない個体より総合が上位', () => {
     const mk = (a: string, b: string) => run(newIvEntry('Venusaur', { ...lv60, nature: 'Quiet', subSkills: ['Ingredient Finder M', a, b, null, null] }));
@@ -91,17 +117,17 @@ describe('判定', () => {
     const b = run(newIvEntry('Raichu', { ...lv60, nature: 'Adamant', subSkills: ['Berry Finding S', 'Helping Speed M', 'Helping Bonus', null, null] }));
     expect(b.specialty).toBe('berry');
     expect(b.roleGod!).toBeGreaterThan(95);
-    expect(b.grade).toBe('pass');
+    expect(b.grade).toBe('stop');
     const k = run(newIvEntry('Wigglytuff', { ...lv60, nature: 'Sassy', subSkills: ['Skill Trigger M', 'Helping Speed M', 'Skill Trigger S', null, null] }));
     expect(k.specialty).toBe('skill');
     expect(k.roleGod!).toBeGreaterThan(95);
-    expect(k.grade).toBe('pass');
+    expect(k.grade).toBe('stop');
   });
-  test('きのみ得意は食数が足りていても、それだけでは合格にならない', () => {
+  test('きのみ得意は食数が足りていても、それだけでは妥協に上がらない', () => {
     const r = run(newIvEntry('Raichu', { ...lv60, nature: 'Quiet', subSkills: ['Sleep EXP Bonus', 'Dream Shard Bonus', 'Skill Trigger S', null, null] }),
       { ...defaultSelectSettings(), defaultLine: { value: 1, unit: 'meal' }, topPct: 1 });
     expect(r.main!.meals).toBeGreaterThan(r.main!.line);
-    expect(r.grade).toBe('skip');
+    expect(r.grade).toBe('go');
   });
   test('進化させる個体は進化後で評価し、結果は毎回同じ', () => {
     const e = newIvEntry('Bulbasaur', { currentLv: 10, targetLv: 60, evolveTo: 'Venusaur' });

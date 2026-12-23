@@ -13,7 +13,7 @@ import { CompareTable } from './CompareTable';
 import { DetailPanel, revealTile } from './DetailPanel';
 import { Icon } from './Icon';
 import { IvSheet } from './IvSheet';
-import { GRADE, TileScore, fPct, fTop, godOf, gradeShort, useHeavy } from './Judge';
+import { GRADE, TileScore, fPct, fTop, godOf, useHeavy } from './Judge';
 import { Moon } from './Moon';
 import { PokemonPicker } from './PokemonPicker';
 
@@ -200,8 +200,8 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
                     const on = entry.id === selected?.entry.id;
                     return (
                       <button key={entry.id} type="button" role="option" aria-selected={on}
-                        className={'iv-tile' + (on ? ' on' : '') + (ev?.grade === 'skip' ? ' dim' : '')}
-                        title={[ev && `${gradeShort(ev)}・神個体比${fPct(godOf(ev))}・総合力 上位${fTop(ev.topPct)}`, inTraining.has(entry.id) && '育成リストに入っています', entry.memo].filter(Boolean).join('・')}
+                        className={'iv-tile' + (on ? ' on' : '') + (ev?.grade === 'go' ? ' dim' : '')}
+                        title={[ev && `厳選${GRADE[ev.grade].short}・神個体比${fPct(godOf(ev))}・総合力 上位${fTop(ev.topPct)}`, inTraining.has(entry.id) && '育成リストに入っています', entry.memo].filter(Boolean).join('・')}
                         onClick={(e) => { select(on ? null : entry.id); if (!on) revealTile(e.currentTarget); }}>
                         <span className="t-lv">{entry.currentLv === entry.targetLv ? `Lv.${entry.currentLv}` : `${entry.currentLv}→${entry.targetLv}`}</span>
                         <Moon type={pokemonInfo(entry.evolveTo || entry.pokemon)?.type} ratio={ev ? godOf(ev) / 100 : 0} badge={ev ? GRADE[ev.grade].mark : null} badgeClass={ev ? 'g-' + ev.grade : ''} />
@@ -216,7 +216,7 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
                 </div>
                 <ul className="pick-legend">
                   <li className="box-legend">輪の長さは神個体比</li>
-                  {(Object.keys(GRADE) as Grade[]).map((g) => <li key={g}><b className={'g-' + g}>{GRADE[g].mark}</b> {GRADE[g].short}</li>)}
+                  {(Object.keys(GRADE) as Grade[]).map((g) => <li key={g}><b className={'g-' + g}>{GRADE[g].short}</b> {GRADE[g].hint}</li>)}
                 </ul>
               </>
             )}

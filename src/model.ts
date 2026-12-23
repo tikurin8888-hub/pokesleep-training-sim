@@ -159,9 +159,11 @@ export interface SelectSettings {
   /** 食材ごとの合格ライン。未設定なら defaultLine */
   lines: Record<string, PassLine>;
   defaultLine: PassLine;
-  /** 神個体比がこの%以上なら「神個体に近い」 */
-  nearGod: number;
-  /** 総合力が上位この%以内なら「総合力が高い」 */
+  /** 1割以上良い子が、この匹数に1匹より会いやすければ「続行」 */
+  goWithin: number;
+  /** 1割以上良い子が、この匹数に1匹より珍しければ「終了」 */
+  stopBeyond: number;
+  /** 総合力が上位この%以内なら「続行」にせず「妥協」にする */
   topPct: number;
   sortBy: 'grade' | 'box';
 }
@@ -170,7 +172,8 @@ export const defaultSelectSettings = (): SelectSettings => ({
   dishes: {},
   lines: {},
   defaultLine: { value: 80, unit: 'pct' },
-  nearGod: 90,
+  goWithin: 30,
+  stopBeyond: 150,
   topPct: 10,
   sortBy: 'grade',
 });

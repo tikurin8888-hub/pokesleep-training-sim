@@ -76,7 +76,7 @@ export function IvSheet({ data, result, ev, fresh, failed, setSel, onChange, onR
 
   const total = shownResult.target?.total;
   const values: { key: View; label: string; value: string }[] = [
-    { key: 'judge', label: '判定', value: failed ? 'データなし' : !shownEv || busy ? '計算中…' : `${GRADE[shownEv.grade].mark} ${scoreText(shownEv)}` },
+    { key: 'judge', label: '判定', value: failed ? 'データなし' : !shownEv || busy ? '計算中…' : `${GRADE[shownEv.grade].short} ${scoreText(shownEv)}` },
     { key: 'expect', label: '期待値', value: total === undefined ? '—' : f0(total) },
     { key: 'candy', label: '育成のアメ', value: !row ? 'なし' : shortage > 0 ? `あと${fmt(shortage)}` : '足りる' },
   ];
