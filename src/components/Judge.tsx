@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ExpectSettings, IvEntry, PassLine, SelectSettings } from '../model';
 import { TYPE_LABEL } from '../data/types';
 import { DISH_CATEGORY_JA, type DishCategory } from '../data/recipes';
@@ -16,7 +16,7 @@ export const GRADE: Record<Grade, { mark: string; short: string; title: string; 
   settle: { mark: '妥', short: '妥協', title: '妥協してもよい', hint: '今はこの子で。良い子が来たら交代' },
   go: { mark: '続', short: '続行', title: '厳選を続行', hint: 'もっと良い子を探す' },
 };
-const ROLE_JA = { ing: '食材', berry: 'きのみ', skill: 'スキル' } as const;
+export const ROLE_JA = { ing: '食材', berry: 'きのみ', skill: 'スキル' } as const;
 /** 「約75匹に1匹」。細かい数字は誤差なので丸める */
 const fOneIn = (n: number) => (!Number.isFinite(n) ? 'ほぼいない' : n < 1.5 ? 'ほとんどの子' : `約${n < 20 ? Math.round(n) : n < 200 ? Math.round(n / 5) * 5 : Math.round(n / 50) * 50}匹に1匹`);
 /** 切り上げると「上位0%」にならない */
@@ -27,7 +27,7 @@ export const fPct = (p: number) => `${Math.floor(p + 1e-6)}%`;
 const fMeals = (m: number) => (Math.floor(m * 10 + 1e-6) / 10).toFixed(1);
 const lineText = (l: PassLine) => (l.unit === 'pct' ? `${l.value}%（${f1(lineMeals(l))}食分）` : `${l.value}食分`);
 
-interface Done { entry: IvEntry; expect: ExpectSettings; heavy: HeavyResult | null }
+export interface Done { entry: IvEntry; expect: ExpectSettings; heavy: HeavyResult | null }
 
 /** 全個体の重い計算を、画面を止めないよう少しずつ進める */
 export function useHeavy(entries: IvEntry[], expect: ExpectSettings) {
@@ -123,7 +123,7 @@ function reason(ev: Evaluation, sel: SelectSettings): string {
 }
 
 /** 育てる価値の判定と、その内訳 */
-export function JudgeDetail({ ev, busy, sel, setSel }: { ev: Evaluation; busy: boolean; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void }) {
+export function JudgeDetail({ ev, busy, sel, setSel, items }: { ev: Evaluation; /** 種・ミントの助言 */ items?: ReactNode; busy: boolean; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void }) {
   const r = ev.result;
   const reference = ev.specialty !== 'ing';
   const ings = (
@@ -140,6 +140,7 @@ export function JudgeDetail({ ev, busy, sel, setSel }: { ev: Evaluation; busy: b
         <div><dt>総合で1割良い子</dt><dd>{ev.totalOneIn === null ? '比べない' : fOneIn(ev.totalOneIn)}</dd></div>
       </dl>
       {ev.missingSubs && <p className="warn small-note">Lv{r.level}までに開くサブスキルに未入力があります。「なし」として計算しているため、低めに出ます。</p>}
+      {items}
 
       {ev.specialty === 'ing' && ings}
       {ev.roleIdeal && (
