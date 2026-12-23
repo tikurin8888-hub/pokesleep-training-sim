@@ -1,0 +1,151 @@
+import { useMemo, useState } from 'react';
+import { type AppData, type Entry, type IvEntry, type SelectSettings } from '../model';
+import { MAX_LEVEL } from '../lib/calc';
+import { candyFamily, fmt, POKEMON_BY_KEY, previewTraining, type ExpMode, type TrainingDraft } from '../lib/compute';
+import { computeIv, jaName, type IvResult } from '../lib/expect';
+import { evaluate, type Evaluation } from '../lib/select';
+import { TYPE_LABEL } from '../data/types';
+import { CandyPlan } from './EntryCard';
+import { Icon } from './Icon';
+import { IvCheckBox, IvInputPane, IvResultPane, f0 } from './IvCard';
+import { GRADE, JudgeDetail, scoreText, useHeavy } from './Judge';
+import { Moon } from './Moon';
+import { NumberInput } from './NumberInput';
+
+type View = 'judge' | 'expect' | 'candy';
+/** 最後に見ていた内訳。隣のポケモンへ移っても同じ内訳のままにする */
+let lastView: View = 'judge';
+
+interface Props {
+  data: AppData;
+  result: IvResult;
+  /** 目標Lvでの判定（まだ計算していなければ null） */
+  ev: Evaluation | null;
+  /** ev が今の入力内容で計算したものか */
+  fresh: boolean;
+  /** 期待値データがなく判定できない */
+  failed: boolean;
+  setSel: (p: Partial<SelectSettings>) => void;
+  onChange: (p: Partial<IvEntry>) => void;
+  onRemove: () => void;
+  onDuplicate: () => void;
+  onClose: () => void;
+  expMode: ExpMode;
+  /** 育成リストの1匹を直す */
+  onPatchEntry: (id: string, p: Partial<Entry>) => void;
+  onSendToTraining: (iv: IvEntry, draft: TrainingDraft) => void;
+  onOpenPlan: () => void;
+}
+
+/** 1匹の画面: Lvを1か所で変えると、判定・期待値・育成のアメが同時に変わる */
+export function IvSheet({ data, result, ev, fresh, failed, setSel, onChange, onRemove, onDuplicate, onClose, expMode, onPatchEntry, onSendToTraining, onOpenPlan }: Props) {
+  const e = result.entry;
+  const [view, setView] = useState<View>(lastView);
+  // スマホだけ「入力」と内訳を切り替える（PCは両方出す）。まだサブスキルを入れていない個体は入力から
+  const [editing, setEditing] = useState(() => !!e.check || e.subSkills.every((x) => !x));
+  /** お試しのLv。保存データは変えない */
+  const [trial, setTrial] = useState<number | null>(null);
+  const [draft, setDraft] = useState<TrainingDraft>({});
+
+  const trialLv = trial !== null && trial !== e.targetLv ? trial : null;
+  const lv = trialLv ?? e.targetLv;
+  const shown = useMemo<IvEntry>(() => (trialLv === null ? e : { ...e, targetLv: trialLv }), [e, trialLv]);
+  const shownResult = useMemo(() => (trialLv === null ? result : computeIv(shown, data.expect)), [trialLv, result, shown, data.expect]);
+
+  const trialEntries = useMemo(() => (trialLv === null ? [] : [shown]), [trialLv, shown]);
+  const done = useHeavy(trialEntries, data.expect).get(e.id);
+  const trialReady = !!done && done.entry === shown && done.expect === data.expect;
+  const busy = trialLv === null ? !fresh : !trialReady;
+  // 計算が終わるまでは、目標Lvの判定を薄く出しておく
+  const shownEv = trialLv !== null && trialReady && done.heavy ? evaluate(shown, done.heavy, data.select) : ev;
+
+  const row = useMemo(() => previewTraining(data, e, lv, draft), [data, e, lv, draft]);
+  const linkedIdx = data.entries.findIndex((t) => t.fromIv === e.id);
+  const linked = data.entries[linkedIdx];
+  const family = [...new Set(data.entries
+    .filter((t) => t.id !== linked?.id && candyFamily(t.pokemon) === candyFamily(e.pokemon))
+    .map((t) => POKEMON_BY_KEY.get(t.pokemon)?.name ?? ''))];
+  const shortage = row ? row.alloc?.shortageAfter ?? row.candy.shortage : 0;
+
+  const choose = (v: View) => { lastView = v; setView(v); setEditing(false); };
+  const edit = () => { setTrial(null); setEditing((v) => !v); };
+  const saveTarget = () => { onChange({ targetLv: lv }); setTrial(null); };
+  const send = () => { onSendToTraining(shown, draft); setTrial(null); setDraft({}); };
+
+  const total = shownResult.target?.total;
+  const values: { key: View; label: string; value: string }[] = [
+    { key: 'judge', label: '判定', value: failed ? 'データなし' : !shownEv || busy ? '計算中…' : `${GRADE[shownEv.grade].mark} ${scoreText(shownEv)}` },
+    { key: 'expect', label: '期待値', value: total === undefined ? '—' : f0(total) },
+    { key: 'candy', label: '育成のアメ', value: !row ? 'なし' : shortage > 0 ? `あと${fmt(shortage)}` : '足りる' },
+  ];
+
+  return (
+    <div className={'card entry iv-sheet' + (editing ? ' editing' : '')} data-view={view}>
+      <div className="entry-head">
+        <Moon type={result.type} size={40} />
+        <div className="who">
+          <strong>{result.name}{e.evolveTo && <span className="evo-to">→ {jaName(e.evolveTo)}</span>}</strong>
+          <span className="muted">{[e.memo, result.specialty, result.type ? TYPE_LABEL[result.type] : ''].filter(Boolean).join('・')}</span>
+        </div>
+        <button type="button" className={'btn edit-btn' + (editing ? '' : ' ghost')} aria-pressed={editing} onClick={edit}><Icon name={editing ? 'check' : 'edit'} />{editing ? '入力を終える' : '入力'}</button>
+        <button type="button" className="icon" onClick={onClose} aria-label="閉じる" title="閉じる"><Icon name="close" /></button>
+      </div>
+      <IvCheckBox result={result} onChange={onChange} />
+
+      <div className="sheet-top">
+        <div className={'trial' + (trialLv !== null ? ' on' : '')}>
+          <div className="trial-row">
+            <NumberInput label="Lvを変えて見る" value={lv} min={1} max={MAX_LEVEL} onChange={(v) => setTrial(v)} />
+            <div className="seg small">
+              {e.currentLv !== e.targetLv && <button type="button" className={lv === e.currentLv ? 'on' : ''} onClick={() => setTrial(e.currentLv)}>現在 {e.currentLv}</button>}
+              <button type="button" className={trialLv === null ? 'on' : ''} onClick={() => setTrial(null)}>目標 {e.targetLv}</button>
+            </div>
+          </div>
+          {trialLv !== null && (
+            <div className="trial-note">
+              <span>お試し中（保存なし）</span>
+              {trialLv > e.currentLv && <button type="button" className="link" onClick={saveTarget}>目標をLv{trialLv}にする</button>}
+            </div>
+          )}
+        </div>
+        <div className="three" role="group" aria-label="内訳の切り替え">
+          {values.map((x) => (
+            <button key={x.key} type="button" className={'v-' + x.key} aria-pressed={view === x.key && !editing} data-view-on={view === x.key} onClick={() => choose(x.key)}>
+              <small>{x.label}</small><b>{x.value}</b>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="sheet-view">
+        {view === 'judge' && (failed
+          ? <p className="muted">このポケモンの期待値データがまだないため、判定できません。</p>
+          : shownEv ? <JudgeDetail ev={shownEv} busy={busy} sel={data.select} setSel={setSel} /> : <p className="muted">計算中…</p>)}
+        {view === 'expect' && <IvResultPane result={shownResult} trial={trialLv !== null} />}
+        {view === 'candy' && (
+          <>
+            {row
+              ? <CandyPlan compact row={row} expMode={expMode} incenseOnGsd={data.settings.incenseOnGsd} napTickets={data.settings.napTickets} familyNames={family}
+                  onChange={(p) => (linked ? onPatchEntry(linked.id, p) : setDraft((d) => ({ ...d, ...p })))} />
+              : <p className="muted">Lv{lv}は今のLv以下なので、アメはいりません。</p>}
+            <div className="send-row">
+              {linked ? (
+                <>
+                  <span className="muted small-note">育成リストの{linkedIdx + 1}番目{linked.enabled ? '' : '（OFF）'}</span>
+                  <button type="button" className="btn ghost send-btn" onClick={onOpenPlan}>育成計画で見る</button>
+                </>
+              ) : row && (
+                <button type="button" className="btn send-btn" onClick={send}>{trialLv !== null ? `目標をLv${trialLv}にして` : ''}育成リストへ送る</button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="sheet-input">
+        <IvInputPane result={result} onRemove={onRemove} onDuplicate={onDuplicate}
+          onChange={(p) => { if ('targetLv' in p || 'currentLv' in p) setTrial(null); onChange(p); }} />
+      </div>
+    </div>
+  );
+}

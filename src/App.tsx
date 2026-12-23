@@ -17,16 +17,16 @@ import { MAX_LEVEL, METHOD_INFO } from './lib/calc';
 import { saveNodeAsPng } from './lib/saveImage';
 
 
-const ExpectTab = lazy(() => import('./components/ExpectTab').then((m) => ({ default: m.ExpectTab })));
-const SelectTab = lazy(() => import('./components/SelectTab').then((m) => ({ default: m.SelectTab })));
+const BoxTab = lazy(() => import('./components/BoxTab').then((m) => ({ default: m.BoxTab })));
+const SettingsTab = lazy(() => import('./components/SettingsTab').then((m) => ({ default: m.SettingsTab })));
 
-type Tab = 'training' | 'expect' | 'select' | 'data';
+type Tab = 'box' | 'plan' | 'settings' | 'data';
 type View = 'list' | 'candy' | 'result';
-const TABS: { key: Tab; label: string; short: string; icon: IconName }[] = [
-  { key: 'expect', label: '個体の期待値', short: '期待値', icon: 'expect' },
-  { key: 'select', label: '厳選', short: '厳選', icon: 'select' },
-  { key: 'training', label: '育成計算', short: '育成', icon: 'training' },
-  { key: 'data', label: 'データ', short: 'データ', icon: 'data' },
+const TABS: { key: Tab; label: string; icon: IconName }[] = [
+  { key: 'box', label: 'ボックス', icon: 'box' },
+  { key: 'plan', label: '育成計画', icon: 'training' },
+  { key: 'settings', label: '設定', icon: 'settings' },
+  { key: 'data', label: 'データ', icon: 'data' },
 ];
 type SyncState = 'local' | 'syncing' | 'synced' | 'error';
 
@@ -35,10 +35,11 @@ export default function App() {
   const dataRef = useRef(data);
   dataRef.current = data;
 
-  const [tab, setTab] = useState<Tab>('training');
-  const [pickId, setPickId] = useState<string | null>(null); // 厳選で開いている個体
-  const awayId = useRef<string | null>(null); // 育成リストにいない個体を開いたまま育成タブへ来たとき、戻ったら開き直す
-  const [openWide, setOpenWide] = useState(false); // 厳選から「個体を直す」で来たときは詳細を広く開く
+  const [tab, setTab] = useState<Tab>(() => (data.ivEntries.length === 0 && data.entries.length > 0 ? 'plan' : 'box'));
+  // 開いているポケモンをボックスと育成計画で引き継ぐための覚え書き。最後に見ていた側と、その個体
+  const focus = useRef<{ tab: Tab; id: string | null } | null>(null);
+  // 育成リストにいない個体を開いたまま育成計画へ来たとき、ボックスに戻ったら開き直す
+  const awayId = useRef<string | null>(null);
   const [view, setView] = useViewScroll<View>('list');
   const [expMode, setExpMode] = useState<ExpMode>('sleep');
   const [showOff, setShowOff] = useState(true); // 表でオフにした行をその場で戻せるよう、最初から出しておく
@@ -158,18 +159,20 @@ export default function App() {
   // ---- タブの切り替え: 開いているポケモンを、移った先でも開いておく
   const goTab = (to: Tab) => {
     if (to === tab) return;
-    setOpenWide(false);
-    setTab(to);
-    if (tab === 'data' || to === 'data') return;
     const openIv = data.ivEntries.find((e) => !e.collapsed)?.id ?? null;
     const openEntry = computed.rows[selectedIdx]?.entry;
-    const id = tab === 'expect' ? openIv : tab === 'select' ? pickId : openEntry ? openEntry.fromIv ?? null : awayId.current;
-    awayId.current = null;
-    if (to === 'select') setPickId(id);
-    if (to === 'expect' && id !== openIv) update((d) => ({ ...d, ivEntries: d.ivEntries.map((e) => ({ ...e, collapsed: e.id !== id })) }));
-    if (to === 'training') {
-      const target = id ? data.entries.find((e) => e.fromIv === id)?.id ?? null : null;
-      if (id && !target) awayId.current = id;
+    if (tab === 'box') focus.current = { tab, id: openIv };
+    if (tab === 'plan') focus.current = { tab, id: openEntry ? openEntry.fromIv ?? null : awayId.current };
+    setTab(to);
+    const from = focus.current;
+    if (!from || from.tab === to) return;
+    if (to === 'box') {
+      awayId.current = null;
+      if (from.id !== openIv) update((d) => ({ ...d, ivEntries: d.ivEntries.map((e) => ({ ...e, collapsed: e.id !== from.id })) }));
+    }
+    if (to === 'plan') {
+      const target = (from.id && data.entries.find((e) => e.fromIv === from.id)?.id) || null;
+      awayId.current = target ? null : from.id;
       if (target !== (openEntry?.id ?? null)) setEntries((es) => es.map((e) => ({ ...e, collapsed: e.id !== target })));
     }
   };
@@ -216,14 +219,14 @@ export default function App() {
         </div>
         <nav className="tabs" aria-label="タブ">
           {TABS.map((x) => (
-            <button key={x.key} type="button" className={tab === x.key ? 'on' : ''} aria-current={tab === x.key ? 'page' : undefined} aria-label={x.label} onClick={() => goTab(x.key)}>
-              <Icon name={x.icon} size={22} />{x.short}
+            <button key={x.key} type="button" className={tab === x.key ? 'on' : ''} aria-current={tab === x.key ? 'page' : undefined} onClick={() => goTab(x.key)}>
+              <Icon name={x.icon} size={22} />{x.label}
             </button>
           ))}
         </nav>
       </header>
 
-      {tab === 'training' && (
+      {tab === 'plan' && (
         <>
           <nav className="views">
             <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>育成リスト<small>{data.entries.length}</small></button>
@@ -238,8 +241,8 @@ export default function App() {
                 <div className="bulk add-row">
                   <PokemonPicker onPick={(key) => setEntries((es) => insertNew(es, withFamilyCandy(es, newEntry(key))))} />
                   {data.ivEntries.length > 0 && (
-                    <button type="button" aria-label="個体の期待値から取り込む" title="個体の期待値から取り込む" aria-expanded={showIvImport} onClick={() => setShowIvImport((v) => !v)}>
-                      <Icon name="import" /><span className="long">個体の期待値から取り込む{showIvImport ? ' ▲' : ' ▼'}</span>
+                    <button type="button" aria-label="ボックスから取り込む" title="ボックスから取り込む" aria-expanded={showIvImport} onClick={() => setShowIvImport((v) => !v)}>
+                      <Icon name="import" /><span className="long">ボックスから取り込む{showIvImport ? ' ▲' : ' ▼'}</span>
                     </button>
                   )}
                 </div>
@@ -375,6 +378,7 @@ export default function App() {
                 incenseOnGsd={s.incenseOnGsd}
                 napTickets={s.napTickets}
                 onChange={(p) => patchEntry(row.entry.id, p)}
+                onOpenBox={data.ivEntries.some((iv) => iv.id === row.entry.fromIv) ? () => goTab('box') : undefined}
                 onMove={(d) => move(i, d)}
                 onMoveTo={(to) => moveTo(i, to)}
                 onRemove={() => { if (confirm(`${row.pokemon?.name ?? ''} を削除しますか？`)) setEntries((es) => es.filter((e) => e.id !== row.entry.id)); }}
@@ -386,15 +390,15 @@ export default function App() {
         </>
       )}
 
-      {tab === 'expect' && (
+      {tab === 'box' && (
         <Suspense fallback={<p className="muted center">読み込み中…</p>}>
-          <ExpectTab data={data} update={update} openWide={openWide} />
+          <BoxTab data={data} update={update} expMode={expMode} onPatchEntry={patchEntry} onOpenPlan={() => { goTab('plan'); setView('list'); }} />
         </Suspense>
       )}
 
-      {tab === 'select' && (
+      {tab === 'settings' && (
         <Suspense fallback={<p className="muted center">読み込み中…</p>}>
-          <SelectTab data={data} update={update} selectedId={pickId} setSelectedId={setPickId} onOpenExpect={() => { goTab('expect'); setOpenWide(true); }} onOpenTraining={() => { goTab('training'); setView('list'); }} />
+          <SettingsTab data={data} update={update} />
         </Suspense>
       )}
 
@@ -438,7 +442,7 @@ function DataTab({ data, onImport, user }: { data: AppData; onImport: (d: AppDat
       </section>
       <section className="card">
         <h2>スクショ読み取りの準備（最初に1回だけ）</h2>
-        <p>「個体の期待値」タブのスクショ読み取りは、Firebase の AI Logic（Gemini Developer API の無料枠）を使います。支払い方法を登録しない限り料金はかかりません。</p>
+        <p>ボックスのスクショ読み取りは、Firebase の AI Logic（Gemini Developer API の無料枠）を使います。支払い方法を登録しない限り料金はかかりません。</p>
         <ol className="steps">
           <li><a href="https://console.firebase.google.com/project/pokesleep-training-sim/ailogic" target="_blank" rel="noreferrer">Firebase コンソールの AI Logic</a> を開く（左メニューの「AI」→「AI Logic」）</li>
           <li>「始める（Get started）」を押し、<b>Gemini Developer API</b> を選んで有効にする（請求先の登録は不要）</li>

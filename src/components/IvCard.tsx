@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { ivSnapshot, sameSnapshot, type IvEntry } from '../model';
-import { TYPE_LABEL } from '../data/types';
 import { POKEMON } from '../data/pokemon';
 import { repickSpecies } from '../lib/screenshot';
 import { evolutionTargets } from '../data/evolution';
@@ -11,21 +10,8 @@ import {
 } from '../lib/expect';
 import { INGREDIENT_EMOJI } from '../data/expectLabels';
 import { Icon } from './Icon';
-import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 import { PokemonPicker } from './PokemonPicker';
-
-interface Props {
-  result: IvResult;
-  /** 「個体を直す」で来たときは入力欄から見せる */
-  startInput?: boolean;
-  onChange: (patch: Partial<IvEntry>) => void;
-  onRemove: () => void;
-  onDuplicate: () => void;
-  /** 育成リストに入っているか */
-  inTraining: boolean;
-  onSendToTraining: () => void;
-}
 
 export const f0 = (n: number) => Math.round(n).toLocaleString('ja-JP');
 export const f1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -74,7 +60,7 @@ export const fSec = (sec: number) => {
 const sign = (d: number, f: (n: number) => string) => (f(Math.abs(d)) === f(0) ? '±0' : d > 0 ? '+' + f(d) : d < 0 ? '−' + f(-d) : '±0');
 
 /** 現在Lvと目標Lvを1つの表で並べる（スマホでも横に収まるように） */
-function IvCompare({ cur, tgt, pokemon }: { cur: LevelResult; tgt: LevelResult | null; pokemon: string }) {
+function IvCompare({ cur, tgt, pokemon, trial }: { cur: LevelResult; tgt: LevelResult | null; pokemon: string; trial?: boolean }) {
   const evolved = !!tgt && tgt.pokemon !== pokemon;
   const cols = tgt ? [cur, tgt] : [cur];
   const skillSub = (r: LevelResult) =>
@@ -92,7 +78,7 @@ function IvCompare({ cur, tgt, pokemon }: { cur: LevelResult; tgt: LevelResult |
         <tr>
           <th />
           <th>現在 Lv{cur.level}<small>スキルLv{cur.skillLevel}</small></th>
-          {tgt && <th>目標 Lv{tgt.level}{evolved && <small className="evo">{tgt.name}</small>}<small>スキルLv{tgt.skillLevel}</small></th>}
+          {tgt && <th>{trial ? 'お試し' : '目標'} Lv{tgt.level}{evolved && <small className="evo">{tgt.name}</small>}<small>スキルLv{tgt.skillLevel}</small></th>}
           {tgt && <th>差</th>}
         </tr>
       </thead>
@@ -130,98 +116,62 @@ function IvHero({ cur, tgt }: { cur: LevelResult; tgt: LevelResult | null }) {
   );
 }
 
-type Pane = 'result' | 'input';
-/** 最後に選んだ表示。隣のポケモンへ移っても同じ表示のままにする */
-let lastPane: Pane = 'result';
+/** 期待値: 現在Lvと目標Lv（お試し中はそのLv）の比較 */
+export function IvResultPane({ result, trial }: { result: IvResult; trial?: boolean }) {
+  const e = result.entry;
+  return (
+    <>
+      {result.ok && result.current && <IvHero cur={result.current} tgt={result.target !== result.current ? result.target : null} />}
+      {result.ok && result.current ? (
+        <IvCompare cur={result.current} tgt={result.target !== result.current ? result.target : null} pokemon={e.pokemon} trial={trial} />
+      ) : (
+        <div className="entry-result warn">{result.error}</div>
+      )}
+    </>
+  );
+}
 
-export function IvCard({ result, startInput, onChange, onRemove, onDuplicate, inTraining, onSendToTraining }: Props) {
+/** スクショから読み取った内容の確認 */
+export function IvCheckBox({ result, onChange }: { result: IvResult; onChange: (patch: Partial<IvEntry>) => void }) {
+  const e = result.entry;
+  if (!e.check) return null;
+  return (
+    <div className="check-box">
+      <b>スクショから読み取りました。内容を確認してください。</b>
+      {e.check.length > 0 && <ul>{e.check.map((c, i) => <li key={i}>{c}</li>)}</ul>}
+      <span className="num-label">ポケモン: <b>{result.name}</b>（違う場合は選び直し）</span>
+      {!!e.shot?.candidates.length && (
+        <div className="cand-row" role="group" aria-label="スキルと食材から見た候補">
+          {e.shot.candidates.map((k) => (
+            <button key={k} type="button" className={k === e.pokemon ? 'on' : ''} aria-pressed={k === e.pokemon} onClick={() => onChange(repickSpecies(e, k))}>{jaName(k)}</button>
+          ))}
+        </div>
+      )}
+      <PokemonPicker inline placeholder="名前で検索（例: くわがのん）" onPick={(key) => onChange(repickSpecies(e, key))} />
+      {e.shot?.summary && <details><summary>AIが読み取った内容</summary><span className="muted">{e.shot.summary}</span></details>}
+      <button type="button" className="btn" onClick={() => onChange({ check: undefined, shot: undefined, base: ivSnapshot(e) })}>確認OK</button>
+    </div>
+  );
+}
+
+interface InputProps {
+  result: IvResult;
+  onChange: (patch: Partial<IvEntry>) => void;
+  onRemove: () => void;
+  onDuplicate: () => void;
+}
+
+/** 個体の入力欄 */
+export function IvInputPane({ result, onChange, onRemove, onDuplicate }: InputProps) {
   const e = result.entry;
   const p = pokemonInfo(e.pokemon);
-  // スマホだけ「結果／入力」を切り替える（PCは両方出す）。まだサブスキルを入れていない個体は入力から
-  const [pane, setPane] = useState<Pane>(() => (startInput || e.check || e.subSkills.every((x) => !x) ? 'input' : lastPane));
-  const choosePane = (p: Pane) => { lastPane = p; setPane(p); };
   const [editSpecies, setEditSpecies] = useState(false);
   const maxSkill = maxSkillLevel(e.pokemon);
   const pd = POKEMON.find((x) => x.key === e.pokemon);
   const evoTargets = pd ? evolutionTargets(pd).filter((t) => pokemonInfo(t.target.key)) : [];
-  const typeName = result.type ? TYPE_LABEL[result.type] : '';
   const changed = !!e.base && !sameSnapshot(e.base, ivSnapshot(e));
-
   return (
-    <div className="card entry">
-      <div className="entry-head">
-        <Moon type={result.type} size={40} />
-        <div className="who">
-          <strong>{result.name}</strong>
-          <span className="muted">{[e.memo, result.specialty, typeName].filter(Boolean).join('・')}</span>
-        </div>
-        <div className="entry-tools">
-          <button type="button" className="icon" onClick={() => setEditSpecies((v) => !v)} aria-label="ポケモンを変更" title="ポケモンを変更"><Icon name="edit" /></button>
-          <button type="button" className="icon" onClick={onDuplicate} aria-label="複製" title="複製"><Icon name="copy" /></button>
-          <button type="button" className="icon danger" onClick={onRemove} aria-label="削除" title="削除"><Icon name="trash" /></button>
-          <button type="button" className="icon" onClick={() => onChange({ collapsed: true })} aria-label="閉じる" title="閉じる"><Icon name="close" /></button>
-        </div>
-      </div>
-
-      {editSpecies && !e.check && (
-        <div className="check-box">
-          <span className="num-label">ポケモンを変更（性格・サブスキルなどはそのまま）</span>
-          <PokemonPicker inline placeholder="名前で検索（例: くわがのん）" onPick={(key) => { onChange(repickSpecies(e, key)); setEditSpecies(false); }} />
-          <button type="button" className="btn" onClick={() => setEditSpecies(false)}>閉じる</button>
-        </div>
-      )}
-
-      {e.check && (
-        <div className="check-box">
-          <b>スクショから読み取りました。内容を確認してください。</b>
-          {e.check.length > 0 && <ul>{e.check.map((c, i) => <li key={i}>{c}</li>)}</ul>}
-          <span className="num-label">ポケモン: <b>{result.name}</b>（違う場合は選び直し）</span>
-          {!!e.shot?.candidates.length && (
-            <div className="cand-row" role="group" aria-label="スキルと食材から見た候補">
-              {e.shot.candidates.map((k) => (
-                <button key={k} type="button" className={k === e.pokemon ? 'on' : ''} aria-pressed={k === e.pokemon} onClick={() => onChange(repickSpecies(e, k))}>{jaName(k)}</button>
-              ))}
-            </div>
-          )}
-          <PokemonPicker inline placeholder="名前で検索（例: くわがのん）" onPick={(key) => onChange(repickSpecies(e, key))} />
-          {e.shot?.summary && <details><summary>AIが読み取った内容</summary><span className="muted">{e.shot.summary}</span></details>}
-          <button type="button" className="btn" onClick={() => onChange({ check: undefined, shot: undefined, base: ivSnapshot(e) })}>確認OK</button>
-        </div>
-      )}
-
-      <div className="seg pane-seg">
-        <button type="button" className={pane === 'result' ? 'on' : ''} aria-pressed={pane === 'result'} onClick={() => choosePane('result')}>結果</button>
-        <button type="button" className={pane === 'input' ? 'on' : ''} aria-pressed={pane === 'input'} onClick={() => choosePane('input')}>入力</button>
-      </div>
-
-      <div className={'pane' + (pane === 'result' ? ' active' : '')}>
-      {result.ok && result.current && <IvHero cur={result.current} tgt={result.target !== result.current ? result.target : null} />}
-      {result.ok && result.current ? (
-        <IvCompare cur={result.current} tgt={result.target !== result.current ? result.target : null} pokemon={e.pokemon} />
-      ) : (
-        <div className="entry-result warn">{result.error}</div>
-      )}
-
-      <div className="base-row">
-        {!e.base ? (
-          <>
-            <span className="muted small-note">今の内容を「登録時の内容」として残すと、あとで試しに変えても戻せます</span>
-            <button type="button" className="btn small" onClick={() => onChange({ base: ivSnapshot(e) })}>この内容で登録</button>
-          </>
-        ) : changed ? (
-          <>
-            <span className="small-note">登録時から変更中（登録時 Lv{e.base.currentLv}・スキルLv{e.base.skillLevel}）</span>
-            <button type="button" className="btn small ghost" onClick={() => onChange({ ...e.base!, subSkills: [...e.base!.subSkills] })}>↺ 登録時に戻す</button>
-            <button type="button" className="btn small" onClick={() => onChange({ base: ivSnapshot(e) })}>今の内容で登録し直す</button>
-          </>
-        ) : (
-          <span className="muted small-note">✓ 登録時の内容のままです</span>
-        )}
-      </div>
-
-      </div>
-
-      <div className={'pane' + (pane === 'input' ? ' active' : '')}>
+    <>
       <div className="entry-grid">
         <NumberInput label="現在Lv" value={e.currentLv} min={1} max={MAX_LEVEL}
           onChange={(v) => onChange({ currentLv: v ?? 1, targetLv: Math.max(e.targetLv, v ?? 1) })} />
@@ -302,11 +252,36 @@ export function IvCard({ result, startInput, onChange, onRemove, onDuplicate, in
       </div>
 
       <input className="memo" placeholder="メモ" value={e.memo} onChange={(ev) => onChange({ memo: ev.target.value })} />
-      <div className="send-row">
-        {inTraining && <span className="muted small-note">育成リストに入っています</span>}
-        <button type="button" className="btn ghost send-btn" onClick={onSendToTraining}>{inTraining ? 'もう一度 育成リストへ送る' : '→ 育成リストへ送る'}</button>
+
+      <div className="base-row">
+        {!e.base ? (
+          <>
+            <span className="muted small-note">今の内容を「登録時の内容」として残すと、あとで試しに変えても戻せます</span>
+            <button type="button" className="btn small" onClick={() => onChange({ base: ivSnapshot(e) })}>この内容で登録</button>
+          </>
+        ) : changed ? (
+          <>
+            <span className="small-note">登録時から変更中（登録時 Lv{e.base.currentLv}・スキルLv{e.base.skillLevel}）</span>
+            <button type="button" className="btn small ghost" onClick={() => onChange({ ...e.base!, subSkills: [...e.base!.subSkills] })}>↺ 登録時に戻す</button>
+            <button type="button" className="btn small" onClick={() => onChange({ base: ivSnapshot(e) })}>今の内容で登録し直す</button>
+          </>
+        ) : (
+          <span className="muted small-note">✓ 登録時の内容のままです</span>
+        )}
       </div>
+
+      <div className="entry-tools input-tools">
+        <button type="button" className="btn ghost" aria-expanded={editSpecies} onClick={() => setEditSpecies((v) => !v)}><Icon name="edit" />ポケモンを変更</button>
+        <button type="button" className="btn ghost" onClick={onDuplicate}><Icon name="copy" />複製</button>
+        <button type="button" className="btn ghost warn" onClick={onRemove}><Icon name="trash" />削除</button>
       </div>
-    </div>
+      {editSpecies && !e.check && (
+        <div className="check-box">
+          <span className="num-label">ポケモンを変更（性格・サブスキルなどはそのまま）</span>
+          <PokemonPicker inline placeholder="名前で検索（例: くわがのん）" onPick={(key) => { onChange(repickSpecies(e, key)); setEditSpecies(false); }} />
+          <button type="button" className="btn" onClick={() => setEditSpecies(false)}>閉じる</button>
+        </div>
+      )}
+    </>
   );
 }
