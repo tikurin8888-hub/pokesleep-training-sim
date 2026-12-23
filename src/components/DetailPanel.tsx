@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Icon } from './Icon';
 
 type Item = { id: string; name: string };
@@ -30,6 +30,13 @@ export function DetailPanel({ open, active, label, hint, items, currentId, onSel
     setTall(currentId !== null);
   }
   const step = (id: string) => { setShownId(id); onSelect(id); };
+  // 別のポケモンに変わったら一番上から見せる。スクロールするのはPCでは列全体、スマホでは中身だけ
+  const panelRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    panelRef.current?.scrollTo(0, 0);
+    bodyRef.current?.scrollTo(0, 0);
+  }, [currentId]);
   const startY = useRef<number | null>(null);
   const swiped = useRef(false);
   const idx = items.findIndex((x) => x.id === currentId);
@@ -56,7 +63,7 @@ export function DetailPanel({ open, active, label, hint, items, currentId, onSel
   };
 
   return (
-    <aside className={'col-detail' + (open ? ' open' : '') + (active ? ' active' : '') + (tall ? ' tall' : '')} aria-label={label}>
+    <aside ref={panelRef} className={'col-detail' + (open ? ' open' : '') + (active ? ' active' : '') + (tall ? ' tall' : '')} aria-label={label}>
       {open ? (
         <>
           <div className="sheet-bar">
@@ -69,7 +76,7 @@ export function DetailPanel({ open, active, label, hint, items, currentId, onSel
               <span>{next?.name}</span><Icon name="next" />
             </button>
           </div>
-          <div className="detail-body">{children}</div>
+          <div className="detail-body" ref={bodyRef}>{children}</div>
         </>
       ) : <p className="muted box-hint">{hint}</p>}
     </aside>
