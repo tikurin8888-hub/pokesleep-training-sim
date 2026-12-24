@@ -1,0 +1,288 @@
+import { useMemo, useState } from 'react';
+import { newIvEntry, registerIv, type AppData, type Entry, type IvEntry, type SelectSettings } from '../model';
+import { evolutionTargets, getPokemon } from '../data/evolution';
+import { NATURE_LIST, computeIv, defaultSkillLevel, jaName, pokemonInfo } from '../lib/expect';
+import { evaluate, type Evaluation } from '../lib/select';
+import { RANK_LEVELS, compareEvals, finalForm, groupVerdict, pickGroups, rarestOf, type GroupVerdict, type PickGroup } from '../lib/rank';
+import { sendIvToTraining, type ExpMode } from '../lib/compute';
+import { AddRow } from './AddRow';
+import { SubTags } from './CompareTable';
+import { DetailPanel, revealTile } from './DetailPanel';
+import { Icon } from './Icon';
+import { IvSheet } from './IvSheet';
+import { GRADE, ROLE_JA, TileScore, fOneIn, fTop, godOf, useHeavy } from './Judge';
+import { Moon } from './Moon';
+
+interface Props {
+  data: AppData;
+  update: (fn: (d: AppData) => AppData) => void;
+  expMode: ExpMode;
+  onPatchEntry: (id: string, p: Partial<Entry>) => void;
+  /** ボックスを開く。id を渡すとその個体を開いておく */
+  onOpenBox: (id?: string) => void;
+  onOpenPlan: () => void;
+}
+
+/** 直前の登録・見送り。タブを移っても元に戻せるように覚えておく */
+interface Action { text: string; registered: string[]; removed: IvEntry[]; to?: 'box' | 'plan' }
+let lastAction: Action | null = null;
+
+const NATURE_LABEL = Object.fromEntries(NATURE_LIST.map((n) => [n.key, n.label]));
+
+interface RankRow { entry: IvEntry; owned: boolean; ev: Evaluation | null; failed: boolean }
+
+/** 捕まえたポケモンを入れて、同じ系統どうしの順位を見ながら、登録するか見送るかを決める */
+export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpenPlan }: Props) {
+  const s = data.expect;
+  const sel = data.select;
+  const lv = sel.rankLv;
+  const [action, setActionState] = useState<Action | null>(lastAction);
+  const setAction = (a: Action | null) => { lastAction = a; setActionState(a); };
+
+  const setIv = (fn: (es: IvEntry[]) => IvEntry[]) => update((d) => ({ ...d, ivEntries: fn(d.ivEntries) }));
+  const patch = (id: string, p: Partial<IvEntry>) => setIv((es) => es.map((e) => (e.id === id ? { ...e, ...p } : e)));
+  const setSel = (p: Partial<SelectSettings>) => update((d) => ({ ...d, select: { ...d.select, ...p } }));
+  const setLv = (v: number) => update((d) => ({
+    ...d,
+    select: { ...d.select, rankLv: v },
+    ivEntries: d.ivEntries.map((e) => (e.candidate ? { ...e, targetLv: Math.max(v, e.currentLv) } : e)),
+  }));
+
+  // ---- 順位: 全員を同じLv・進化後にそろえて比べる
+  const groups = useMemo(() => pickGroups(data.ivEntries, lv), [data.ivEntries, lv]);
+  const forms = useMemo(() => groups.flatMap((g) => g.forms), [groups]);
+  const heavy = useHeavy(forms, s);
+  const ranked = useMemo(() => groups.map((g) => {
+    const byId = new Map([...g.candidates, ...g.owned].map((e) => [e.id, e]));
+    let waiting = 0;
+    const rows = g.forms.map((form): RankRow => {
+      const d = heavy.get(form.id);
+      const fresh = !!d && d.entry === form && d.expect === s;
+      if (!fresh) waiting++;
+      const entry = byId.get(form.id)!;
+      return { entry, owned: !entry.candidate, ev: d?.heavy ? evaluate(form, d.heavy, sel) : null, failed: fresh && !d.heavy };
+    });
+    rows.sort((a, b) => (a.ev && b.ev ? compareEvals(a.ev, b.ev) : Number(!a.ev) - Number(!b.ev)));
+    const verdict = waiting > 0 ? null : groupVerdict(rows.flatMap((r) => (r.ev ? [{ id: r.entry.id, owned: r.owned, ev: r.ev }] : [])));
+    return { group: g, rows, waiting, verdict };
+  }), [groups, heavy, s, sel]);
+
+  // ---- 開いている個体
+  const flat = ranked.flatMap((g) => g.rows.filter((r) => !r.owned).map((r) => r.entry));
+  const selected = flat.find((e) => !e.collapsed) ?? null;
+  const select = (id: string | null) => setIv((es) => es.map((e) => ({ ...e, collapsed: e.id !== id })));
+  const result = useMemo(() => (selected ? computeIv(selected, s) : null), [selected, s]);
+  const one = useMemo(() => (selected ? [selected] : []), [selected]);
+  const done = useHeavy(one, s).get(selected?.id ?? '');
+  const fresh = !!done && done.entry === selected && done.expect === s;
+
+  // ---- 追加
+  const make = (iv: IvEntry): IvEntry => ({ ...iv, candidate: true, evolveTo: finalForm(iv.pokemon), targetLv: Math.max(lv, iv.currentLv) });
+  const push = (iv: IvEntry, open: boolean) => setIv((es) => [...es.map((e) => ({ ...e, collapsed: true })), { ...make(iv), collapsed: !open }]);
+  const add = (key: string) => push(newIvEntry(key, { skillLevel: defaultSkillLevel(key) }), true);
+
+  // ---- 登録・見送り
+  const decide = (registered: string[], removed: string[], text: string) => {
+    setAction({ text, registered, removed: data.ivEntries.filter((e) => removed.includes(e.id)), to: registered.length > 0 ? 'box' : undefined });
+    setIv((es) => es
+      .filter((e) => !removed.includes(e.id))
+      .map((e) => (registered.includes(e.id) ? { ...registerIv(e), collapsed: true } : removed.length + registered.length > 1 ? { ...e, collapsed: true } : e)));
+  };
+  const register = (e: IvEntry) => decide([e.id], [], `${jaName(e.pokemon)}をボックスに登録しました`);
+  const pass = (e: IvEntry) => decide([], [e.id], `${jaName(e.pokemon)}を見送りました`);
+  const undo = () => {
+    if (!action) return;
+    setIv((es) => [
+      // 登録したあと育成リストに入れた子は、登録したままにする
+      ...es.map((e) => (action.registered.includes(e.id) && !data.entries.some((t) => t.fromIv === e.id) ? { ...e, candidate: true } : e)),
+      ...action.removed.filter((r) => !es.some((e) => e.id === r.id)).map((e) => ({ ...e, collapsed: true })),
+    ]);
+    setAction(null);
+  };
+
+  return (
+    <main className="layout pick-layout">
+      <div className="col-main">
+        <section className="view-list active">
+          <h2 className="list-title">厳選 <small>捕まえた子を入れて順位を見る。良い子だけボックスに登録</small></h2>
+          <AddRow onPick={add} onShot={(iv, total) => push(iv, total === 1)} />
+          {action && (
+            <div className="card act-bar" role="status">
+              <span>{action.text}</span>
+              {action.to === 'box' && <button type="button" className="link" onClick={() => onOpenBox(action.registered[0])}>ボックスで見る</button>}
+              {action.to === 'plan' && <button type="button" className="link" onClick={onOpenPlan}>育成計画を見る</button>}
+              {action.to !== 'plan' && <button type="button" className="link" onClick={undo}>元に戻す</button>}
+              <button type="button" className="icon" aria-label="お知らせを閉じる" onClick={() => setAction(null)}><Icon name="close" /></button>
+            </div>
+          )}
+          {ranked.length > 0 ? (
+            <>
+              <div className="rank-lv">
+                <span className="muted small-note">比べるLv</span>
+                <div className="seg small">
+                  {RANK_LEVELS.map((x) => <button key={x} type="button" className={lv === x ? 'on' : ''} aria-pressed={lv === x} onClick={() => setLv(x)}>{x}</button>)}
+                </div>
+              </div>
+              {ranked.map((g) => (
+                <GroupCard key={g.group.family} {...g} openId={selected?.id ?? null}
+                  onOpen={(e, el) => {
+                    if (!e.candidate) onOpenBox(e.id);
+                    else { select(e.id === selected?.id ? null : e.id); if (e.id !== selected?.id) revealTile(el); }
+                  }}
+                  onAdd={add} onRegister={register} onPass={pass}
+                  onEvolve={(to) => { const ids = g.group.candidates.map((e) => e.id); setIv((es) => es.map((e) => (ids.includes(e.id) && e.pokemon !== to ? { ...e, evolveTo: to } : e))); }}
+                  onTakeBest={(id) => {
+                    const rest = g.group.candidates.filter((e) => e.id !== id).map((e) => e.id);
+                    decide([id], rest, `${jaName(g.group.candidates.find((e) => e.id === id)!.pokemon)}を登録し、ほか${rest.length}匹を見送りました`);
+                  }}
+                  onPassAll={() => decide([], g.group.candidates.map((e) => e.id), `${g.group.candidates.length}匹を見送りました`)}
+                />
+              ))}
+              <p className="note rank-note">全員をLv{lv}・進化後にそろえ、素質だけで比べています（リボンと、たねで上げたスキルLvは除く）。順位は、役割と総合力のうち、もっと良い子に会いにくいほうで決めます。</p>
+            </>
+          ) : (
+            <ol className="steps muted">
+              <li>捕まえたポケモンを、上の欄に名前かスクショで入れる（同じポケモンを何匹でも）</li>
+              <li>順位と「登録」「全部見送り」の目安を見る</li>
+              <li>良い子だけボックスに登録し、期待値とアメを見て育成計画へ</li>
+            </ol>
+          )}
+        </section>
+      </div>
+      <DetailPanel open={!!selected} active label="選んだ個体の詳細" hint="ポケモンを選ぶと、ここに判定・期待値・アメと入力欄が出ます。"
+        items={flat.map((e) => ({ id: e.id, name: jaName(e.pokemon) }))} currentId={selected?.id ?? null} onSelect={select}>
+        {selected && result && (
+          <IvSheet
+            key={selected.id}
+            data={data}
+            result={result}
+            ev={done?.heavy ? evaluate(selected, done.heavy, sel) : null}
+            done={done}
+            fresh={fresh}
+            failed={fresh && !done.heavy}
+            setSel={setSel}
+            expMode={expMode}
+            onChange={(p) => patch(selected.id, p)}
+            onPatchEntry={onPatchEntry}
+            onSendToTraining={(iv, draft) => {
+              update((d) => {
+                const ivEntries = d.ivEntries.map((e) => (e.id === iv.id ? registerIv({ ...e, targetLv: iv.targetLv }) : e));
+                return sendIvToTraining({ ...d, ivEntries }, iv, draft);
+              });
+              setAction({ text: `${jaName(iv.pokemon)}を登録し、育成リストに入れました`, registered: [iv.id], removed: [], to: 'plan' });
+            }}
+            onOpenPlan={onOpenPlan}
+            onClose={() => select(null)}
+            onRemove={() => pass(selected)}
+            onDuplicate={() => push({ ...selected, id: newIvEntry(selected.pokemon).id }, true)}
+            onRegister={() => register(selected)}
+          />
+        )}
+      </DetailPanel>
+    </main>
+  );
+}
+
+function verdictText(v: GroupVerdict, count: number): { title: string; body: string } {
+  const n = `${v.rank + 1}位`;
+  const chance = rarestOf(v.best.ev);
+  const odds = Number.isFinite(chance) ? `1割以上良い子は${fOneIn(chance)}です。` : '1割以上良い子は、ほぼいません。';
+  const who = count > 1 ? `いちばん良い${n}の子でも、` : 'この子より';
+  if (v.kind === 'pass') {
+    return { title: count > 1 ? '全部見送ってよい' : '見送ってよい', body: `${who}${odds}もっと良い子を待つほうが得です。` };
+  }
+  if (v.kind === 'owned') return { title: '見送ってよい', body: `ボックスに、もっと良い子がいます。2匹目として育てるなら${n}の子です。` };
+  const than = v.beatsOwned ? 'ボックスの子より上です。' : '';
+  const close = v.closeRank !== null ? `${v.closeRank + 1}位の子とはほぼ互角なので、好みで選んで大丈夫です。` : '';
+  const role = ROLE_JA[v.best.ev.specialty];
+  const other = v.otherRank !== null && !close ? `決め手は${v.by === 'total' ? '総合力' : role}です。${v.by === 'total' ? role : '総合力'}で選ぶなら${v.otherRank + 1}位の子です。` : '';
+  return v.best.ev.grade === 'stop'
+    ? { title: `${n}を登録（厳選は終了）`, body: `${than}この子より${odds}${close}${other}` }
+    : { title: `${n}を登録（妥協）`, body: `${than}当面はこの子で十分です。この子より${odds}${close}${other}` };
+}
+
+interface GroupProps {
+  group: PickGroup; rows: RankRow[]; waiting: number; verdict: GroupVerdict | null; openId: string | null;
+  onOpen: (e: IvEntry, el: HTMLElement) => void;
+  onAdd: (key: string) => void;
+  onRegister: (e: IvEntry) => void;
+  onPass: (e: IvEntry) => void;
+  onEvolve: (to: string) => void;
+  onTakeBest: (id: string) => void;
+  onPassAll: () => void;
+}
+
+/** 同じ系統の順位と、採用か見送りかの目安 */
+function GroupCard({ group, rows, waiting, verdict, openId, onOpen, onAdd, onRegister, onPass, onEvolve, onTakeBest, onPassAll }: GroupProps) {
+  const { candidates } = group;
+  const first = candidates[0];
+  const aims = [...new Set(candidates.map((e) => e.evolveTo || e.pokemon))];
+  const base = getPokemon(first.pokemon);
+  const finals = base ? evolutionTargets(base).map((t) => t.target).filter((t) => t.evoLeft === 0 && pokemonInfo(t.key)) : [];
+  const text = verdict && verdictText(verdict, candidates.length);
+  // 役割・総合がいちばん高い子に印を付ける（比べる相手がいるときだけ）
+  const evs = rows.flatMap((r) => (r.ev ? [r.ev] : []));
+  const sameRole = new Set(evs.map((ev) => (ev.specialty === 'ing' ? ev.main?.name : ev.specialty))).size === 1;
+  const roleVal = (ev: Evaluation) => (ev.specialty === 'ing' ? ev.main?.meals ?? 0 : godOf(ev));
+  const topRole = evs.length > 1 && sameRole ? Math.max(...evs.map(roleVal)) : Infinity;
+  const topTotal = evs.length > 1 ? Math.max(...evs.map((ev) => ev.result.total)) : Infinity;
+  const missing = rows.some((r) => !r.owned && r.ev?.missingSubs);
+  const unchecked = rows.some((r) => !r.owned && r.entry.check);
+
+  return (
+    <section className="card rank-card active">
+      <div className="rank-head">
+        <strong>{aims.map(jaName).join('・')}</strong>
+        <span className="muted small-note">{candidates.length}匹{group.owned.length > 0 ? `＋ボックス${group.owned.length}匹` : ''}</span>
+        <button type="button" className="btn ghost small" onClick={() => onAdd(candidates[candidates.length - 1].pokemon)}>もう1匹追加</button>
+      </div>
+      {finals.length > 1 && (
+        <label className="sel rank-evo">
+          <span className="num-label">進化先（全員に反映）</span>
+          <select value={aims.length === 1 ? aims[0] : ''} onChange={(ev) => onEvolve(ev.target.value)}>
+            {(aims.length > 1 || !finals.some((f) => f.key === aims[0])) && <option value={aims.length === 1 ? aims[0] : ''} disabled>{aims.length > 1 ? 'それぞれ' : jaName(aims[0])}</option>}
+            {finals.map((f) => <option key={f.key} value={f.key}>{f.name}</option>)}
+          </select>
+        </label>
+      )}
+      <div className={'rank-verdict' + (verdict ? ` k-${verdict.kind} g-${verdict.best.ev.grade}` : '')} aria-live="polite">
+        {text ? <><b>{text.title}</b><p>{text.body}</p></> : <p className="muted">{waiting > 0 ? '順位を計算中…' : '期待値データがまだないため、比べられません。'}</p>}
+        {missing && <p className="warn small-note">サブスキルが未入力の子は、低めに出ます。</p>}
+        {unchecked && <p className="warn small-note">「要確認」の子は、読み取った内容を確かめてから決めてください。</p>}
+        {verdict?.kind === 'take' && candidates.length > 1 && (
+          <button type="button" className="btn" onClick={() => onTakeBest(verdict.best.id)}>{verdict.rank + 1}位を登録して、ほかは見送る</button>
+        )}
+        {verdict && verdict.kind !== 'take' && candidates.length > 1 && (
+          <button type="button" className="btn" onClick={onPassAll}>{candidates.length}匹とも見送る</button>
+        )}
+      </div>
+      <ol className="rank-list">
+        {rows.map(({ entry: e, owned, ev, failed }, i) => (
+          <li key={e.id} className={'rank-row' + (e.id === openId ? ' on' : '') + (owned ? ' owned' : '')}>
+            <button type="button" className="rank-main" aria-expanded={owned ? undefined : e.id === openId} onClick={(x) => onOpen(e, x.currentTarget)}>
+              <span className="rank-no">{ev ? <><b>{i + 1}</b>位</> : '—'}</span>
+              <Moon type={pokemonInfo(e.evolveTo || e.pokemon)?.type} ratio={ev ? godOf(ev) / 100 : 0} size={40} badge={ev ? GRADE[ev.grade].mark : null} badgeClass={ev ? 'g-' + ev.grade : ''} />
+              <span className="rank-who">
+                <span><b>{jaName(e.pokemon)}</b> <small className="muted">Lv{e.currentLv}{e.memo ? `・${e.memo}` : ''}</small>{owned && <small className="rank-owned">ボックス</small>}{e.check && <small className="warn"> 要確認</small>}</span>
+                <small className="muted">{NATURE_LABEL[e.nature] ?? e.nature}</small>
+              </span>
+              {ev ? (
+                <span className="rank-score">
+                  <span className={roleVal(ev) === topRole ? 'best' : ''} title={roleVal(ev) === topRole ? `${ROLE_JA[ev.specialty]}がいちばん多い` : undefined}><TileScore ev={ev} /></span>
+                  <small className={ev.result.total === topTotal ? 'best' : ''} title={ev.result.total === topTotal ? '総合力がいちばん高い' : undefined}>総合 上位{fTop(ev.topPct)}</small>
+                </span>
+              ) : <span className="rank-score"><small>{failed ? 'データなし' : '計算中…'}</small></span>}
+            </button>
+            <div className="rank-act">
+              <SubTags subSkills={e.subSkills} lv={ev?.result.level ?? e.targetLv} />
+              {!owned && <>
+                <button type="button" className="btn ghost small" onClick={() => onPass(e)}>見送る</button>
+                <button type="button" className="btn ghost small reg" onClick={() => onRegister(e)}>登録</button>
+              </>}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}

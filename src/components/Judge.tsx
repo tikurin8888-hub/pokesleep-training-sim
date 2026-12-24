@@ -18,7 +18,7 @@ export const GRADE: Record<Grade, { mark: string; short: string; title: string; 
 };
 export const ROLE_JA = { ing: '食材', berry: 'きのみ', skill: 'スキル' } as const;
 /** 「約75匹に1匹」。細かい数字は誤差なので丸める */
-const fOneIn = (n: number) => (!Number.isFinite(n) ? 'ほぼいない' : n < 1.5 ? 'ほとんどの子' : `約${n < 20 ? Math.round(n) : n < 200 ? Math.round(n / 5) * 5 : Math.round(n / 50) * 50}匹に1匹`);
+export const fOneIn = (n: number) => (!Number.isFinite(n) ? 'ほぼいない' : n < 1.5 ? 'ほとんどの子' : `約${n < 20 ? Math.round(n) : n < 200 ? Math.round(n / 5) * 5 : Math.round(n / 50) * 50}匹に1匹`);
 /** 切り上げると「上位0%」にならない */
 export const fTop = (p: number) => (p < 1 ? '1%以内' : `${Math.round(p)}%`);
 /** 基準未満なのに四捨五入で基準ちょうどに見えないよう切り捨てる */

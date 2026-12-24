@@ -6,6 +6,20 @@ import { IngList, f0, f1 } from './IvCard';
 
 const NATURE_SHORT = Object.fromEntries(NATURE_LIST.map((n) => [n.key, n.label]));
 
+/** サブスキルの札。lv で開いていないものは薄くする */
+export function SubTags({ subSkills, lv }: { subSkills: (string | null)[]; lv: number }) {
+  return (
+    <span className="iv-subs">
+      {SUBSKILL_LEVELS.map((open, i) => {
+        const k = subSkills[i];
+        if (!k) return null;
+        const color = SUBSKILL_LIST.find((x) => x.key === k)?.color ?? 'white';
+        return <span key={open} className={'sub-tag sub-' + color + (lv < open ? ' locked' : '')} title={`Lv${open}`}>{SUBSKILL_SHORT[k] ?? k}</span>;
+      })}
+    </span>
+  );
+}
+
 /** 比較表の名前欄に出す個体の詳細（スキルLv・性格・サブスキル） */
 function IvDetail({ r }: { r: IvResult }) {
   const e = r.entry;
@@ -16,15 +30,7 @@ function IvDetail({ r }: { r: IvResult }) {
       <span>スキルLv{sk0}{sk1 !== sk0 ? `→${sk1}` : ''}</span>
       <span>{NATURE_SHORT[e.nature] ?? e.nature}</span>
       {(e.ribbon ?? 0) > 0 && <span>リボン {RIBBON_LABELS[e.ribbon ?? 0]}</span>}
-      <span className="iv-subs">
-        {SUBSKILL_LEVELS.map((lv, i) => {
-          const k = e.subSkills[i];
-          if (!k) return null;
-          const color = SUBSKILL_LIST.find((x) => x.key === k)?.color ?? 'white';
-          const locked = e.targetLv < lv;
-          return <span key={lv} className={'sub-tag sub-' + color + (locked ? ' locked' : '')} title={`Lv${lv}`}>{SUBSKILL_SHORT[k] ?? k}</span>;
-        })}
-      </span>
+      <SubTags subSkills={e.subSkills} lv={e.targetLv} />
     </span>
   );
 }

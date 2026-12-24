@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useViewScroll } from '../lib/useViewScroll';
-import { ivSnapshot, newIvEntry, syncEntriesFromIv, type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
+import { boxOf, ivSnapshot, newIvEntry, syncEntriesFromIv, type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
 import { POKEMON } from '../data/pokemon';
 import { defaultEvolutionTarget, getPokemon } from '../data/evolution';
 import { TYPE_COLOR } from '../data/types';
@@ -8,14 +8,13 @@ import { FIELDS, computeIv, defaultSkillLevel, favoriteBerries, jaName, pokemonI
 import { evaluate, gradeRank, type Grade } from '../lib/select';
 import { sendIvToTraining, type ExpMode } from '../lib/compute';
 import { saveNodeAsPng } from '../lib/saveImage';
-import { explainError, readScreenshot, toIvEntry } from '../lib/screenshot';
+import { AddRow } from './AddRow';
 import { CompareTable } from './CompareTable';
 import { DetailPanel, revealTile } from './DetailPanel';
 import { Icon } from './Icon';
 import { IvSheet } from './IvSheet';
 import { GRADE, TileScore, fPct, fTop, godOf, useHeavy } from './Judge';
 import { Moon } from './Moon';
-import { PokemonPicker } from './PokemonPicker';
 
 interface Props {
   data: AppData;
@@ -52,8 +51,9 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
   const setS = (p: Partial<ExpectSettings>) => update((d) => ({ ...d, expect: { ...d.expect, ...p } }));
   const setSel = (p: Partial<SelectSettings>) => update((d) => ({ ...d, select: { ...d.select, ...p } }));
 
-  const results = useMemo(() => data.ivEntries.map((e) => computeIv(e, s)), [data.ivEntries, s]);
-  const heavy = useHeavy(data.ivEntries, s);
+  const box = useMemo(() => boxOf(data.ivEntries), [data.ivEntries]);
+  const results = useMemo(() => box.map((e) => computeIv(e, s)), [box, s]);
+  const heavy = useHeavy(box, s);
   const rows = useMemo(() => {
     const list = results.map((result) => {
       const { entry } = result;
@@ -97,35 +97,6 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
     setShowImport(false);
   };
 
-  // ---- スクショ読み取り
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [reading, setReading] = useState<{ done: number; total: number; stage?: string } | null>(null);
-  const [readErrors, setReadErrors] = useState<string[]>([]);
-  const readFiles = async (files: File[]) => {
-    if (files.length === 0) return;
-    setReadErrors([]);
-    setReading({ done: 0, total: files.length });
-    const errors: string[] = [];
-    for (let i = 0; i < files.length; i++) {
-      try {
-        const r = await readScreenshot(files[i], (stage) => setReading({ done: i, total: files.length, stage }));
-        if (!r.speciesName && !(r.mainSkill && r.nature)) {
-          errors.push(`${files[i].name}: ポケモンの詳細画面として読み取れませんでした`);
-        } else {
-          const { entry, warnings } = toIvEntry(r);
-          setIv((es) => [...es.map((e) => ({ ...e, collapsed: true })), (() => { const ne = newIvEntry(entry.pokemon, { ...entry, check: warnings }); return { ...ne, base: ivSnapshot(ne) }; })()]);
-        }
-      } catch (err) {
-        errors.push(`${files[i].name}: ${explainError(err)}`);
-        if (/無料枠|有効になっていない|未設定|App Check/.test(errors[errors.length - 1])) break;
-      }
-      setReading({ done: i + 1, total: files.length });
-    }
-    setReadErrors(errors);
-    setReading(null);
-    setView('list');
-  };
-
   const tableRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const saveImage = async () => {
@@ -140,28 +111,17 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
   return (
     <>
       <nav className="views">
-        <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>ボックス<small>{data.ivEntries.length}</small></button>
+        <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>ボックス<small>{box.length}</small></button>
         <button type="button" className={view === 'compare' ? 'on' : ''} onClick={() => setView('compare')}>比較リスト</button>
       </nav>
       <main className="layout">
         <div className="col-main">
           <section className={'view-list' + (view === 'list' ? ' active' : '')}>
             <h2 className="list-title">ボックス <small>目標Lv（進化させるなら進化後）で判定。輪の長さは神個体比</small></h2>
-            <div className="bulk add-row">
-              <PokemonPicker onPick={(key) => add(key)} />
-              <button type="button" className="shot-btn" disabled={!!reading} aria-label={reading ? undefined : 'スクショから追加（複数可）'} onClick={() => fileRef.current?.click()}>
-                <Icon name="camera" />{reading ? `読み取り中… ${reading.done}/${reading.total}${reading.stage ? `（${reading.stage}）` : ''}` : <span>スクショ<span className="long">から追加（複数可）</span></span>}
-              </button>
-              <input ref={fileRef} type="file" accept="image/*" multiple hidden
-                onChange={(ev) => { const fs = Array.from(ev.target.files ?? []); ev.target.value = ''; readFiles(fs); }} />
+            <AddRow onPick={add} onShotsDone={() => setView('list')}
+              onShot={(iv) => setIv((es) => [...es.map((e) => ({ ...e, collapsed: true })), { ...iv, base: ivSnapshot(iv) }])}>
               <button type="button" aria-label="育成リストから取り込む" title="育成リストから取り込む" aria-expanded={showImport} onClick={() => setShowImport((v) => !v)}><Icon name="import" /><span className="long">育成リストから取り込む{showImport ? ' ▲' : ' ▼'}</span></button>
-            </div>
-            {readErrors.length > 0 && (
-              <div className="card warn-box">
-                {readErrors.map((m, i) => <div key={i}>{m}</div>)}
-                <button type="button" className="link" onClick={() => setReadErrors([])}>閉じる</button>
-              </div>
-            )}
+            </AddRow>
             {showImport && (
               <div className="card import-list">
                 {data.entries.length === 0 ? <p className="muted">育成リストにポケモンがいません。</p> : (
@@ -170,7 +130,7 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
                     <ul>
                       {data.entries.map((t) => {
                         const p = POKEMON.find((x) => x.key === t.pokemon);
-                        const already = data.ivEntries.some((e) => e.pokemon === t.pokemon && e.currentLv === t.currentLv);
+                        const already = box.some((e) => e.pokemon === t.pokemon && e.currentLv === t.currentLv);
                         return (
                           <li key={t.id}>
                             {p && <span className="type-dot" style={{ background: TYPE_COLOR[p.type] }} />}
@@ -220,7 +180,7 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
                 </ul>
               </>
             )}
-            {rows.length === 0 && <p className="muted">上の欄にポケモン名を入れるか、スクショを選んで追加してください。育成リストからも取り込めます。</p>}
+            {rows.length === 0 && <p className="muted">捕まえた子は「厳選」で見比べて、良い子だけここに登録します。もう育てている子は、上の欄から直接入れられます。</p>}
           </section>
         </div>
 

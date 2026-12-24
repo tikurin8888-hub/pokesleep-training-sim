@@ -3,12 +3,15 @@ import { TYPE_LABEL } from '../data/types';
 import { defaultEvolutionTarget, evolutionTargets } from '../data/evolution';
 import { MAX_LEVEL, METHOD_INFO, NATURE_LABEL, expBetween, type CandyCounts } from '../lib/calc';
 import { EXP_MODE_LABEL, expModeText, fmt, type ExpMode, type Row } from '../lib/compute';
+import { gainText, type Gain } from '../lib/useGains';
 import { Icon } from './Icon';
 import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 
 interface Props {
   row: Row;
+  /** 1日の総合エナジーの伸び（ボックスの個体とつながっているとき） */
+  gain?: Gain;
   index: number;
   count: number;
   expMode: ExpMode;
@@ -144,7 +147,7 @@ export function CandyPlan({ row, expMode, incenseOnGsd, napTickets, onChange, fa
   );
 }
 
-export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets, onChange, onMove, onMoveTo, onRemove, onDuplicate, familyNames, onOpenBox }: Props) {
+export function EntryCard({ row, gain, index, count, expMode, incenseOnGsd, napTickets, onChange, onMove, onMoveTo, onRemove, onDuplicate, familyNames, onOpenBox }: Props) {
   const { entry: e, pokemon: p } = row;
   const typeName = p ? TYPE_LABEL[p.type] : '';
 
@@ -176,6 +179,10 @@ export function EntryCard({ row, index, count, expMode, incenseOnGsd, napTickets
           <button type="button" className="icon danger" onClick={onRemove} aria-label="削除" title="削除"><Icon name="trash" /></button>
         </div>
       </div>
+
+      {gain && (
+        <div className="gain-row"><span className="muted">期待値/日</span><span>{fmt(Math.round(gain.from))}</span><span className="muted">→</span><b>{fmt(Math.round(gain.to))}</b><b className="ok">{gainText(gain)}</b></div>
+      )}
 
       <CandyPlan {...{ row, expMode, incenseOnGsd, napTickets, onChange, familyNames }} />
 

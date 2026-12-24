@@ -253,7 +253,7 @@ export function IvInputPane({ result, onChange, onRemove, onDuplicate }: InputPr
 
       <input className="memo" placeholder="メモ" value={e.memo} onChange={(ev) => onChange({ memo: ev.target.value })} />
 
-      <div className="base-row">
+      {!e.candidate && <div className="base-row">
         {!e.base ? (
           <>
             <span className="muted small-note">今の内容を「登録時の内容」として残すと、あとで試しに変えても戻せます</span>
@@ -268,12 +268,12 @@ export function IvInputPane({ result, onChange, onRemove, onDuplicate }: InputPr
         ) : (
           <span className="muted small-note">✓ 登録時の内容のままです</span>
         )}
-      </div>
+      </div>}
 
       <div className="entry-tools input-tools">
         <button type="button" className="btn ghost" aria-expanded={editSpecies} onClick={() => setEditSpecies((v) => !v)}><Icon name="edit" />ポケモンを変更</button>
         <button type="button" className="btn ghost" onClick={onDuplicate}><Icon name="copy" />複製</button>
-        <button type="button" className="btn ghost warn" onClick={onRemove}><Icon name="trash" />削除</button>
+        {!e.candidate && <button type="button" className="btn ghost warn" onClick={onRemove}><Icon name="trash" />削除</button>}
       </div>
       {editSpecies && !e.check && (
         <div className="check-box">

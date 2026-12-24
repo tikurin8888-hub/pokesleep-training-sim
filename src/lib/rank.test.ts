@@ -1,0 +1,95 @@
+import { describe, expect, test } from 'vitest';
+import { boxOf, defaultExpectSettings, defaultSelectSettings, newIvEntry, registerIv, type IvEntry } from '../model';
+import { compareEvals, compareForm, finalForm, groupVerdict, pickGroups, type Ranked } from './rank';
+import { evaluate, heavySteps } from './select';
+
+const sel = defaultSelectSettings();
+const run = (e: IvEntry) => {
+  const g = heavySteps(e, defaultExpectSettings());
+  for (;;) { const r = g.next(); if (r.done) return evaluate(e, r.value, sel); }
+};
+const GOOD = ['Ingredient Finder M', 'Helping Speed M', 'Ingredient Finder S', null, null];
+const MID = ['Skill Trigger S', 'Ingredient Finder M', 'Helping Speed S', null, null];
+const BAD = ['Sleep EXP Bonus', 'Skill Trigger S', 'Dream Shard Bonus', null, null];
+const mk = (subSkills: (string | null)[], p: Partial<IvEntry> = {}) =>
+  newIvEntry('Bulbasaur', { candidate: true, evolveTo: 'Venusaur', nature: 'Quiet', subSkills, ...p });
+const bad = () => mk(BAD, { nature: 'Adamant', ingredient: 'ABC' });
+
+/** 画面と同じ手順で、1グループの順位と判断を出す */
+const judge = (ivs: IvEntry[], lv = 60) => {
+  const [g] = pickGroups(ivs, lv);
+  const ranked: Ranked[] = g.forms
+    .map((f) => ({ id: f.id, owned: g.owned.some((o) => o.id === f.id), ev: run(f) }))
+    .sort((a, b) => compareEvals(a.ev, b.ev));
+  return { ids: ranked.map((r) => r.id), v: groupVerdict(ranked)! };
+};
+
+describe('厳選のグループ分け', () => {
+  test('同じ系統をまとめ、ボックスの同じ系統だけを比較相手に入れる', () => {
+    const a = mk(GOOD), b = newIvEntry('Ivysaur', { candidate: true, evolveTo: 'Venusaur' }), c = newIvEntry('Pikachu', { candidate: true });
+    const owned = newIvEntry('Venusaur', { currentLv: 55 }), other = newIvEntry('Charizard');
+    const gs = pickGroups([owned, a, c, other, b], 60);
+    expect(gs.map((g) => g.candidates.map((e) => e.id))).toEqual([[a.id, b.id], [c.id]]);
+    expect(gs.map((g) => g.owned.map((e) => e.id))).toEqual([[owned.id], []]);
+    expect(pickGroups([owned, other], 60)).toEqual([]);
+  });
+  test('ボックスの子は、厳選中の子と同じ進化先で比べる', () => {
+    const cand = newIvEntry('Eevee', { candidate: true, evolveTo: 'Sylveon' });
+    const [g] = pickGroups([cand, newIvEntry('Eevee')], 60);
+    expect(g.forms.map((f) => f.evolveTo)).toEqual(['Sylveon', 'Sylveon']);
+    expect(finalForm('Bulbasaur')).toBe('Venusaur');
+    expect(finalForm('Venusaur')).toBeNull();
+  });
+});
+
+describe('素質だけの比較', () => {
+  test('Lv・リボン・たねで上げたスキルLvが違っても、同じ素質なら同じ評価', () => {
+    const subs = ['Skill Level Up S', 'Ingredient Finder M', 'Helping Speed M', null, null];
+    const fresh = run(compareForm(mk(subs, { currentLv: 5 }), 60, 'Venusaur'));
+    const grown = run(compareForm(newIvEntry('Venusaur', { currentLv: 64, nature: 'Quiet', subSkills: subs, ribbon: 4, skillLevel: 7 }), 60, null));
+    expect(fresh.result.level).toBe(60);
+    expect(grown.result.skillLevel).toBe(fresh.result.skillLevel);
+    expect(grown.result.total).toBeCloseTo(fresh.result.total, 6);
+    expect(compareEvals(fresh, grown)).toBe(0);
+  });
+});
+
+describe('順位と判断', () => {
+  test('良い順に並べ、1位を登録する', () => {
+    const a = bad(), b = mk(MID), c = mk(GOOD);
+    const { ids, v } = judge([a, b, c]);
+    expect(ids).toEqual([c.id, b.id, a.id]);
+    expect(v).toMatchObject({ kind: 'take', rank: 0, beatsOwned: null });
+    expect(v.best.id).toBe(c.id);
+    expect(v.best.ev.grade).toBe('stop');
+  });
+  test('いちばん良い子でも続行なら、全部見送り', () => {
+    const { v } = judge([bad(), bad()]);
+    expect(v.kind).toBe('pass');
+    expect(v.closeRank).toBe(1); // 同じ内容なので互角
+  });
+  test('1位の決め手が総合力で、食材なら別の子が良いときは、その順位も出す', () => {
+    const total = mk(GOOD, { ingredient: 'AAB' }), ing = mk(MID, { nature: 'Mild' });
+    const { ids, v } = judge([ing, total]);
+    expect(ids).toEqual([total.id, ing.id]);
+    expect(v).toMatchObject({ by: 'total', otherRank: 1 });
+    expect(judge([mk(GOOD), bad()]).v.otherRank).toBeNull();
+  });
+  test('ボックスにもっと良い子がいれば見送り、新しい子が上なら登録', () => {
+    const owned = (subSkills: (string | null)[]) => newIvEntry('Venusaur', { currentLv: 30, nature: 'Quiet', subSkills });
+    const best = owned(GOOD);
+    const lose = judge([best, mk(MID)]);
+    expect(lose.ids[0]).toBe(best.id);
+    expect(lose.v).toMatchObject({ kind: 'owned', rank: 1, beatsOwned: false });
+    expect(judge([owned(BAD), mk(GOOD)]).v).toMatchObject({ kind: 'take', rank: 0, beatsOwned: true });
+  });
+});
+
+test('登録すると厳選から外れてボックスに入り、その時点の内容が残る', () => {
+  const e = mk(GOOD);
+  expect(boxOf([e])).toEqual([]);
+  const r = registerIv(e);
+  expect(boxOf([r])).toEqual([r]);
+  expect('candidate' in r).toBe(false);
+  expect(r.base).toMatchObject({ pokemon: 'Bulbasaur', evolveTo: 'Venusaur', subSkills: GOOD });
+});

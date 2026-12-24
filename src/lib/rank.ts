@@ -1,0 +1,131 @@
+// 厳選中の個体を、同じ系統どうしで比べて順位を付ける
+import type { AppData, IvEntry } from '../model';
+import { defaultEvolutionTarget, evolutionTargets, getPokemon } from '../data/evolution';
+import SubSkill, { type SubSkillType } from '../vendor/nitoyon/util/SubSkill';
+import { candyFamily } from './compute';
+import { SUBSKILL_LEVELS, defaultSkillLevel, maxSkillLevel, pokemonInfo } from './expect';
+import { gradeRank, type Evaluation } from './select';
+
+/** 厳選で比べるLvの選択肢 */
+export const RANK_LEVELS = [30, 50, 60, 70];
+
+/** 期待値データがある最終進化の姿。進化しないなら null */
+export function finalForm(key: string): string | null {
+  const p = getPokemon(key);
+  const to = p ? defaultEvolutionTarget(p) : null;
+  return to && pokemonInfo(to) ? to : null;
+}
+
+const canEvolveTo = (key: string, to: string) => {
+  const p = getPokemon(key);
+  return !!p && evolutionTargets(p).some((t) => t.target.key === to);
+};
+
+/**
+ * 素質だけを比べるための姿。Lvと進化先をそろえ、リボンと、スキルのたねで上げたぶんは除く。
+ */
+export function compareForm(e: IvEntry, lv: number, evolveTo: string | null): IvEntry {
+  const ups = SUBSKILL_LEVELS.reduce((n, open, i) => {
+    const s = e.subSkills[i];
+    return s && open <= lv ? n + new SubSkill(s as SubSkillType).skillLevelUp : n;
+  }, 0);
+  return {
+    ...e, currentLv: lv, targetLv: lv, ribbon: 0, evolveTo,
+    skillLevel: Math.min(maxSkillLevel(e.pokemon), defaultSkillLevel(e.pokemon) + ups),
+  };
+}
+
+export interface PickGroup {
+  family: string;
+  /** 厳選中の個体（登録順） */
+  candidates: IvEntry[];
+  /** ボックスにいる同じ系統の個体 */
+  owned: IvEntry[];
+  /** 比べるときの姿。candidates・owned と同じ id */
+  forms: IvEntry[];
+}
+
+/** 厳選中の個体を系統ごとに分け、ボックスにいる同じ系統の個体も比較相手に入れる */
+export function pickGroups(ivs: AppData['ivEntries'], lv: number): PickGroup[] {
+  const groups = new Map<string, PickGroup>();
+  for (const e of ivs) {
+    if (!e.candidate) continue;
+    const family = candyFamily(e.pokemon);
+    const g = groups.get(family) ?? { family, candidates: [], owned: [], forms: [] };
+    g.candidates.push(e);
+    groups.set(family, g);
+  }
+  for (const e of ivs) if (!e.candidate) groups.get(candyFamily(e.pokemon))?.owned.push(e);
+  for (const g of groups.values()) {
+    const aims = new Set(g.candidates.map((e) => e.evolveTo || e.pokemon));
+    const aim = aims.size === 1 ? [...aims][0] : null;
+    g.forms = [
+      ...g.candidates.map((e) => compareForm(e, lv, e.evolveTo ?? null)),
+      // ボックスの子は、進化先が決まっていなければ厳選中の子と同じ姿まで進化させて比べる
+      ...g.owned.map((e) => compareForm(e, lv, e.evolveTo || (aim && canEvolveTo(e.pokemon, aim) ? aim : finalForm(e.pokemon)))),
+    ];
+  }
+  return [...groups.values()];
+}
+
+/** 役割と総合のうち、1割以上良い子に会いにくいほう（何匹に1匹か） */
+export const rarestOf = (ev: Evaluation) => Math.max(ev.roleOneIn, ev.totalOneIn ?? 0);
+const godOf = (ev: Evaluation) => (ev.specialty === 'ing' ? ev.main?.god ?? 0 : ev.roleGod ?? 0);
+
+/** 良い順。判定（終了→妥協→続行）→ 良い子の会いにくさ → 総合の順位 → 神個体比 */
+export function compareEvals(a: Evaluation, b: Evaluation): number {
+  const ra = rarestOf(a), rb = rarestOf(b);
+  return gradeRank(a.grade) - gradeRank(b.grade) || (ra === rb ? 0 : rb - ra) || a.topPct - b.topPct || godOf(b) - godOf(a);
+}
+
+/** 役割の数。食材得意は代表の食材が同じときだけ比べられる */
+const roleOf = (ev: Evaluation) => (ev.specialty === 'ing' ? { key: ev.main?.name ?? '', value: ev.main?.count ?? 0 } : { key: ev.specialty as string, value: ev.roleNow });
+
+/** 差がこの割合以内なら互角とみなす */
+const CLOSE = 0.03;
+export function isClose(a: Evaluation, b: Evaluation): boolean {
+  const near = (x: number, y: number) => Math.abs(x - y) <= Math.max(x, y) * CLOSE;
+  const x = roleOf(a), y = roleOf(b);
+  return a.grade === b.grade && x.key === y.key && near(x.value, y.value) && near(a.result.total, b.result.total);
+}
+
+export interface Ranked { id: string; owned: boolean; ev: Evaluation }
+
+export interface GroupVerdict {
+  /** take: 採用 / pass: 全部見送り / owned: ボックスの子のほうが良い */
+  kind: 'take' | 'pass' | 'owned';
+  /** 厳選中でいちばん良い子とその順位（0始まり） */
+  best: Ranked;
+  rank: number;
+  /** ボックスにいる同じ系統の子より上か（いなければ null） */
+  beatsOwned: boolean | null;
+  /** 厳選中の2番目がほぼ互角なら、その順位 */
+  closeRank: number | null;
+  /** いちばん良い子の決め手 */
+  by: 'role' | 'total';
+  /** 決め手でないほう（役割か総合）では、もっと良い厳選中の子がいれば、その順位 */
+  otherRank: number | null;
+}
+
+/** 順位の付いた一覧（良い順）から、採用するか全部見送るかを決める */
+export function groupVerdict(ranked: Ranked[]): GroupVerdict | null {
+  const news = ranked.filter((r) => !r.owned);
+  if (news.length === 0) return null;
+  const best = news[0];
+  const rank = ranked.indexOf(best);
+  const hasOwned = ranked.some((r) => r.owned);
+  const beatsOwned = hasOwned ? rank === 0 : null;
+  const kind = best.ev.grade === 'go' ? 'pass' : beatsOwned === false ? 'owned' : 'take';
+  const second = news[1];
+  const by = (best.ev.totalOneIn ?? 0) > best.ev.roleOneIn ? 'total' : 'role';
+  // もう一方のものさしで比べる。役割は、違う食材どうしでも比べられるよう「会いにくさ」と神個体比で見る
+  const better = (a: Evaluation, b: Evaluation) => (by === 'total'
+    ? (a.roleOneIn === b.roleOneIn ? godOf(b) - godOf(a) : b.roleOneIn - a.roleOneIn)
+    : b.result.total - a.result.total);
+  const other = [...news].sort((a, b) => better(a.ev, b.ev))[0];
+  return {
+    kind, best, rank, beatsOwned, by,
+    closeRank: second && isClose(best.ev, second.ev) ? ranked.indexOf(second) : null,
+    otherRank: better(other.ev, best.ev) < 0 ? ranked.indexOf(other) : null,
+  };
+}

@@ -39,10 +39,12 @@ interface Props {
   onPatchEntry: (id: string, p: Partial<Entry>) => void;
   onSendToTraining: (iv: IvEntry, draft: TrainingDraft) => void;
   onOpenPlan: () => void;
+  /** 厳選中の個体をボックスに登録する。見送りは onRemove */
+  onRegister?: () => void;
 }
 
 /** 1匹の画面: Lvを1か所で変えると、判定・期待値・育成のアメが同時に変わる */
-export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, setSel, onChange, onRemove, onDuplicate, onClose, expMode, onPatchEntry, onSendToTraining, onOpenPlan }: Props) {
+export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, setSel, onChange, onRemove, onDuplicate, onClose, expMode, onPatchEntry, onSendToTraining, onOpenPlan, onRegister }: Props) {
   const e = result.entry;
   const [view, setView] = useState<View>(lastView);
   // スマホだけ「入力」と内訳を切り替える（PCは両方出す）。まだサブスキルを入れていない個体は入力から
@@ -100,6 +102,12 @@ export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, set
         <button type="button" className="icon" onClick={onClose} aria-label="閉じる" title="閉じる"><Icon name="close" /></button>
       </div>
       <IvCheckBox result={result} onChange={onChange} />
+      {onRegister && (
+        <div className="decide-row">
+          <button type="button" className="btn ghost" onClick={onRemove}>見送る</button>
+          <button type="button" className="btn" onClick={onRegister}><Icon name="box" />ボックスに登録</button>
+        </div>
+      )}
 
       <div className="sheet-top">
         <div className={'trial' + (trialLv !== null ? ' on' : '')}>
@@ -147,7 +155,7 @@ export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, set
                   <button type="button" className="btn ghost send-btn" onClick={onOpenPlan}>育成計画で見る</button>
                 </>
               ) : row && (
-                <button type="button" className="btn send-btn" onClick={send}>{trialLv !== null ? `目標をLv${trialLv}にして` : ''}育成リストへ送る</button>
+                <button type="button" className="btn send-btn" onClick={send}>{trialLv !== null ? `目標をLv${trialLv}にして` : ''}{onRegister ? '登録し、' : ''}育成リストへ送る</button>
               )}
             </div>
           </>
