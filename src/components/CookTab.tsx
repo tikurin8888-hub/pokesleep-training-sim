@@ -168,8 +168,8 @@ export function CookTab({ data, update, onOpenBox }: Props) {
             <Chips title="必ず入れる" ids={fixed} byId={byId} onRemove={(id) => set({ fixed: fixed.filter((x) => x !== id) })} />
             <Chips title="使わない" ids={excluded} byId={byId} onRemove={(id) => set({ excluded: excluded.filter((x) => x !== id) })} />
             <p className="note cook-gap">
-              集まる数は1日の期待値で、げんき回復・おてつだいボーナス・食材のスキルを含みます。睡眠時間やフィールドは「設定」タブの値です。食材ゲットは全種類が同じ確率で出るとして計算しています。
-              ゆびをふる・スキルコピーの食材と、鍋の大きさは入れていません。バッグの上限は、1日3食、作れる料理から作る前提で見ています。
+              集まる数は、おてつだいで集める1日の期待値です。げんき回復とおてつだいボーナスの効果は含みます。睡眠時間やフィールドは「設定」タブの値です。
+              食材ゲットなどメインスキルで集まる食材は、日によって差が大きいので数えません。鍋の大きさも入れていません。バッグの上限は、1日3食、作れる料理から作る前提で見ています。
             </p>
           </details>
         )}
@@ -276,7 +276,7 @@ function PartyView({ party, stock, noStock, someExcluded, byId, level, fixed, on
           <div className="cook-pick">
             <p><b>{p.name}</b> Lv{p.lv}{p.memo && `・${p.memo}`}{isFixed && '（必ず入れる）'}</p>
             <p className="muted">{picked.ings.length > 0 ? `1日に集める数: ${picked.ings.map((x) => `${INGREDIENT_SHORT[x.ing]}${f1(x.count)}`).join('、')}` : '足りない食材は集めませんが、げんき回復などでほかの子を助けます。'}</p>
-            {sub && <p className="muted">外すと、{sub.name} Lv{sub.lv}に代わって{fDays(picked.sub!.days)}になります。</p>}
+            {sub && <p className="muted">外すと、{sub.name} Lv{sub.lv}に代わり、{picked.sub!.days === Infinity ? '集まらない食材が出ます' : `${fDays(picked.sub!.days)}になります`}。</p>}
             <div>
               <button type="button" className="btn ghost small" disabled={!isFixed && fixed.length >= PARTY_SIZE - 1} onClick={() => onFix(picked.id)}>{isFixed ? '「必ず入れる」をやめる' : '必ず入れる'}</button>
               {!isFixed && <button type="button" className="btn ghost small" onClick={() => { setOpen(null); onExclude(picked.id); }}>使わない</button>}
