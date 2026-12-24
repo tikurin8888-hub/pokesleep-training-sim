@@ -19,15 +19,17 @@ import { gainText, useGains } from './lib/useGains';
 
 const PickTab = lazy(() => import('./components/PickTab').then((m) => ({ default: m.PickTab })));
 const BoxTab = lazy(() => import('./components/BoxTab').then((m) => ({ default: m.BoxTab })));
+const CookTab = lazy(() => import('./components/CookTab').then((m) => ({ default: m.CookTab })));
 const SettingsTab = lazy(() => import('./components/SettingsTab').then((m) => ({ default: m.SettingsTab })));
 
-type Tab = 'pick' | 'box' | 'plan' | 'settings' | 'data';
+type Tab = 'pick' | 'box' | 'plan' | 'cook' | 'settings' | 'data';
 type View = 'list' | 'candy' | 'result';
-// 並びは使う順: 捕まえた子を厳選 → 良い子をボックスに登録 → 育成計画
+// 並びは使う順: 捕まえた子を厳選 → 良い子をボックスに登録 → 育成計画 → 育てた子で料理の食材集め
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'pick', label: '厳選', icon: 'pick' },
   { key: 'box', label: 'ボックス', icon: 'box' },
   { key: 'plan', label: '育成計画', icon: 'training' },
+  { key: 'cook', label: '料理', icon: 'cook' },
   { key: 'settings', label: '設定', icon: 'settings' },
   { key: 'data', label: 'データ', icon: 'data' },
 ];
@@ -413,6 +415,12 @@ export default function App() {
       {tab === 'box' && (
         <Suspense fallback={<p className="muted center">読み込み中…</p>}>
           <BoxTab data={data} update={update} expMode={expMode} onPatchEntry={patchEntry} onOpenPlan={() => { goTab('plan'); setView('list'); }} />
+        </Suspense>
+      )}
+
+      {tab === 'cook' && (
+        <Suspense fallback={<p className="muted center">読み込み中…</p>}>
+          <CookTab data={data} update={update} onOpenBox={openBox} />
         </Suspense>
       )}
 

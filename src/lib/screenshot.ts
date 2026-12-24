@@ -1,7 +1,7 @@
 // スクショ（ポケモンの個体詳細画面）を Gemini（Firebase AI Logic）で読み取り、個体データにする
 import { newIvEntry, type IvEntry } from '../model';
 import { POKEMON } from '../data/pokemon';
-import { INGREDIENT_JA, NATURE_JA, SKILL_JA, SUBSKILL_JA } from '../data/expectLabels';
+import { INGREDIENT_JA, INGREDIENT_LOOK, NATURE_JA, SKILL_JA, SUBSKILL_JA } from '../data/expectLabels';
 import { buildIv, defaultSkillLevel, maxSkillLevel, pokemonInfo } from './expect';
 import { MAX_LEVEL } from './calc';
 import { normName as norm } from './search';
@@ -22,6 +22,19 @@ export interface ScreenshotRead {
   helpTime?: string;
   confidence: string;
 }
+
+/** 手持ちの食材の画面を読み取った結果 */
+export interface StockRead {
+  items: { name: string; count: number }[];
+  /** 画面に出ている手持ちの合計（なければ0） */
+  total: number;
+  /** バッグの上限（なければ0） */
+  limit: number;
+  confidence: string;
+}
+
+/** 手持ち食材の入力の上限 */
+export const MAX_STOCK = 9999;
 
 /** 試すモデル（上から順に。見つからない・上限のときは次へ） */
 const MODELS = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-flash-lite-latest'];
@@ -146,6 +159,40 @@ export function matchIngredientType(key: string, ingredientsJa: string[], counts
   return s1 + (s2 ?? 'A') + (s3 ?? 'A');
 }
 
+export interface StockMerge {
+  /** 読み取れた食材と個数 */
+  counts: Record<string, number>;
+  /** 画面の合計と一致した。写っていない食材は持っていないと分かる */
+  complete: boolean;
+  /** バッグの上限。読めなければ null */
+  limit: number | null;
+  warnings: string[];
+}
+
+/** 食材画面の読み取り結果（スクロールして撮った複数枚でもよい）を、食材ごとの個数にまとめる */
+export function mergeStock(reads: StockRead[]): StockMerge {
+  const counts: Record<string, number> = {};
+  const unclear = new Set<string>();
+  const warnings: string[] = [];
+  for (const r of reads) {
+    for (const { name, count } of r.items) {
+      const key = byJa(INGREDIENT_JA, name);
+      const n = Math.max(0, Math.min(MAX_STOCK, Math.round(count)));
+      if (!key) { warnings.push(`「${name || '?'}」${n}個は、どの食材か分かりませんでした`); continue; }
+      // 重なって写った同じ食材は数が同じはず。違うときは読み違いの疑い
+      if (key in counts && counts[key] !== n) unclear.add(key);
+      counts[key] = n;
+    }
+  }
+  if (unclear.size > 0) warnings.push(`${[...unclear].map((k) => INGREDIENT_JA[k]).join('・')}は、違う数が2回読めました。個数を確認してください`);
+  if (reads.some((r) => r.confidence === 'low')) warnings.push('画像が読み取りにくかったため、個数を確認してください');
+  const total = Math.max(0, ...reads.map((r) => r.total));
+  const sum = Object.values(counts).reduce((a, x) => a + x, 0);
+  if (total > 0 && sum !== total) warnings.push(`画面の合計は${total}個、読み取れたのは${sum}個です。写っていない食材か、読み違いがあるかもしれません`);
+  const limit = Math.max(0, ...reads.map((r) => r.limit));
+  return { counts, complete: total > 0 && sum === total && warnings.length === 0, limit: limit > 0 && limit >= total ? limit : null, warnings };
+}
+
 /** 候補として扱う最低点と、名前より数値を優先する点差 */
 const MIN_SCORE = 5;
 const OVERRULE_MARGIN = 3;
@@ -234,8 +281,51 @@ const PROMPT = () => `これはスマホゲーム「Pokémon Sleep（ポケモ�
 - confidence: 読み取りの確かさ high / medium / low
 該当する画面でなければ speciesName を空文字にしてください。`;
 
+const STOCK_PROMPT = () => `これはスマホゲーム「Pokémon Sleep（ポケモンスリープ）」の「バッグ - 食材」画面のスクリーンショットです。食材が4列に並び、それぞれ アイコン・個数（右下の x110 など）・食材名（アイコンの下。2行に折り返すこともある）が出ています。次の項目を読み取ってJSONで返してください。
+- items: 写っている食材の一覧。左上から右へ、上の段から順に、1つも飛ばさず1回ずつ
+  - name: 食材名。必ず次の一覧の表記で答える: ${Object.entries(INGREDIENT_JA).map(([k, v]) => `${v}（${INGREDIENT_LOOK[k]}）`).join('、')}。かっこの中はアイコンの見た目の説明で、name には入れない。名前の文字が隠れているときは見た目から選ぶ
+  - count: その食材の個数（x110 なら 110）。すぐ上のアイコンの右下にある数を使い、となりの食材の数と取り違えない
+- total: 見出しの横にある「790/800」のような表示の、左の数（持っている合計）。見えなければ0
+- limit: 同じ表示の、右の数（バッグの上限）。見えなければ0
+- confidence: 読み取りの確かさ high / medium / low
+端で切れて数が読めない食材は入れないでください。料理の画面などで「使う数/持っている数」と2つ並ぶときは、持っている数を count にしてください。食材の画面でなければ items を空にしてください。`;
+
+const STOCK_SHOT: ShotKind = {
+  prompt: STOCK_PROMPT,
+  schema: (S) => S.object({
+    properties: {
+      items: S.array({ items: S.object({ properties: { name: S.string(), count: S.integer() } }) }),
+      total: S.integer(),
+      limit: S.integer(),
+      confidence: S.enumString({ enum: ['high', 'medium', 'low'] }),
+    },
+  }),
+};
+
 let appCheckInstance: import('firebase/app-check').AppCheck | null = null;
-let modelCache: { name: string; model: import('firebase/ai').GenerativeModel }[] | null = null;
+type AiModule = typeof import('firebase/ai');
+/** 読み取る画面の種類ごとの、指示文と返してもらう形 */
+interface ShotKind { prompt: () => string; schema: (S: AiModule['Schema']) => import('firebase/ai').ObjectSchema }
+const modelCache = new Map<ShotKind, { name: string; model: import('firebase/ai').GenerativeModel }[]>();
+
+const POKEMON_SHOT: ShotKind = {
+  prompt: PROMPT,
+  schema: (S) => S.object({
+    properties: {
+      speciesName: S.string(),
+      nickname: S.string(),
+      level: S.integer(),
+      mainSkill: S.string(),
+      skillLevel: S.integer(),
+      nature: S.string(),
+      subSkills: S.array({ items: S.string() }),
+      ingredients: S.array({ items: S.string() }),
+      ingredientCounts: S.array({ items: S.integer() }),
+      helpTime: S.string(),
+      confidence: S.enumString({ enum: ['high', 'medium', 'low'] }),
+    },
+  }),
+};
 
 /** 一定時間で打ち切る */
 function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
@@ -247,8 +337,9 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
 
 type Stage = (text: string) => void;
 
-async function getModels(onStage?: Stage) {
-  if (modelCache) return modelCache;
+async function getModels(kind: ShotKind, onStage?: Stage) {
+  const cached = modelCache.get(kind);
+  if (cached) return cached;
   onStage?.('準備中');
   const [{ firebaseApp }, ai, appCheck, { appCheckSiteKey }] = await Promise.all([
     import('./storage'), import('firebase/ai'), import('firebase/app-check'), import('../firebase-config'),
@@ -265,60 +356,34 @@ async function getModels(onStage?: Stage) {
     throw new Error('App Check トークン取得に失敗: ' + String((err as Error)?.message ?? err));
   }
   const instance = ai.getAI(app, { backend: new ai.GoogleAIBackend() });
-  const S = ai.Schema;
-  const schema = S.object({
-    properties: {
-      speciesName: S.string(),
-      nickname: S.string(),
-      level: S.integer(),
-      mainSkill: S.string(),
-      skillLevel: S.integer(),
-      nature: S.string(),
-      subSkills: S.array({ items: S.string() }),
-      ingredients: S.array({ items: S.string() }),
-      ingredientCounts: S.array({ items: S.integer() }),
-      helpTime: S.string(),
-      confidence: S.enumString({ enum: ['high', 'medium', 'low'] }),
-    },
-  });
-  modelCache = MODELS.map((name) => ({
+  const schema = kind.schema(ai.Schema);
+  const models = MODELS.map((name) => ({
     name,
     model: ai.getGenerativeModel(instance, {
       model: name,
       generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0 },
     }, { timeout: 60000 }),
   }));
-  return modelCache;
+  modelCache.set(kind, models);
+  return models;
 }
 
-/** 1枚読み取る */
-export async function readScreenshot(file: File, onStage?: Stage): Promise<ScreenshotRead> {
+/** 1枚を読み取り、JSON にして返す */
+async function readShot<T>(kind: ShotKind, file: File, onStage?: Stage): Promise<Partial<T>> {
   onStage?.('画像を縮小中');
   const data = await toJpegBase64(file);
   // 前回うまくいったモデルを先に試す（遅い・使えないモデルで待たされないように）
   const LAST_KEY = 'screenshot-last-model';
   const last = (() => { try { return localStorage.getItem(LAST_KEY); } catch { return null; } })();
-  const models = [...(await getModels(onStage))].sort((a, b) => (b.name === last ? 1 : 0) - (a.name === last ? 1 : 0));
+  const models = [...(await getModels(kind, onStage))].sort((a, b) => (b.name === last ? 1 : 0) - (a.name === last ? 1 : 0));
   const errors: string[] = [];
   for (const m of models) {
     try {
       onStage?.(`${m.name} で読み取り中`);
-      const res = await withTimeout(m.model.generateContent([PROMPT(), { type: 'inlineData', inlineData: { mimeType: 'image/jpeg', data } }]), 65000, '読み取り');
-      const json = JSON.parse(res.response.text()) as Partial<ScreenshotRead>;
+      const res = await withTimeout(m.model.generateContent([kind.prompt(), { type: 'inlineData', inlineData: { mimeType: 'image/jpeg', data } }]), 65000, '読み取り');
+      const json = JSON.parse(res.response.text()) as Partial<T>;
       try { localStorage.setItem(LAST_KEY, m.name); } catch { /* 保存できなくても読み取りは続ける */ }
-      return {
-        speciesName: json.speciesName ?? '',
-        nickname: json.nickname ?? '',
-        level: Number(json.level) || 0,
-        mainSkill: json.mainSkill ?? '',
-        skillLevel: Number(json.skillLevel) || 0,
-        nature: json.nature ?? '',
-        subSkills: json.subSkills ?? [],
-        ingredients: json.ingredients ?? [],
-        ingredientCounts: (json.ingredientCounts ?? []).map((n) => Number(n) || 0),
-        helpTime: json.helpTime ?? '',
-        confidence: json.confidence ?? 'medium',
-      };
+      return json;
     } catch (e) {
       const msg = String((e as Error)?.message ?? e)
         .replace(/Error fetching from https:\/\/\S+?\/models\/[^:]+:generateContent:?/i, '')
@@ -330,6 +395,35 @@ export async function readScreenshot(file: File, onStage?: Stage): Promise<Scree
     }
   }
   throw new Error(errors.join(' ／ '));
+}
+
+/** 個体の詳細画面を1枚読み取る */
+export async function readScreenshot(file: File, onStage?: Stage): Promise<ScreenshotRead> {
+  const json = await readShot<ScreenshotRead>(POKEMON_SHOT, file, onStage);
+  return {
+    speciesName: json.speciesName ?? '',
+    nickname: json.nickname ?? '',
+    level: Number(json.level) || 0,
+    mainSkill: json.mainSkill ?? '',
+    skillLevel: Number(json.skillLevel) || 0,
+    nature: json.nature ?? '',
+    subSkills: json.subSkills ?? [],
+    ingredients: json.ingredients ?? [],
+    ingredientCounts: (json.ingredientCounts ?? []).map((n) => Number(n) || 0),
+    helpTime: json.helpTime ?? '',
+    confidence: json.confidence ?? 'medium',
+  };
+}
+
+/** 手持ちの食材の画面を1枚読み取る */
+export async function readStockShot(file: File, onStage?: Stage): Promise<StockRead> {
+  const json = await readShot<StockRead>(STOCK_SHOT, file, onStage);
+  return {
+    items: (json.items ?? []).map((x) => ({ name: x?.name ?? '', count: Number(x?.count) || 0 })),
+    total: Number(json.total) || 0,
+    limit: Number(json.limit) || 0,
+    confidence: json.confidence ?? 'medium',
+  };
 }
 
 /** エラーを日本語の説明にする */
