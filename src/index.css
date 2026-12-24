@@ -488,6 +488,8 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .iv-tile .t-name { font-size: .75rem; font-weight: bold; letter-spacing: -.05em; text-align: center; word-break: break-all; }
 .iv-tile .t-total, .iv-tile .t-short { display: inline-flex; align-items: center; font-family: var(--num-font); font-size: .8rem; font-weight: 600; white-space: nowrap; letter-spacing: -.02em; }
 .iv-tile .t-total .ing-img { width: 15px; height: 15px; }
+.iv-tile .iv-subs { flex-direction: column; flex-wrap: nowrap; align-items: center; gap: 1px; max-width: 100%; margin-top: 2px; }
+.iv-tile .sub-tag { padding: 0 2px; font-size: .7rem; letter-spacing: -.06em; }
 .iv-tile .t-method { font-size: .7rem; font-weight: bold; white-space: nowrap; }
 .iv-tile .t-memo { font-size: .7rem; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .moon { position: relative; display: block; flex: none; }
@@ -502,6 +504,9 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .box-hint { text-align: center; padding: 20px 12px; }
 
 /* 詳細 */
+.iv-traits { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; font-size: .8rem; }
+.iv-traits .ing-set { display: inline-flex; gap: 1px; }
+.iv-traits .iv-subs { flex-basis: 100%; }
 .detail-body > .card { margin: 0; }
 .entry-head, .pick-head { display: flex; align-items: center; gap: 8px; }
 .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -640,6 +645,7 @@ input[type='checkbox'] { accent-color: var(--brand); }
   .detail-body > .card { padding: 0 16px 14px; border-radius: 0; }
   .sheet-input, .iv-sheet.editing :is(.trial, .sheet-view) { display: none; }
   .iv-sheet.editing .sheet-input { display: block; }
+  .iv-sheet.editing .iv-traits { display: none; }
   .col-detail.tall .sheet-top { position: sticky; top: 0; z-index: 2; padding-bottom: 2px; }
 }
 

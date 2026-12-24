@@ -1,24 +1,10 @@
 import type { ExpectSettings } from '../model';
-import { SUBSKILL_SHORT } from '../data/expectLabels';
 import { TYPE_COLOR, TYPE_LABEL, type PokemonType } from '../data/types';
-import { NATURE_LIST, RIBBON_LABELS, SUBSKILL_LEVELS, SUBSKILL_LIST, type IvResult } from '../lib/expect';
+import { NATURE_LIST, RIBBON_LABELS, type IvResult } from '../lib/expect';
 import { IngList, f0, f1 } from './IvCard';
+import { SubTags } from './SubTags';
 
 const NATURE_SHORT = Object.fromEntries(NATURE_LIST.map((n) => [n.key, n.label]));
-
-/** サブスキルの札。lv で開いていないものは薄くする */
-export function SubTags({ subSkills, lv }: { subSkills: (string | null)[]; lv: number }) {
-  return (
-    <span className="iv-subs">
-      {SUBSKILL_LEVELS.map((open, i) => {
-        const k = subSkills[i];
-        if (!k) return null;
-        const color = SUBSKILL_LIST.find((x) => x.key === k)?.color ?? 'white';
-        return <span key={open} className={'sub-tag sub-' + color + (lv < open ? ' locked' : '')} title={`Lv${open}`}>{SUBSKILL_SHORT[k] ?? k}</span>;
-      })}
-    </span>
-  );
-}
 
 /** 比較表の名前欄に出す個体の詳細（スキルLv・性格・サブスキル） */
 function IvDetail({ r }: { r: IvResult }) {

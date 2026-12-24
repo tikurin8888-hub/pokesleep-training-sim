@@ -16,6 +16,17 @@ export function finalForm(key: string): string | null {
   return to && pokemonInfo(to) ? to : null;
 }
 
+/** 最後の姿が同じ個体が2匹以上いる個体の id（名前だけでは見分けにくいもの） */
+export function lookalikes(ivs: IvEntry[]): Set<string> {
+  const groups = new Map<string, string[]>();
+  for (const e of ivs) {
+    const form = e.evolveTo || e.pokemon;
+    const last = finalForm(form) ?? form;
+    groups.set(last, [...(groups.get(last) ?? []), e.id]);
+  }
+  return new Set([...groups.values()].filter((ids) => ids.length > 1).flat());
+}
+
 const canEvolveTo = (key: string, to: string) => {
   const p = getPokemon(key);
   return !!p && evolutionTargets(p).some((t) => t.target.key === to);
