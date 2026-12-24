@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { computeIv } from './expect';
+import { computeIv, lastSlotGain } from './expect';
 import { defaultExpectSettings, entryFromIv, newIvEntry } from '../model';
 
 describe('computeIv', () => {
@@ -163,5 +163,29 @@ describe('個体と育成リストの同期', () => {
     const [r] = syncIvFromEntry([iv], t);
     expect(r.currentLv).toBe(25);
     expect(r.targetLv).toBe(55);
+  });
+});
+
+describe('Lv80（仮）', () => {
+  const s = defaultExpectSettings();
+  const subs = ['Helping Speed S', 'Inventory Up S', 'Ingredient Finder S', 'Berry Finding S'];
+  const at = (last: string | null, targetLv = 80, pokemon = 'Pikachu') => newIvEntry(pokemon, { currentLv: 60, targetLv, subSkills: [...subs, last] });
+
+  test('5枠目はLv80で初めて効く', () => {
+    const total = (e: ReturnType<typeof at>) => computeIv(e, s).target!.total;
+    expect(total(at('Helping Speed M', 70))).toBe(total(at(null, 70)));
+    expect(total(at('Helping Speed M'))).toBeGreaterThan(total(at(null)));
+    expect(total(at(null))).toBeGreaterThan(total(at(null, 70)));
+  });
+  test('5枠目だけの伸びを出す', () => {
+    const g = lastSlotGain(at('Helping Speed M'), s)!;
+    expect(g.total).toBeCloseTo(computeIv(at('Helping Speed M'), s).target!.total - computeIv(at(null), s).target!.total);
+    expect(g.totalPct).toBeGreaterThan(0);
+    expect(lastSlotGain(at('Skill Level Up M'), s)!.skillLevel).toBe(2);
+    expect(lastSlotGain(at('Sleep EXP Bonus'), s)!.total).toBe(0);
+  });
+  test('開いていない・未入力なら出さない', () => {
+    expect(lastSlotGain(at('Helping Speed M', 70), s)).toBeNull();
+    expect(lastSlotGain(at(null), s)).toBeNull();
   });
 });

@@ -275,6 +275,20 @@ export function computeIv(e: IvEntry, s: ExpectSettings): IvResult {
   }
 }
 
+export interface SlotGain { sub: string; total: number; totalPct: number; skillCount: number; skillLevel: number }
+
+/** 目標Lvで最後（5枠目）のサブスキルが開いているとき、それが無い場合と比べた伸び。開いていない・未入力なら null */
+export function lastSlotGain(e: IvEntry, s: ExpectSettings): SlotGain | null {
+  const i = SUBSKILL_LEVELS.length - 1;
+  const sub = e.subSkills[i];
+  if (!sub || e.targetLv < SUBSKILL_LEVELS[i]) return null;
+  const on = computeIv(e, s).target;
+  const off = computeIv({ ...e, subSkills: e.subSkills.map((x, k) => (k === i ? null : x)) }, s).target;
+  if (!on || !off) return null;
+  const total = on.total - off.total;
+  return { sub, total, totalPct: off.total > 0 ? (total / off.total) * 100 : 0, skillCount: on.skillCount - off.skillCount, skillLevel: on.skillLevel - off.skillLevel };
+}
+
 export function sortValue(r: IvResult, s: ExpectSettings): number {
   const lv = s.sortLevel === 'current' ? r.current : r.target;
   if (!lv) return -1;

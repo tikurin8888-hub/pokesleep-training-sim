@@ -59,7 +59,7 @@ function Row({ label, sub, c, role, saved }: { saved?: Saved; label: string; sub
       <span>{role} <b>{signed(c.role)}</b></span>
       <span>総合 <b>{signed(c.total)}</b></span>
       <span>{c.before === c.after ? `${GRADE[c.after].short}のまま` : <>{GRADE[c.before].short}→<b>{GRADE[c.after].short}</b></>}</span>
-      {!!saved?.candy && <span className="item-saved">通常アメ <b>{change(saved.candy, fmt)}個</b>・かけら <b>{change(saved.shards, shards)}</b><small>今から目標Lvまで</small></span>}
+      {!!saved?.candy && <span className="item-saved">通常アメ <b>{change(saved.candy, fmt)}個</b>・かけら <b>{change(saved.shards, shards)}</b><small>今からLv{saved.to}まで</small></span>}
     </li>
   );
 }

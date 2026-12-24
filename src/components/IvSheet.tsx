@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { type AppData, type Entry, type IvEntry, type SelectSettings } from '../model';
-import { MAX_LEVEL, levelChoices } from '../lib/calc';
+import { MAX_LEVEL, TRIAL_MAX_LEVEL, levelChoices } from '../lib/calc';
 import { candyFamily, fmt, POKEMON_BY_KEY, previewTraining, type ExpMode, type TrainingDraft } from '../lib/compute';
-import { computeIv, jaName, type IvResult } from '../lib/expect';
+import { SUBSKILL_JA, SUBSKILL_LEVELS, computeIv, jaName, lastSlotGain, type IvResult, type SlotGain } from '../lib/expect';
 import { adviseItems } from '../lib/items';
 import { evaluate, type Evaluation } from '../lib/select';
 import { TYPE_LABEL } from '../data/types';
 import { CandyPlan } from './EntryCard';
 import { Icon } from './Icon';
-import { IvCheckBox, IvInputPane, IvResultPane, IvTraits, f0 } from './IvCard';
+import { IvCheckBox, IvInputPane, IvResultPane, IvTraits, f0, f1 } from './IvCard';
 import { ItemAdvice } from './ItemAdvice';
 import { GRADE, JudgeDetail, scoreText, useHeavy, type Done } from './Judge';
 import { Moon } from './Moon';
@@ -43,6 +43,18 @@ interface Props {
   onRegister?: () => void;
 }
 
+const LAST_SLOT_LV = SUBSKILL_LEVELS[SUBSKILL_LEVELS.length - 1];
+
+/** 5枠目が開いたことによる伸び。総合に入らないスキルは、回数とスキルLvで出す */
+function slotGainText(g: SlotGain, convertible: boolean): string {
+  const signed = (n: number, text: string) => (n < 0 ? '−' : '+') + text;
+  const parts: string[] = [];
+  if (Math.round(Math.abs(g.total)) > 0) parts.push(`総合 ${signed(g.total, f0(Math.abs(g.total)))}（${signed(g.total, f1(Math.abs(g.totalPct)))}%）`);
+  if (g.skillLevel > 0) parts.push(`スキルLv +${g.skillLevel}`);
+  if (!convertible && Math.abs(g.skillCount) >= 0.05) parts.push(`スキル ${signed(g.skillCount, f1(Math.abs(g.skillCount)))}回`);
+  return parts.join('・') || '1日の期待値は変わりません';
+}
+
 /** 1匹の画面: Lvを1か所で変えると、判定・期待値・育成のアメが同時に変わる */
 export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, setSel, onChange, onRemove, onDuplicate, onClose, expMode, onPatchEntry, onSendToTraining, onOpenPlan, onRegister }: Props) {
   const e = result.entry;
@@ -56,9 +68,13 @@ export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, set
 
   const trialLv = trial !== null && trial !== e.targetLv ? trial : null;
   const lv = trialLv ?? e.targetLv;
+  /** ゲームで未実装のLv。期待値と判定だけを仮で出し、アメは計算しない */
+  const future = lv > MAX_LEVEL;
   const choices = levelChoices(e.currentLv, e.targetLv);
   const shown = useMemo<IvEntry>(() => (trialLv === null ? e : { ...e, targetLv: trialLv }), [e, trialLv]);
   const shownResult = useMemo(() => (trialLv === null ? result : computeIv(shown, data.expect)), [trialLv, result, shown, data.expect]);
+
+  const slotGain = useMemo(() => (future ? lastSlotGain(shown, data.expect) : null), [future, shown, data.expect]);
 
   const trialEntries = useMemo(() => (trialLv === null ? [] : [shown]), [trialLv, shown]);
   const done = useHeavy(trialEntries, data.expect).get(e.id);
@@ -70,7 +86,7 @@ export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, set
   const base = trialLv !== null && trialReady && done.heavy ? done : targetDone;
   const advice = useMemo(() => (base?.heavy ? adviseItems(base.entry, base.heavy, base.expect, data.select) : null), [base, data.select]);
 
-  const row = useMemo(() => previewTraining(data, e, lv, draft), [data, e, lv, draft]);
+  const row = useMemo(() => (future ? null : previewTraining(data, e, lv, draft)), [future, data, e, lv, draft]);
   const linkedIdx = data.entries.findIndex((t) => t.fromIv === e.id);
   const linked = data.entries[linkedIdx];
   const family = [...new Set(data.entries
@@ -87,7 +103,7 @@ export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, set
   const values: { key: View; label: string; value: string }[] = [
     { key: 'judge', label: '判定', value: failed ? 'データなし' : !shownEv || busy ? '計算中…' : `${GRADE[shownEv.grade].short} ${scoreText(shownEv)}` },
     { key: 'expect', label: '期待値', value: total === undefined ? '—' : f0(total) },
-    { key: 'candy', label: '育成のアメ', value: !row ? 'なし' : shortage > 0 ? `あと${fmt(shortage)}` : '足りる' },
+    { key: 'candy', label: '育成のアメ', value: future ? '—' : !row ? 'なし' : shortage > 0 ? `あと${fmt(shortage)}` : '足りる' },
   ];
 
   return (
@@ -114,17 +130,24 @@ export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, set
         <div className={'trial' + (trialLv !== null ? ' on' : '')}>
           <div className="lv-chips" role="group" aria-label="Lvを選んで見る">
             {choices.map((x) => (
-              <button key={x} type="button" className={lv === x ? 'on' : ''} aria-pressed={lv === x} onClick={() => setTrial(x)}>
-                <small>{x === e.currentLv ? '現在' : x === e.targetLv ? '目標' : 'Lv'}</small><b>{x}</b>
+              <button key={x} type="button" className={lv === x ? 'on' : ''} aria-pressed={lv === x} title={x > MAX_LEVEL ? 'ゲームでは未実装（仮の値）' : undefined} onClick={() => setTrial(x)}>
+                <small>{x > MAX_LEVEL ? '仮' : x === e.currentLv ? '現在' : x === e.targetLv ? '目標' : 'Lv'}</small><b>{x}</b>
               </button>
             ))}
             <button type="button" className={'other' + (choices.includes(lv) ? '' : ' on')} aria-expanded={otherLv} onClick={() => setOtherLv((v) => !v)}>ほか</button>
           </div>
-          {otherLv && <NumberInput className="other-lv" label="ほかのLv" value={lv} min={1} max={MAX_LEVEL} onChange={(v) => setTrial(v)} />}
+          {otherLv && <NumberInput className="other-lv" label="ほかのLv" value={lv} min={1} max={TRIAL_MAX_LEVEL} onChange={(v) => setTrial(v)} />}
           {trialLv !== null && (
             <div className="trial-note">
-              <span>お試し中（保存なし）</span>
-              {trialLv > e.currentLv && <button type="button" className="link" onClick={saveTarget}>目標をLv{trialLv}にする</button>}
+              <span>{future ? `仮の値（Lv${lv}はゲームで未実装・保存なし）` : 'お試し中（保存なし）'}</span>
+              {!future && trialLv > e.currentLv && <button type="button" className="link" onClick={saveTarget}>目標をLv{trialLv}にする</button>}
+            </div>
+          )}
+          {lv >= LAST_SLOT_LV && future && (
+            <div className="future-note">
+              {slotGain
+                ? <p>5枠目 <b>{SUBSKILL_JA[slotGain.sub] ?? slotGain.sub}</b>：{slotGainText(slotGain, !!shownResult.target?.convertible)}</p>
+                : <p className="warn">5枠目が未入力です。「入力」で入れると伸びが出ます。</p>}
             </div>
           )}
         </div>
@@ -148,6 +171,7 @@ export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, set
             {row
               ? <CandyPlan compact row={row} expMode={expMode} incenseOnGsd={data.settings.incenseOnGsd} napTickets={data.settings.napTickets} familyNames={family}
                   onChange={(p) => (linked ? onPatchEntry(linked.id, p) : setDraft((d) => ({ ...d, ...p })))} />
+              : future ? <p className="muted">Lv{MAX_LEVEL}より上は必要なEXPが分からないため、アメは計算できません。</p>
               : <p className="muted">Lv{lv}は今のLv以下なので、アメはいりません。</p>}
             <div className="send-row">
               {linked ? (

@@ -413,6 +413,9 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .lv-chips button.on, .lv-chips button.on small { color: var(--on-brand); }
 .other-lv { max-width: 170px; margin: 8px 4px 2px; }
 .trial-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 10px; margin: 2px 4px 0; font-size: .75rem; }
+.future-note { margin: 4px 4px 0; font-size: .75rem; color: var(--muted); }
+.future-note p { margin: 2px 0 0; }
+.future-note b { color: var(--ink); }
 .trial-busy { opacity: .45; }
 .sheet-top { background: var(--card); }
 .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0 10px; }
