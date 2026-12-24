@@ -9,6 +9,7 @@ const PATHS = {
   check: <path d="M5 12l5 5 9-10" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16z" />,
   copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V4H4v12h4" /></>,
+  paste: <><path d="M9 5H5v15h14V5h-4" /><rect x="9" y="3" width="6" height="4" rx="1" /><path d="M12 10v6M9.5 13.5L12 16l2.5-2.5" /></>,
   trash: <path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   up: <path d="M6 15l6-6 6 6" />,

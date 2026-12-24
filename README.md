@@ -54,6 +54,7 @@ Firebase 未設定のときは、データはブラウザ（localStorage）に�
 ### スクショ読み取り（ボックス）
 
 Firebase AI Logic（Gemini Developer API の無料枠）を使う。コンソールの「AI → AI Logic → 始める」で **Gemini Developer API** を選んで有効化する（請求先の登録は不要。無料枠の上限を超えるとエラーになるだけ）。AI Logic は App Check 必須のため、App Check で「Fraud Defense（旧 reCAPTCHA Enterprise）」にサイトキーを登録し、同じキーを `src/firebase-config.ts` の `appCheckSiteKey` に入れる（reCAPTCHA Classic は非推奨で登録できない）。
+写真を選ぶほか、コピーした画像を「貼り付け」ボタンか Ctrl+V で読み取れる（端末に写真を残さなくてよい）。
 モデルは `src/lib/screenshot.ts` の `MODELS` を上から順に試す。
 
 ## 開発

@@ -629,8 +629,10 @@ input[type='checkbox'] { accent-color: var(--brand); }
   .layout section.active { display: block; }
   .view-list .list-title, .long, .bulk-on > span { display: none; }
   .view-list { padding-top: 4px; }
-  .add-row { flex-wrap: nowrap; }
+  /* 1段目に名前の欄、2段目にスクショの2つのボタン */
+  .add-row > .picker { flex: 1 1 calc(100% - 60px); }
   .add-row > button { flex: none; min-height: 42px; }
+  .add-row > .shot-btn { order: 1; flex: 1 1 40%; }
   .bulk-on { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px 4px; padding: 2px 12px; }
   .bulk-on button { flex: 1 0 auto; padding: 4px 9px; }
   .result-tools .seg button { padding: 2px 3px; font-size: .75rem; letter-spacing: -.05em; flex: 1 1 auto; white-space: nowrap; }
