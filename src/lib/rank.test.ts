@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { boxOf, defaultExpectSettings, defaultSelectSettings, newIvEntry, registerIv, type IvEntry } from '../model';
-import { compareEvals, compareForm, finalForm, groupVerdict, lookalikes, pickGroups, type Ranked } from './rank';
+import { RANK_LEVELS, compareEvals, compareForm, finalForm, groupVerdict, lookalikes, pickGroups, type Ranked } from './rank';
+import { computeIv } from './expect';
 import { evaluate, heavySteps } from './select';
 
 const sel = defaultSelectSettings();
@@ -98,4 +99,11 @@ test('最後の姿が同じ個体が2匹以上いるときだけ、見分けの�
   const a = newIvEntry('Bulbasaur'), b = newIvEntry('Venusaur'), c = newIvEntry('Pikachu');
   const umbreon = newIvEntry('Eevee', { evolveTo: 'Umbreon' }), sylveon = newIvEntry('Sylveon');
   expect(lookalikes([a, b, c, umbreon, sylveon])).toEqual(new Set([a.id, b.id]));
+});
+
+test('Lv80（予測）では、5枠目のサブスキルも順位に入る', () => {
+  const at = (last: string, lv: number) => computeIv(compareForm(newIvEntry('Venusaur', { currentLv: 5, candidate: true, subSkills: ['Helping Speed S', null, null, null, last] }), lv, null), defaultExpectSettings()).target!.total;
+  expect(RANK_LEVELS).toContain(80);
+  expect(at('Ingredient Finder M', 70)).toBe(at('Sleep EXP Bonus', 70));
+  expect(at('Ingredient Finder M', 80)).toBeGreaterThan(at('Sleep EXP Bonus', 80));
 });

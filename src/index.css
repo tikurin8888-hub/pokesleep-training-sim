@@ -438,7 +438,8 @@ input[type='checkbox'] { accent-color: var(--brand); }
 
 /* 厳選: 同じ系統の順位 */
 .rank-lv { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
-.rank-lv .seg { flex: 0 1 280px; }
+.rank-lv .seg { flex: 0 1 320px; }
+.rank-lv .seg small { margin-left: 2px; font-size: .68rem; }
 .act-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; padding: 4px 6px 4px 14px; font-size: .85rem; background: var(--hi); }
 .act-bar .icon { margin-left: auto; }
 .rank-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }

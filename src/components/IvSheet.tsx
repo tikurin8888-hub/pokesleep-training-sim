@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { type AppData, type Entry, type IvEntry, type SelectSettings } from '../model';
 import { MAX_LEVEL, TRIAL_MAX_LEVEL, levelChoices } from '../lib/calc';
 import { candyFamily, fmt, POKEMON_BY_KEY, previewTraining, type ExpMode, type TrainingDraft } from '../lib/compute';
@@ -41,6 +41,8 @@ interface Props {
   onOpenPlan: () => void;
   /** 厳選中の個体をボックスに登録する。見送りは onRemove */
   onRegister?: () => void;
+  /** 開いたときに見せるLv（未実装のLvで順位を見ているとき） */
+  initialLv?: number;
 }
 
 const LAST_SLOT_LV = SUBSKILL_LEVELS[SUBSKILL_LEVELS.length - 1];
@@ -56,19 +58,21 @@ function slotGainText(g: SlotGain, convertible: boolean): string {
 }
 
 /** 1匹の画面: Lvを1か所で変えると、判定・期待値・育成のアメが同時に変わる */
-export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, setSel, onChange, onRemove, onDuplicate, onClose, expMode, onPatchEntry, onSendToTraining, onOpenPlan, onRegister }: Props) {
+export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, setSel, onChange, onRemove, onDuplicate, onClose, expMode, onPatchEntry, onSendToTraining, onOpenPlan, onRegister, initialLv }: Props) {
   const e = result.entry;
   const [view, setView] = useState<View>(lastView);
   // スマホだけ「入力」と内訳を切り替える（PCは両方出す）。まだサブスキルを入れていない個体は入力から
   const [editing, setEditing] = useState(() => !!e.check || e.subSkills.every((x) => !x));
   /** お試しのLv。保存データは変えない */
-  const [trial, setTrial] = useState<number | null>(null);
+  const [trial, setTrial] = useState<number | null>(editing ? null : initialLv ?? null);
+  /** 入力を終えたら戻す予測のLv */
+  const resumeLv = useRef<number | null>(initialLv ?? null);
   const [otherLv, setOtherLv] = useState(false);
   const [draft, setDraft] = useState<TrainingDraft>({});
 
   const trialLv = trial !== null && trial !== e.targetLv ? trial : null;
   const lv = trialLv ?? e.targetLv;
-  /** ゲームで未実装のLv。期待値と判定だけを仮で出し、アメは計算しない */
+  /** ゲームで未実装のLv。期待値と判定だけを予測で出し、アメは計算しない */
   const future = lv > MAX_LEVEL;
   const choices = levelChoices(e.currentLv, e.targetLv);
   const shown = useMemo<IvEntry>(() => (trialLv === null ? e : { ...e, targetLv: trialLv }), [e, trialLv]);
@@ -94,8 +98,14 @@ export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, set
     .map((t) => POKEMON_BY_KEY.get(t.pokemon)?.name ?? ''))];
   const shortage = row ? row.alloc?.shortageAfter ?? row.candy.shortage : 0;
 
-  const choose = (v: View) => { lastView = v; setView(v); setEditing(false); };
-  const edit = () => { setTrial(null); setEditing((v) => !v); };
+  const stopEditing = () => { if (editing && resumeLv.current !== null) setTrial(resumeLv.current); setEditing(false); };
+  const choose = (v: View) => { lastView = v; setView(v); stopEditing(); };
+  const edit = () => {
+    if (editing) { stopEditing(); return; }
+    resumeLv.current = future ? lv : null;
+    setTrial(null);
+    setEditing(true);
+  };
   const saveTarget = () => { onChange({ targetLv: lv }); setTrial(null); setOtherLv(false); };
   const send = () => { onSendToTraining(shown, draft); setTrial(null); setDraft({}); };
 
@@ -130,8 +140,8 @@ export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, set
         <div className={'trial' + (trialLv !== null ? ' on' : '')}>
           <div className="lv-chips" role="group" aria-label="Lvを選んで見る">
             {choices.map((x) => (
-              <button key={x} type="button" className={lv === x ? 'on' : ''} aria-pressed={lv === x} title={x > MAX_LEVEL ? 'ゲームでは未実装（仮の値）' : undefined} onClick={() => setTrial(x)}>
-                <small>{x > MAX_LEVEL ? '仮' : x === e.currentLv ? '現在' : x === e.targetLv ? '目標' : 'Lv'}</small><b>{x}</b>
+              <button key={x} type="button" className={lv === x ? 'on' : ''} aria-pressed={lv === x} title={x > MAX_LEVEL ? 'ゲームでは未実装（予測）' : undefined} onClick={() => setTrial(x)}>
+                <small>{x > MAX_LEVEL ? '予測' : x === e.currentLv ? '現在' : x === e.targetLv ? '目標' : 'Lv'}</small><b>{x}</b>
               </button>
             ))}
             <button type="button" className={'other' + (choices.includes(lv) ? '' : ' on')} aria-expanded={otherLv} onClick={() => setOtherLv((v) => !v)}>ほか</button>
@@ -139,7 +149,7 @@ export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, set
           {otherLv && <NumberInput className="other-lv" label="ほかのLv" value={lv} min={1} max={TRIAL_MAX_LEVEL} onChange={(v) => setTrial(v)} />}
           {trialLv !== null && (
             <div className="trial-note">
-              <span>{future ? `仮の値（Lv${lv}はゲームで未実装・保存なし）` : 'お試し中（保存なし）'}</span>
+              <span>{future ? `予測（Lv${lv}はゲームで未実装・保存なし）` : 'お試し中（保存なし）'}</span>
               {!future && trialLv > e.currentLv && <button type="button" className="link" onClick={saveTarget}>目標をLv{trialLv}にする</button>}
             </div>
           )}

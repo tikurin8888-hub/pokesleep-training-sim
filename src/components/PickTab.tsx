@@ -4,6 +4,7 @@ import { evolutionTargets, getPokemon } from '../data/evolution';
 import { NATURE_LIST, computeIv, defaultSkillLevel, jaName, pokemonInfo } from '../lib/expect';
 import { evaluate, type Evaluation } from '../lib/select';
 import { RANK_LEVELS, compareEvals, finalForm, groupVerdict, pickGroups, rarestOf, type GroupVerdict, type PickGroup } from '../lib/rank';
+import { MAX_LEVEL } from '../lib/calc';
 import { sendIvToTraining, type ExpMode } from '../lib/compute';
 import { AddRow } from './AddRow';
 import { DetailPanel, revealTile } from './DetailPanel';
@@ -36,6 +37,8 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
   const s = data.expect;
   const sel = data.select;
   const lv = sel.rankLv;
+  /** ゲームで未実装のLv。順位だけに使い、個体の目標Lvには入れない */
+  const future = lv > MAX_LEVEL;
   const [action, setActionState] = useState<Action | null>(lastAction);
   const setAction = (a: Action | null) => { lastAction = a; setActionState(a); };
 
@@ -45,7 +48,7 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
   const setLv = (v: number) => update((d) => ({
     ...d,
     select: { ...d.select, rankLv: v },
-    ivEntries: d.ivEntries.map((e) => (e.candidate ? { ...e, targetLv: Math.max(v, e.currentLv) } : e)),
+    ivEntries: d.ivEntries.map((e) => (e.candidate ? { ...e, targetLv: Math.max(Math.min(v, MAX_LEVEL), e.currentLv) } : e)),
   }));
 
   // ---- 順位: 全員を同じLv・進化後にそろえて比べる
@@ -77,7 +80,7 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
   const fresh = !!done && done.entry === selected && done.expect === s;
 
   // ---- 追加
-  const make = (iv: IvEntry): IvEntry => ({ ...iv, candidate: true, evolveTo: finalForm(iv.pokemon), targetLv: Math.max(lv, iv.currentLv) });
+  const make = (iv: IvEntry): IvEntry => ({ ...iv, candidate: true, evolveTo: finalForm(iv.pokemon), targetLv: Math.max(Math.min(lv, MAX_LEVEL), iv.currentLv) });
   const push = (iv: IvEntry, open: boolean) => setIv((es) => [...es.map((e) => ({ ...e, collapsed: true })), { ...make(iv), collapsed: !open }]);
   const add = (key: string) => push(newIvEntry(key, { skillLevel: defaultSkillLevel(key) }), true);
 
@@ -120,7 +123,7 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
               <div className="rank-lv">
                 <span className="muted small-note">比べるLv</span>
                 <div className="seg small">
-                  {RANK_LEVELS.map((x) => <button key={x} type="button" className={lv === x ? 'on' : ''} aria-pressed={lv === x} onClick={() => setLv(x)}>{x}</button>)}
+                  {RANK_LEVELS.map((x) => <button key={x} type="button" className={lv === x ? 'on' : ''} aria-pressed={lv === x} onClick={() => setLv(x)}>{x}{x > MAX_LEVEL && <small>予測</small>}</button>)}
                 </div>
               </div>
               {ranked.map((g) => (
@@ -138,7 +141,7 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
                   onPassAll={() => decide([], g.group.candidates.map((e) => e.id), `${g.group.candidates.length}匹を見送りました`)}
                 />
               ))}
-              <p className="note rank-note">全員をLv{lv}・進化後にそろえ、素質だけで比べています（リボンと、たねで上げたスキルLvは除く）。順位は、役割と総合力のうち、もっと良い子に会いにくいほうで決めます。</p>
+              <p className="note rank-note">全員をLv{lv}{future ? '（ゲームで未実装のため予測）' : ''}・進化後にそろえ、素質だけで比べています（リボンと、たねで上げたスキルLvは除く）。順位は、役割と総合力のうち、もっと良い子に会いにくいほうで決めます。</p>
             </>
           ) : (
             <ol className="steps muted">
@@ -153,7 +156,8 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
         items={flat.map((e) => ({ id: e.id, name: jaName(e.pokemon) }))} currentId={selected?.id ?? null} onSelect={select}>
         {selected && result && (
           <IvSheet
-            key={selected.id}
+            key={selected.id + (future ? ':future' : '')}
+            initialLv={future ? lv : undefined}
             data={data}
             result={result}
             ev={done?.heavy ? evaluate(selected, done.heavy, sel) : null}

@@ -166,7 +166,7 @@ describe('個体と育成リストの同期', () => {
   });
 });
 
-describe('Lv80（仮）', () => {
+describe('Lv80（予測）', () => {
   const s = defaultExpectSettings();
   const subs = ['Helping Speed S', 'Inventory Up S', 'Ingredient Finder S', 'Berry Finding S'];
   const at = (last: string | null, targetLv = 80, pokemon = 'Pikachu') => newIvEntry(pokemon, { currentLv: 60, targetLv, subSkills: [...subs, last] });
