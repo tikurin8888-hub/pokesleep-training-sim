@@ -6,8 +6,8 @@ import { candyFamily } from './compute';
 import { SUBSKILL_LEVELS, defaultSkillLevel, maxSkillLevel, pokemonInfo } from './expect';
 import { gradeRank, type Evaluation } from './select';
 
-/** 厳選で比べるLvの選択肢 */
-export const RANK_LEVELS = [30, 50, 60, 70];
+/** 厳選で比べるLvの選択肢。MAX_LEVEL より上（80）は予測 */
+export const RANK_LEVELS = [30, 50, 60, 70, 80];
 
 /** 期待値データがある最終進化の姿。進化しないなら null */
 export function finalForm(key: string): string | null {

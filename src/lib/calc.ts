@@ -22,6 +22,8 @@ const SHARDS_PER_CANDY: number[] = [
 ];
 
 export const MAX_LEVEL = TOTAL_EXP.length - 1;
+/** お試しだけで見られるLv（ゲームでは未実装）。必要EXPが分からないので、目標Lvやアメの計算には使わない */
+export const TRIAL_MAX_LEVEL = Math.max(80, MAX_LEVEL);
 
 const EXP_TYPE_RATE: Record<ExpType, number> = { 600: 1, 900: 1.5, 1080: 1.8, 1320: 2.2 };
 
@@ -267,9 +269,9 @@ export function allocate(
   return { byId: out, remaining: { universal: uni, type: types } };
 }
 
-/** 期待値が大きく変わる節目のLv（サブスキル・食材が開く）。対応レベルを上げれば80も出る */
+/** 期待値が大きく変わる節目のLv（サブスキル・食材が開く）。MAX_LEVEL より上は「予測」のお試し用 */
 const MILESTONES = [10, 25, 30, 50, 60, 70, 80];
 
 /** Lvの選択肢: 現在Lvと、それより上の節目。節目でない目標Lvも入れる */
 export const levelChoices = (current: number, target: number): number[] =>
-  [...new Set([current, target, ...MILESTONES])].filter((lv) => lv >= current && lv <= MAX_LEVEL).sort((a, b) => a - b);
+  [...new Set([current, target, ...MILESTONES])].filter((lv) => lv >= current && lv <= TRIAL_MAX_LEVEL).sort((a, b) => a - b);

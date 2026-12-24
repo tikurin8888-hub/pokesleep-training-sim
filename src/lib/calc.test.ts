@@ -92,7 +92,7 @@ describe('allocate', () => {
 });
 
 describe('levelChoices', () => {
-  it('現在Lvと、それより上の節目だけ', () => expect(levelChoices(27, 60)).toEqual([27, 30, 50, 60, 70]));
-  it('現在Lvが節目でも重ならない', () => expect(levelChoices(30, 30)).toEqual([30, 50, 60, 70]));
-  it('節目でない目標Lvも入れる', () => expect(levelChoices(40, 55)).toEqual([40, 50, 55, 60, 70]));
+  it('現在Lvと、それより上の節目だけ', () => expect(levelChoices(27, 60)).toEqual([27, 30, 50, 60, 70, 80]));
+  it('現在Lvが節目でも重ならない', () => expect(levelChoices(30, 30)).toEqual([30, 50, 60, 70, 80]));
+  it('節目でない目標Lvも入れる', () => expect(levelChoices(40, 55)).toEqual([40, 50, 55, 60, 70, 80]));
 });

@@ -8,7 +8,7 @@
 import { expNatureOf, newEntry, type ExpectSettings, type IvEntry, type Nature, type SelectSettings } from '../model';
 import { POKEMON } from '../data/pokemon';
 import NatureData from '../vendor/nitoyon/util/Nature';
-import { calcCandy } from './calc';
+import { MAX_LEVEL, calcCandy } from './calc';
 import { SUBSKILL_LEVELS, calcLevel, maxSkillLevel, targetIv, type LevelResult } from './expect';
 import { evaluate, withRecipe, type Evaluation, type Grade, type HeavyResult } from './select';
 
@@ -56,7 +56,7 @@ export type SeedAdvice = {
   later: SeedOption[];
 };
 
-export interface Saved { candy: number; shards: number }
+export interface Saved { candy: number; shards: number; /** 計算したLv（目標Lv。上限より上は上限まで） */ to: number }
 
 export type MintAdvice =
   | { verdict: 'none' }
@@ -125,10 +125,11 @@ function adviseSeed(e: IvEntry, before: Evaluation, h: HeavyResult, s: ExpectSet
 /** 今のLvから目標Lvまでを、性格の補正なしで育てると減るアメとかけら */
 function savedByMint(e: IvEntry): Saved {
   const p = POKEMON.find((x) => x.key === e.pokemon);
-  const cost = (nature: Nature) => calcCandy({ ...newEntry(e.pokemon), currentLv: e.currentLv, targetLv: e.targetLv, nature }, p);
+  const to = Math.min(e.targetLv, MAX_LEVEL);
+  const cost = (nature: Nature) => calcCandy({ ...newEntry(e.pokemon), currentLv: e.currentLv, targetLv: to, nature }, p);
   const now = cost(expNatureOf(e.nature));
   const after = cost('none');
-  return { candy: now.candy - after.candy, shards: now.shards - after.shards };
+  return { candy: now.candy - after.candy, shards: now.shards - after.shards, to };
 }
 
 function adviseMint(e: IvEntry, before: Evaluation, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): MintAdvice {

@@ -413,6 +413,9 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .lv-chips button.on, .lv-chips button.on small { color: var(--on-brand); }
 .other-lv { max-width: 170px; margin: 8px 4px 2px; }
 .trial-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 10px; margin: 2px 4px 0; font-size: .75rem; }
+.future-note { margin: 4px 4px 0; font-size: .75rem; color: var(--muted); }
+.future-note p { margin: 2px 0 0; }
+.future-note b { color: var(--ink); }
 .trial-busy { opacity: .45; }
 .sheet-top { background: var(--card); }
 .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0 10px; }
@@ -435,7 +438,8 @@ input[type='checkbox'] { accent-color: var(--brand); }
 
 /* 厳選: 同じ系統の順位 */
 .rank-lv { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
-.rank-lv .seg { flex: 0 1 280px; }
+.rank-lv .seg { flex: 0 1 320px; }
+.rank-lv .seg small { margin-left: 2px; font-size: .68rem; }
 .act-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; padding: 4px 6px 4px 14px; font-size: .85rem; background: var(--hi); }
 .act-bar .icon { margin-left: auto; }
 .rank-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
