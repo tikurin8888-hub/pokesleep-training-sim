@@ -2,7 +2,7 @@
 import type { CookPlan, ExpectSettings, IvEntry } from '../model';
 import { DISHES } from '../data/recipes';
 import { INGREDIENT_JA } from '../data/expectLabels';
-import { getIngredientDrawIngredients, getSkillSubValue, getSkillValue } from '../vendor/nitoyon/util/MainSkill';
+import { getSkillValue } from '../vendor/nitoyon/util/MainSkill';
 import type PokemonIv from '../vendor/nitoyon/util/PokemonIv';
 import { buildIv, pokemonInfo, strengthOf, targetIv } from './expect';
 
@@ -103,10 +103,8 @@ export function simulateBag(plan: Pick<CookPlan, 'dishes' | 'stock'>, limit: num
 
 /** ある編成の中での1日あたりの値 */
 interface Daily {
-  /** 自分で集める食材（INGREDIENTS の順） */
+  /** おてつだいで集める食材（INGREDIENTS の順）。メインスキルの食材は振れが大きいので含めない */
   ings: Float64Array;
-  /** おてつだい1回あたりの食材 */
-  perHelp: Float64Array;
   skillCount: number;
 }
 
@@ -143,27 +141,16 @@ export class Member {
   private calc(helps: number, rec: number, heal: number): Daily {
     const r = strengthOf(this.iv, this.s, { helpBonusCount: helps, recoveryBonusCount: rec, e4eCount: heal > 0 ? HEALS : 0, e4eEnergy: heal });
     const ings = new Float64Array(INGREDIENTS.length);
-    const perHelp = new Float64Array(INGREDIENTS.length);
     for (const x of r.ingredients) {
       const i = INDEX.get(x.name);
-      if (i === undefined) continue;
-      ings[i] += x.count;
-      if (r.total.normal > 0) perHelp[i] += x.count / r.total.normal;
+      if (i !== undefined) ings[i] += x.count;
     }
-    if (this.skill.startsWith('Ingredient Draw S')) {
-      const list = getIngredientDrawIngredients(this.iv.pokemon);
-      for (const name of list) ings[INDEX.get(name)!] += r.skillValue / list.length;
-    } else if (this.skill.startsWith('Ingredient Magnet S') || this.skill === 'Cooking Assist S (Bulk Up)') {
-      // 全種類が同じ確率で出るとみなす
-      for (let i = 0; i < ings.length; i++) ings[i] += r.skillValue / ings.length;
-    }
-    return { ings, perHelp, skillCount: r.skillCount };
+    return { ings, skillCount: r.skillCount };
   }
 
-  /** 自分の食材か食材セレクトで集められるか（食材ゲットでたまに出るだけのものは含めない） */
+  /** おてつだいで集められるか */
   gathers(i: number): boolean {
-    return this.daily(0, 0, 0).perHelp[i] > 0
-      || (this.skill.startsWith('Ingredient Draw S') && getIngredientDrawIngredients(this.iv.pokemon).some((x) => INDEX.get(x) === i));
+    return this.daily(0, 0, 0).ings[i] > 0;
   }
 
   /** スキル1回で、チームの1匹ずつが平均して回復するげんき */
@@ -197,9 +184,8 @@ export function membersOf(entries: IvEntry[], s: ExpectSettings, level: CookPlan
 
 // ---------------------------------------------------------------- 編成
 
-const isPlusMinus = (m: Member) => m.skill.endsWith('(Plus)') || m.skill.endsWith('(Minus)');
-
-/** 編成の中で、1匹ずつが1日に集める食材。おてボ・げんき回復・おてつだい系スキルの影響を含む */
+/** 編成の中で、1匹ずつが1日に集める食材。おてボとげんき回復の影響は含み、
+ * メインスキルで集まる食材（食材ゲット・食材セレクト・おてつだいサポートなど）は含めない */
 export function partyDaily(team: Member[]): Float64Array[] {
   const help = team.reduce((a, m) => a + m.helpBonus, 0);
   const rec = Math.min(4, team.reduce((a, m) => a + m.recoveryBonus, 0));
@@ -215,25 +201,7 @@ export function partyDaily(team: Member[]): Float64Array[] {
       run();
     }
   }
-  // おてつだいサポートなど: 仲間のおてつだいが増える
-  let extra = 0;
-  team.forEach((m, i) => {
-    if (m.skill === 'Extra Helpful S' || m.skill === 'Skillful Help S') extra += (getSkillValueOf(m) * days[i].skillCount) / PARTY_SIZE;
-    if (m.skill === 'Helper Boost') {
-      const species = new Set(team.filter((o) => o.iv.pokemon.type === m.iv.pokemon.type).map((o) => o.iv.pokemon.id)).size;
-      extra += getSkillValue('Helper Boost', m.iv.skillLevel, species) * days[i].skillCount;
-    }
-  });
-  return team.map((m, i) => {
-    const plus = m.skill === 'Ingredient Magnet S (Plus)' && team.some((o) => o !== m && isPlusMinus(o));
-    if (!plus && extra === 0) return days[i].ings;
-    const out = days[i].ings.map((x, k) => x + days[i].perHelp[k] * extra);
-    if (plus) {
-      const first = m.iv.pokemon.ing1.name;
-      out[INDEX.get(first)!] += getSkillSubValue(m.iv.pokemon.skill, m.iv.skillLevel, first) * days[i].skillCount;
-    }
-    return out;
-  });
+  return days.map((d) => d.ings);
 }
 
 export interface PartyRow extends Need {
@@ -241,7 +209,7 @@ export interface PartyRow extends Need {
   perDay: number;
   /** 不足がなくなるまでの日数。集まらないなら Infinity */
   days: number;
-  /** 集める子がいない（食材ゲットでたまに出る分しか期待できない） */
+  /** おてつだいで集める子がいない */
   noSource: boolean;
   /** 集める子はボックスにいるが、枠が足りずこの5匹には入っていない */
   leftOut: boolean;
@@ -437,7 +405,7 @@ export function findParty(members: Member[], plan: CookPlan): Party | null {
   const fixed = members.filter((m) => plan.fixed.includes(m.entry.id)).slice(0, PARTY_SIZE);
   const pool = members.filter((m) => !fixed.includes(m) && !plan.excluded.includes(m.entry.id));
   if (fixed.length + pool.length === 0) return null;
-  // 集める子がいない食材を追いかけると、食材ゲット持ちばかりの編成になってしまうので、選ぶときは除く
+  // 集める子がいない食材が混ざると、どの編成も「集まらない」になって比べられないので、選ぶときは除く
   const sourced = short.filter(({ i }) => fixed.some((m) => m.gathers(i)) || pool.some((m) => m.gathers(i)));
   const lacking = sourced.length > 0 ? sourced : short;
   const noSource = new Set(short.filter((x) => !sourced.includes(x)).map((x) => INGREDIENTS[x.i]));

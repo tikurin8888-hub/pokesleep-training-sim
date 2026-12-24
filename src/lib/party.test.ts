@@ -39,8 +39,20 @@ describe('編成の中での食材', () => {
     const e = mk('v', 'Venusaur');
     const r = computeIv(e, s).current!;
     const [m] = membersOf([e], s, 'current');
-    // フシギバナのスキルは食材ゲットSなので、その分だけ増える
-    for (const x of r.ingredients) expect(sumOf([m], x.name)).toBeCloseTo(x.count + r.skillValue / INGREDIENTS.length, 6);
+    for (const x of r.ingredients) expect(sumOf([m], x.name)).toBeCloseTo(x.count, 6);
+  });
+  test('メインスキルで集まる食材は数えない', () => {
+    // 食材ゲット・食材セレクト・おてつだいサポート・おてつだいブースト・料理アシスト
+    const skills = /^(Ingredient (Magnet|Draw) S|Extra Helpful S|Skillful Help S|Helper Boost|Cooking Assist S)/;
+    const list = pokemons.filter((p) => p.ing1?.name !== 'unknown' && skills.test(p.skill));
+    expect(list.length).toBeGreaterThan(10);
+    for (const p of list) {
+      const [m, mate] = membersOf([mk('m', p.name), mk('g', 'Gengar')], s, 'current');
+      const own = new Set([p.ing1, p.ing2, p.ing3].map((x) => x?.name));
+      const [a, b] = partyDaily([m, mate]);
+      INGREDIENTS.forEach((ing, i) => { if (!own.has(ing as never)) expect(a[i]).toBe(0); });
+      expect(b).toEqual(partyDaily([mate])[0]);
+    }
   });
   test('ヒーラーやおてつだいボーナス持ちと組むと、集まる数が増える', () => {
     const [g, healer, helper, plain] = membersOf([mk('g', 'Gengar'), mk('h', 'Gardevoir', { skillLevel: 6 }), mk('b', 'Pikachu', { subSkills: ['Helping Bonus', null, null, null, null] }), mk('p', 'Pikachu')], s, 'current');
@@ -107,13 +119,13 @@ describe('5匹を探す', () => {
     for (const m of r.phases[0].members) expect(m.sub!.days).toBeGreaterThanOrEqual(r.days - 1e-9);
   });
   test('集める子がいない食材は、選ぶときに除いて知らせる', () => {
-    // フシギバナの食材ゲットでミルクもたまに出るが、集める子には数えない
+    // フシギバナの食材ゲットで出るミルクは数えない
     const few = membersOf([mk('c', 'Charizard', { ingredient: 'AAA' }), mk('v', 'Venusaur', { ingredient: 'AAA' })], s, 'current');
     const r = findParty(few, plan({ dishes: [{ key: 'HEARTY_CHEESEBURGER_CURRY', meals: 5 }] }))!;
     const [sausage, milk] = r.rows;
     expect([sausage.noSource, milk.noSource]).toEqual([false, true]);
-    expect(milk.days).toBeGreaterThan(sausage.days);
-    expect(milk.days).toBeLessThan(Infinity);
+    expect(milk.days).toBe(Infinity);
+    expect(sausage.days).toBeLessThan(Infinity);
     expect(r.days).toBe(sausage.days);
     expect(r.rows.some((x) => x.leftOut)).toBe(false);
   });
