@@ -82,24 +82,25 @@ it('正しく読めたスクショは、どの種族でも別の種族に置き�
 }, 30_000); // 全種族の総当たりなので、遅いCIでは標準の5秒を超えることがある
 
 describe('手持ち食材のスクショ', () => {
-  const read = (items: [string, number][], total = 0, confidence = 'high') => ({ items: items.map(([name, count]) => ({ name, count })), total, confidence });
+  const read = (items: [string, number][], total = 0, limit = 0) => ({ items: items.map(([name, count]) => ({ name, count })), total, limit, confidence: 'high' });
   it('スクロールして撮った2枚をまとめ、重なりは1回だけ数える', () => {
     const m = mergeStock([read([['ふといながねぎ', 34], ['モーモーミルク', 12]], 66), read([['モーモーミルク', 12], ['とくせんリンゴ', 20]], 66)]);
-    expect(m).toEqual({ counts: { leek: 34, milk: 12, apple: 20 }, complete: true, warnings: [] });
+    expect(m).toEqual({ counts: { leek: 34, milk: 12, apple: 20 }, complete: true, limit: null, warnings: [] });
   });
   it('バッグの食材画面（実際の画面の内容）で、折り返した名前も合計も合う', () => {
     const m = mergeStock([read([
       ['あったかジン\nジャー', 110], ['リラックスカカオ', 101], ['ワカクサコーン', 88], ['げきからハーブ', 85], ['あまいミツ', 85], ['ピュアなオイル', 74],
       ['つやつやアボカド', 71], ['あじわいキノコ', 62], ['マメミート', 48], ['ワカクサ大豆', 48], ['とくせんエッグ', 10], ['あんみんトマト', 8],
-    ], 790)]);
+    ], 790, 800)]);
     expect(m.complete).toBe(true);
+    expect(m.limit).toBe(800);
     expect(m.counts).toEqual({ ginger: 110, cacao: 101, corn: 88, herb: 85, honey: 85, oil: 74, avocado: 71, mushroom: 62, sausage: 48, soy: 48, egg: 10, tomato: 8 });
   });
   it('画面の合計と合わない・合計が見えないときは、写っていない食材を0と決めつけない', () => {
     const m = mergeStock([read([['ふといながねぎ', 34]], 40)]);
     expect(m.complete).toBe(false);
     expect(m.warnings[0]).toContain('合計は40個、読み取れたのは34個');
-    expect(mergeStock([read([['ふといながねぎ', 34]])])).toEqual({ counts: { leek: 34 }, complete: false, warnings: [] });
+    expect(mergeStock([read([['ふといながねぎ', 34]])])).toEqual({ counts: { leek: 34 }, complete: false, limit: null, warnings: [] });
   });
   it('同じ食材が違う数で読めた・名前が分からないときは知らせる', () => {
     const m = mergeStock([read([['ワカクサ大豆', 5], ['ワカクサ大豆', 50], ['なぞの実', 3]])]);

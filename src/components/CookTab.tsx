@@ -21,6 +21,8 @@ const total = (d: Dish) => Object.values(d.ingredients).reduce((a, x) => a + x, 
 const f1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString('ja-JP', { maximumFractionDigits: 1 });
 /** 日数の表示。1日未満は「1日以内」 */
 const fDays = (d: number) => (d === Infinity ? '集まらない' : d <= 0 ? 'そろっている' : d <= 1 ? '1日以内' : `約${f1(d)}日`);
+/** バッグの上限で遅れる分も入れた日数 */
+const totalDays = (p: Party) => p.days + (p.bag?.delay ?? 0);
 const Ing = ({ name }: { name: string }) => <IngIcon name={name} label={INGREDIENT_JA[name]} emoji={INGREDIENT_EMOJI[name]} />;
 
 interface Props {
@@ -52,6 +54,7 @@ export function CookTab({ data, update, onOpenBox }: Props) {
   const fixed = plan.fixed.filter((id) => byId.has(id));
   const excluded = plan.excluded.filter((id) => byId.has(id));
   const others = INGREDIENTS.filter((x) => !needs.some((n) => n.ing === x));
+  const held = Object.values(plan.stock).reduce((a, x) => a + x, 0);
   const lacking = needs.some((n) => n.short > 0);
 
   const setMeals = (key: string, meals: number) => set({ dishes: dishes.map((x) => (x.key === key ? { ...x, meals } : x)) });
@@ -107,7 +110,11 @@ export function CookTab({ data, update, onOpenBox }: Props) {
 
           <h2>手持ちの食材</h2>
           <div className="card">
-            <StockShot stock={plan.stock} onChange={(fn) => update((d) => ({ ...d, cook: { ...d.cook, stock: fn(d.cook.stock) } }))} />
+            <StockShot stock={plan.stock} onChange={(fn) => update((d) => ({ ...d, cook: { ...d.cook, stock: fn(d.cook.stock) } }))} onLimit={(bagLimit) => set({ bagLimit })} />
+            <div className="bag-row">
+              <NumberInput label="バッグの上限（空なら考えない）" value={plan.bagLimit} min={1} max={MAX_STOCK} step={10} allowEmpty placeholder="例: 800" onChange={(v) => set({ bagLimit: v })} />
+              <span className={'bag-now' + (plan.bagLimit != null && held > plan.bagLimit ? ' warn' : '')}><small className="muted">今の合計</small><b>{held}{plan.bagLimit != null && `/${plan.bagLimit}`}</b></span>
+            </div>
             {needs.length > 0 && (
               <div className="stock-grid">
                 {needs.map((n) => stockInput(n.ing, n.short > 0 ? `あと${n.short}` : '足りる'))}
@@ -120,7 +127,7 @@ export function CookTab({ data, update, onOpenBox }: Props) {
           </div>
           {lacking && (
             <button type="button" className="btn cook-go" onClick={() => setView('party')}>
-              おすすめの5匹を見る{party && !busy && party.days < Infinity ? `（${fDays(party.days)}）` : ''}
+              おすすめの5匹を見る{party && !busy && totalDays(party) < Infinity ? `（${fDays(totalDays(party))}）` : ''}
             </button>
           )}
         </section>
@@ -154,7 +161,7 @@ export function CookTab({ data, update, onOpenBox }: Props) {
             <div className="card box-hint"><p className="ok">手持ちの食材だけで、全部作れます。</p></div>
           ) : party ? (
             <div className={busy ? 'trial-busy' : ''}>
-              <PartyView party={party} byId={byId} level={plan.level} fixed={fixed}
+              <PartyView party={party} stock={later.stock} byId={byId} level={plan.level} fixed={fixed}
                 onFix={(id) => set({ fixed: fixed.includes(id) ? fixed.filter((x) => x !== id) : [...fixed, id] })}
                 onExclude={(id) => set({ excluded: [...excluded, id] })} />
             </div>
@@ -163,7 +170,8 @@ export function CookTab({ data, update, onOpenBox }: Props) {
           )}
           <p className="note rank-note">
             1日に集まる数は期待値です。編成の中のげんき回復・おてつだいボーナス・食材を集めるスキルを含みます。睡眠時間やフィールドは「設定」タブの値です。
-            食材ゲットは、全種類が同じ確率で出るとして計算しています。ゆびをふる・スキルコピーの食材と、最大所持食材数・鍋の大きさは計算に入れていません。
+            食材ゲットは、全種類が同じ確率で出るとして計算しています。ゆびをふる・スキルコピーの食材と、鍋の大きさは計算に入れていません。
+            バッグの上限を入れたときは、1日3食、作れる料理から作りながら集める前提です。
           </p>
         </section>
       </main>
@@ -184,8 +192,33 @@ function Chips({ title, ids, byId, onRemove }: { title: string; ids: string[]; b
   );
 }
 
-function PartyView({ party, byId, level, fixed, onFix, onExclude }: {
-  party: Party; byId: Map<string, IvEntry>; level: CookPlan['level']; fixed: string[];
+/** バッグに入りきるか、入りきらないなら何をどれだけ空けるか */
+function BagNote({ party, stock }: { party: Party; stock: Record<string, number> }) {
+  const bag = party.bag!;
+  if (bag.fits) return <p className="note ok">バッグに最後まで入りきります。</p>;
+  const room = Math.max(0, Math.floor(bag.limit - bag.need));
+  const cut = bag.spare - room;
+  // 今持っている分のうち、今回の料理で余るもの
+  const spare = Object.entries(stock).map(([k, n]) => ({ k, n: n - (party.rows.find((r) => r.ing === k)?.need ?? 0) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+  return (
+    <div className="bag-note">
+      <p>
+        <b className="warn">{cut > 0 ? `使わない食材を${cut}個減らしてください。` : '集めている間にバッグがいっぱいになります。'}</b>
+        必要な食材に最大で約{Math.ceil(bag.need)}個分の場所を使うので、余りは{room}個まで置けます（今は{bag.spare}個）。
+        {Math.round(bag.spareIn) > 0 && `この5匹からは、使わない食材も1日約${Math.round(bag.spareIn)}個入ります。`}料理の追加食材に使うなどして減らせます。
+      </p>
+      {spare.length > 0 && (
+        <div className="ing-list"><small className="muted">今ある余り</small>{spare.map(({ k, n }) => <span key={k} className="ing" title={INGREDIENT_JA[k]}><Ing name={k} />{n}</span>)}</div>
+      )}
+      {bag.delay === Infinity
+        ? <p className="warn">余りを空けても、必要な食材がバッグに入りきりません。料理か食数を減らしてください。</p>
+        : bag.delay >= 0.05 && <p className="warn">必要な食材だけでもバッグがいっぱいになるため、約{f1(bag.delay)}日遅れます（日数に含めています）。</p>}
+    </div>
+  );
+}
+
+function PartyView({ party, stock, byId, level, fixed, onFix, onExclude }: {
+  party: Party; stock: Record<string, number>; byId: Map<string, IvEntry>; level: CookPlan['level']; fixed: string[];
   onFix: (id: string) => void; onExclude: (id: string) => void;
 }) {
   const rows = party.rows.filter((r) => r.short > 0).sort((a, b) => b.days - a.days);
@@ -193,6 +226,7 @@ function PartyView({ party, byId, level, fixed, onFix, onExclude }: {
   const except = none.length > 0 && none.length < rows.length;
   const main = except ? rows.filter((r) => !r.noSource) : rows;
   const names = none.map((r) => INGREDIENT_JA[r.ing]).join('・');
+  const leftOut = rows.filter((r) => r.leftOut).map((r) => INGREDIENT_JA[r.ing]).join('・');
   const max = Math.max(...main.filter((r) => r.days < Infinity).map((r) => r.days), 0);
   const label = (id: string) => {
     const e = byId.get(id);
@@ -204,10 +238,12 @@ function PartyView({ party, byId, level, fixed, onFix, onExclude }: {
       <div className="card">
         <div className="cook-hero">
           <span className="muted">{except ? `${none.map((r) => INGREDIENT_SHORT[r.ing]).join('・')}以外がそろうまで` : '全部そろうまで'}</span>
-          <b className={party.days === Infinity ? 'warn' : ''}>{fDays(party.days)}</b>
+          <b className={totalDays(party) === Infinity ? 'warn' : ''}>{party.bag?.delay === Infinity ? '入りきらない' : fDays(totalDays(party))}</b>
         </div>
         {none.length > 0 && <p className="note warn">{names}を集める子が、候補の中にいません。食材ゲットでたまに出る分だけです。</p>}
         {none.length === 0 && rows.length > 1 && <p className="note">一番遅いのは{INGREDIENT_JA[rows[0].ing]}です。</p>}
+        {leftOut && <p className="note warn">{leftOut}を集める子は、枠が足りずこの5匹に入っていません。固定する子を減らすか、ほかがそろったあとに入れ替えると早くなります。</p>}
+        {party.bag && <BagNote party={party} stock={stock} />}
         <ul className="cook-rows">
           {[...main, ...(except ? none : [])].map((r, i) => (
             <li key={r.ing}>

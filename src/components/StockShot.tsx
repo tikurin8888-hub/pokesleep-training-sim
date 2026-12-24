@@ -7,7 +7,12 @@ import { ShotButtons, type Reading } from './ShotButtons';
 type Stock = Record<string, number>;
 
 /** 食材画面のスクショから、手持ちの個数をまとめて入れる */
-export function StockShot({ stock, onChange }: { stock: Stock; onChange: (fn: (now: Stock) => Stock) => void }) {
+export function StockShot({ stock, onChange, onLimit }: {
+  stock: Stock;
+  onChange: (fn: (now: Stock) => Stock) => void;
+  /** 画面からバッグの上限が読めたとき */
+  onLimit: (limit: number) => void;
+}) {
   // 読み取りを待つ間に手で直した分も残せるよう、いつも最新の在庫を見る
   const latest = useRef(stock);
   latest.current = stock;
@@ -37,6 +42,7 @@ export function StockShot({ stock, onChange }: { stock: Stock; onChange: (fn: (n
     const m = mergeStock(reads);
     if (Object.keys(m.counts).length > 0) {
       setDone({ ...m, before: latest.current });
+      if (m.limit != null) onLimit(m.limit);
       onChange((now) => (m.complete ? m.counts : { ...now, ...m.counts }));
     } else errs.push(...m.warnings);
     setErrors(errs);

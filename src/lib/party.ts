@@ -28,6 +28,76 @@ export function needsOf(plan: Pick<CookPlan, 'dishes' | 'stock'>): Need[] {
   });
 }
 
+// ---------------------------------------------------------------- バッグの上限
+
+export const MEALS_PER_DAY = 3;
+/** これより長くかかる見込みなら「入りきらない」とみなす日数 */
+const BAG_MAX_DAYS = 200;
+
+export interface BagResult {
+  limit: number;
+  /** 必要な食材だけで、バッグを一番多く使うときの個数 */
+  need: number;
+  /** 今ある食材のうち、今回の料理で余る個数 */
+  spare: number;
+  /** 使わない食材が1日に入ってくる数 */
+  spareIn: number;
+  /** 何も減らさなくても、最後まで入りきる */
+  fits: boolean;
+  /** 余りを空けても必要な食材が入りきらず、遅れる日数。終わらないなら Infinity */
+  delay: number;
+}
+
+/**
+ * 1日3食、作れる料理から作りながら集めたときのバッグの中身を追う。
+ * いっぱいになったら、今回の料理に使わない分から空けるとみなす。rates は1日に集まる数（INGREDIENTS の順）
+ */
+export function simulateBag(plan: Pick<CookPlan, 'dishes' | 'stock'>, limit: number, rates: ArrayLike<number>, ignore: ReadonlySet<string>, days: number): BagResult {
+  /** これから作る料理に使う残りの数 */
+  const left = INGREDIENTS.map(() => 0);
+  const dishes = plan.dishes.flatMap(({ key, meals }) => {
+    const d = DISHES.find((x) => x.key === key);
+    if (!d) return [];
+    const uses = Object.entries(d.ingredients).map(([k, n]) => ({ i: INDEX.get(k)!, n }));
+    for (const u of uses) left[u.i] += u.n * meals;
+    return [{ meals, uses, size: uses.reduce((a, u) => a + u.n, 0) }];
+  }).sort((a, b) => b.size - a.size);
+  const stock = INGREDIENTS.map((x) => plan.stock[x] ?? 0);
+  const watch = INGREDIENTS.map((_, i) => i).filter((i) => !ignore.has(INGREDIENTS[i]));
+  /** バッグの中の、これから使う食材。使わない分は合計だけ数える */
+  const bag = stock.map((x, i) => Math.min(x, left[i]));
+  const spare = stock.reduce((a, x, i) => a + x - bag[i], 0);
+  let junk = spare, need = 0, peak = 0, lost = false;
+  const fit = () => {
+    const sum = bag.reduce((a, x) => a + x, 0);
+    need = Math.max(need, Math.min(sum, limit));
+    peak = Math.max(peak, sum + junk);
+    if (sum > limit + 1e-9) {
+      lost = true;
+      bag.forEach((x, i) => { bag[i] = x * (limit / sum); });
+    }
+  };
+  fit();
+  let step = 0;
+  const done = () => watch.every((i) => bag[i] >= left[i] - 1e-6);
+  while (!done() && step < BAG_MAX_DAYS * MEALS_PER_DAY) {
+    const d = dishes.find((x) => x.meals > 0 && x.uses.every((u) => bag[u.i] >= u.n - 1e-6));
+    if (d) { d.meals--; for (const u of d.uses) { bag[u.i] = Math.max(0, bag[u.i] - u.n); left[u.i] -= u.n; } }
+    for (let i = 0; i < bag.length; i++) {
+      const now = bag[i] + rates[i] / MEALS_PER_DAY;
+      bag[i] = Math.min(now, left[i]);
+      junk += now - bag[i];
+    }
+    fit();
+    step++;
+  }
+  const took = step / MEALS_PER_DAY;
+  return {
+    limit, need, spare, spareIn: took > 0 ? (junk - spare) / took : 0, fits: peak <= limit + 1e-9,
+    delay: !lost ? 0 : done() ? Math.max(0, took - days) : Infinity,
+  };
+}
+
 // ---------------------------------------------------------------- 1匹
 
 /** ある編成の中での1日あたりの値 */
@@ -172,6 +242,8 @@ export interface PartyRow extends Need {
   days: number;
   /** 集める子がいない（食材ゲットでたまに出る分しか期待できない） */
   noSource: boolean;
+  /** 集める子はボックスにいるが、枠が足りずこの5匹には入っていない */
+  leftOut: boolean;
 }
 export interface PartyMember {
   id: string;
@@ -185,6 +257,8 @@ export interface Party {
   rows: PartyRow[];
   /** 全部そろうまでの日数。集める子がいない食材は除く（全部がそうなら除かない） */
   days: number;
+  /** バッグの上限を入れたときの見込み */
+  bag: BagResult | null;
 }
 
 interface Lack { i: number; short: number }
@@ -285,18 +359,39 @@ export function findParty(members: Member[], plan: CookPlan): Party | null {
       found.set(r.team.map((m) => m.entry.id).sort().join(), r);
     }
   }
-  const { team } = [...found.values()].sort((a, b) => a.score - b.score).slice(0, 3)
-    .map((r) => improve(r.team, fixed.length, pool, score, true)).sort((a, b) => a.score - b.score)[0];
+  const best = [...found.values()].sort((a, b) => a.score - b.score).slice(0, 3)
+    .map((r) => improve(r.team, fixed.length, pool, score, true)).sort((a, b) => a.score - b.score);
+
+  const daysOf = (t: Member[]) => { const p = paceOf(t, lacking); return p.missing > 0 ? Infinity : p.worst; };
+  const bagOf = (t: Member[]) => {
+    if (plan.bagLimit == null) return null;
+    const all = partyDaily(t);
+    return simulateBag(plan, plan.bagLimit, INGREDIENTS.map((_, i) => all.reduce((a, d) => a + d[i], 0)), noSource, daysOf(t));
+  };
+  let team = best[0].team;
+  if (plan.bagLimit != null && daysOf(team) < Infinity) {
+    // 早さが変わらない（表示の0.1日まで同じ）なら、使わない食材があまり入ってこない5匹にする
+    const near = [...best.map((r) => r.team), ...team.flatMap((_, k) => (k < fixed.length ? [] : pool.filter((o) => !team.includes(o)).map((o) => team.map((x, j) => (j === k ? o : x)))))];
+    let pick = [Infinity, Infinity];
+    const limitDays = daysOf(team) + 0.05;
+    for (const t of near) {
+      const days = daysOf(t);
+      if (days > limitDays && best[0].team !== t) continue;
+      const r = bagOf(t)!;
+      const v = [Math.round((days + r.delay) * 10), r.spareIn];
+      if (v[0] < pick[0] || (v[0] === pick[0] && v[1] < pick[1] - 0.5)) { pick = v; team = t; }
+    }
+  }
 
   const daily = partyDaily(team);
   const rows = needs.map((n): PartyRow => {
     const perDay = daily.reduce((a, d) => a + d[INDEX.get(n.ing)!], 0);
-    return { ...n, perDay, days: n.short === 0 ? 0 : perDay > 0 ? n.short / perDay : Infinity, noSource: noSource.has(n.ing) };
+    return { ...n, perDay, days: n.short === 0 ? 0 : perDay > 0 ? n.short / perDay : Infinity, noSource: noSource.has(n.ing), leftOut: n.short > 0 && !noSource.has(n.ing) && !team.some((m) => m.gathers(INDEX.get(n.ing)!)) };
   });
-  const daysOf = (t: Member[]) => { const p = paceOf(t, lacking); return p.missing > 0 ? Infinity : p.worst; };
   return {
     rows,
     days: daysOf(team),
+    bag: bagOf(team),
     members: team.map((m, k) => {
       let sub: PartyMember['sub'] = null, v = Infinity;
       if (k >= fixed.length) {

@@ -28,6 +28,8 @@ export interface StockRead {
   items: { name: string; count: number }[];
   /** 画面に出ている手持ちの合計（なければ0） */
   total: number;
+  /** バッグの上限（なければ0） */
+  limit: number;
   confidence: string;
 }
 
@@ -162,6 +164,8 @@ export interface StockMerge {
   counts: Record<string, number>;
   /** 画面の合計と一致した。写っていない食材は持っていないと分かる */
   complete: boolean;
+  /** バッグの上限。読めなければ null */
+  limit: number | null;
   warnings: string[];
 }
 
@@ -185,7 +189,8 @@ export function mergeStock(reads: StockRead[]): StockMerge {
   const total = Math.max(0, ...reads.map((r) => r.total));
   const sum = Object.values(counts).reduce((a, x) => a + x, 0);
   if (total > 0 && sum !== total) warnings.push(`画面の合計は${total}個、読み取れたのは${sum}個です。写っていない食材か、読み違いがあるかもしれません`);
-  return { counts, complete: total > 0 && sum === total && warnings.length === 0, warnings };
+  const limit = Math.max(0, ...reads.map((r) => r.limit));
+  return { counts, complete: total > 0 && sum === total && warnings.length === 0, limit: limit > 0 && limit >= total ? limit : null, warnings };
 }
 
 /** 候補として扱う最低点と、名前より数値を優先する点差 */
@@ -281,6 +286,7 @@ const STOCK_PROMPT = () => `これはスマホゲーム「Pokémon Sleep（ポ�
   - name: 食材名。必ず次の一覧の表記で答える: ${Object.entries(INGREDIENT_JA).map(([k, v]) => `${v}（${INGREDIENT_LOOK[k]}）`).join('、')}。かっこの中はアイコンの見た目の説明で、name には入れない。名前の文字が隠れているときは見た目から選ぶ
   - count: その食材の個数（x110 なら 110）。すぐ上のアイコンの右下にある数を使い、となりの食材の数と取り違えない
 - total: 見出しの横にある「790/800」のような表示の、左の数（持っている合計）。見えなければ0
+- limit: 同じ表示の、右の数（バッグの上限）。見えなければ0
 - confidence: 読み取りの確かさ high / medium / low
 端で切れて数が読めない食材は入れないでください。料理の画面などで「使う数/持っている数」と2つ並ぶときは、持っている数を count にしてください。食材の画面でなければ items を空にしてください。`;
 
@@ -290,6 +296,7 @@ const STOCK_SHOT: ShotKind = {
     properties: {
       items: S.array({ items: S.object({ properties: { name: S.string(), count: S.integer() } }) }),
       total: S.integer(),
+      limit: S.integer(),
       confidence: S.enumString({ enum: ['high', 'medium', 'low'] }),
     },
   }),
@@ -414,6 +421,7 @@ export async function readStockShot(file: File, onStage?: Stage): Promise<StockR
   return {
     items: (json.items ?? []).map((x) => ({ name: x?.name ?? '', count: Number(x?.count) || 0 })),
     total: Number(json.total) || 0,
+    limit: Number(json.limit) || 0,
     confidence: json.confidence ?? 'medium',
   };
 }

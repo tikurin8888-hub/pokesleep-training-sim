@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { defaultCookPlan, defaultExpectSettings, newIvEntry, type CookPlan, type IvEntry } from '../model';
 import { DISHES } from '../data/recipes';
-import { INGREDIENTS, findParty, membersOf, needsOf, partyDaily, scoreOf, type Member } from './party';
+import { INGREDIENTS, findParty, membersOf, needsOf, partyDaily, scoreOf, simulateBag, type Member } from './party';
 import { computeIv } from './expect';
 import pokemons from '../vendor/nitoyon/data/pokemons';
 import { normalize } from './storage';
@@ -114,6 +114,12 @@ describe('5匹を探す', () => {
     expect(milk.days).toBeGreaterThan(sausage.days);
     expect(milk.days).toBeLessThan(Infinity);
     expect(r.days).toBe(sausage.days);
+    expect(r.rows.some((x) => x.leftOut)).toBe(false);
+  });
+  test('枠が足りずに集める子を入れられなかった食材を知らせる', () => {
+    const all = membersOf([...['a', 'b', 'c', 'd'].map((id) => mk(id, 'Raichu', { ingredient: 'AAA' })), mk('g', 'Golem', { ingredient: 'AAA' }), mk('z', 'Charizard', { ingredient: 'AAA' })], s, 'current');
+    const r = findParty(all, plan({ dishes: [{ key: 'BULK_UP_BEAN_CURRY', meals: 5 }], stock: { herb: 99, egg: 99 }, fixed: ['a', 'b', 'c', 'd'] }))!;
+    expect(r.rows.filter((x) => x.leftOut)).toHaveLength(1);
   });
   test('手持ちで足りるときは探さない。誰も集められない食材は Infinity', () => {
     expect(findParty(members, plan({ dishes: [{ key: 'FANCY_APPLE_CURRY', meals: 1 }], stock: { apple: 7 } }))).toBeNull();
@@ -129,6 +135,46 @@ describe('5匹を探す', () => {
     const ms = performance.now() - t;
     console.info(`100匹: ${Math.round(ms)}ms`);
     expect(ms).toBeLessThan(10000);
+  });
+});
+
+describe('バッグの上限', () => {
+  const rates = (r: Record<string, number>) => INGREDIENTS.map((x) => r[x] ?? 0);
+  const none = new Set<string>();
+  const apple = (meals: number) => [{ key: 'FANCY_APPLE_CURRY', meals }]; // リンゴ7個
+
+  test('入りきるなら、空ける数も遅れも0', () => {
+    expect(simulateBag({ dishes: apple(3), stock: {} }, 100, rates({ apple: 7 }), none, 3)).toMatchObject({ fits: true, spare: 0, delay: 0 });
+  });
+  test('使わない食材でいっぱいなら入りきらないと知らせ、必要な場所と余りを分けて数える', () => {
+    // 空き10個のところに、2日でリンゴ14個とミルク6個が入る。その間に1食作れれば7個減る
+    const r = simulateBag({ dishes: apple(2), stock: { ginger: 90 } }, 100, rates({ apple: 7, milk: 3 }), none, 2);
+    expect(r.delay).toBe(0);
+    expect(r).toMatchObject({ fits: false, spare: 90 });
+    expect(r.need).toBeLessThanOrEqual(14);
+    expect(r.spareIn).toBeCloseTo(3, 6);
+  });
+  test('必要な分だけでいっぱいになると、料理で減るのを待つので遅れる', () => {
+    // 210個を1日105個で集めると2日だが、バッグ70個では1日3食=21個ずつしか空かない
+    const r = simulateBag({ dishes: apple(30), stock: {} }, 70, rates({ apple: 105 }), none, 2);
+    expect(r.need).toBe(70);
+    // 残り140個分（20食）を作り終えたころに、残りの70個がバッグにそろう
+    expect(2 + r.delay).toBeGreaterThan(6);
+    expect(2 + r.delay).toBeLessThan(8);
+  });
+  test('1食分も入らないなら終わらない', () => {
+    expect(simulateBag({ dishes: apple(1), stock: {} }, 5, rates({ apple: 7 }), none, 1).delay).toBe(Infinity);
+  });
+  test('上限を入れても、早さはそのまま（表示の0.1日まで）で', () => {
+    const members = membersOf(BOX, s, 'current');
+    const p = plan({ dishes: [{ key: 'NINJA_CURRY', meals: 10 }], stock: { ginger: 110, cacao: 101, corn: 88, herb: 85, honey: 85, oil: 74, avocado: 71, mushroom: 62, sausage: 48, soy: 48, egg: 10, tomato: 8 } });
+    const free = findParty(members, p)!, capped = findParty(members, { ...p, bagLimit: 800 })!;
+    expect(free.bag).toBeNull();
+    expect(capped.days).toBeLessThanOrEqual(free.days + 0.05);
+    expect(capped.bag!.fits).toBe(false);
+    expect(capped.bag!.spare).toBe(110 + 101 + 88 + 85 + 85 + 74 + 71 + 12 + 10 + 8);
+    const roomy = findParty(members, { ...p, bagLimit: 9999 })!;
+    expect(roomy.bag).toMatchObject({ fits: true, delay: 0 });
   });
 });
 

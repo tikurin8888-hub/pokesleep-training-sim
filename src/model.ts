@@ -189,6 +189,8 @@ export interface CookPlan {
   dishes: { key: string; meals: number }[];
   /** 手持ちの食材 */
   stock: Record<string, number>;
+  /** バッグに入る食材の上限。null なら考えない */
+  bagLimit: number | null;
   /** 必ず入れる個体・使わない個体（IvEntry.id） */
   fixed: string[];
   excluded: string[];
@@ -196,7 +198,7 @@ export interface CookPlan {
   level: 'current' | 'target';
 }
 
-export const defaultCookPlan = (): CookPlan => ({ dishes: [], stock: {}, fixed: [], excluded: [], level: 'current' });
+export const defaultCookPlan = (): CookPlan => ({ dishes: [], stock: {}, bagLimit: null, fixed: [], excluded: [], level: 'current' });
 
 export const newIvEntry = (pokemon: string, from?: Partial<IvEntry>): IvEntry => ({
   id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
