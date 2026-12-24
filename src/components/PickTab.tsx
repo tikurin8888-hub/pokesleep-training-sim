@@ -6,12 +6,12 @@ import { evaluate, type Evaluation } from '../lib/select';
 import { RANK_LEVELS, compareEvals, finalForm, groupVerdict, pickGroups, rarestOf, type GroupVerdict, type PickGroup } from '../lib/rank';
 import { sendIvToTraining, type ExpMode } from '../lib/compute';
 import { AddRow } from './AddRow';
-import { SubTags } from './CompareTable';
 import { DetailPanel, revealTile } from './DetailPanel';
 import { Icon } from './Icon';
 import { IvSheet } from './IvSheet';
 import { GRADE, ROLE_JA, TileScore, fOneIn, fTop, godOf, useHeavy } from './Judge';
 import { Moon } from './Moon';
+import { SubTags } from './SubTags';
 
 interface Props {
   data: AppData;

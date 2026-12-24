@@ -5,6 +5,7 @@ import { POKEMON } from '../data/pokemon';
 import { defaultEvolutionTarget, getPokemon } from '../data/evolution';
 import { TYPE_COLOR } from '../data/types';
 import { FIELDS, computeIv, defaultSkillLevel, favoriteBerries, jaName, pokemonInfo, sortValue } from '../lib/expect';
+import { lookalikes } from '../lib/rank';
 import { evaluate, gradeRank, type Grade } from '../lib/select';
 import { sendIvToTraining, type ExpMode } from '../lib/compute';
 import { saveNodeAsPng } from '../lib/saveImage';
@@ -15,6 +16,7 @@ import { Icon } from './Icon';
 import { IvSheet } from './IvSheet';
 import { GRADE, TileScore, fPct, fTop, godOf, useHeavy } from './Judge';
 import { Moon } from './Moon';
+import { SubTags } from './SubTags';
 
 interface Props {
   data: AppData;
@@ -52,6 +54,7 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
   const setSel = (p: Partial<SelectSettings>) => update((d) => ({ ...d, select: { ...d.select, ...p } }));
 
   const box = useMemo(() => boxOf(data.ivEntries), [data.ivEntries]);
+  const alike = useMemo(() => lookalikes(box), [box]);
   const results = useMemo(() => box.map((e) => computeIv(e, s)), [box, s]);
   const heavy = useHeavy(box, s);
   const rows = useMemo(() => {
@@ -169,6 +172,8 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
                         {ev ? <TileScore ev={ev} /> : <span className="t-total">{failed ? 'データなし' : '計算中…'}</span>}
                         {entry.check ? <span className="t-short warn">要確認</span> : ev?.missingSubs && <span className="t-short warn">未入力あり</span>}
                         {inTraining.has(entry.id) && <span className="t-train">育成中</span>}
+                        {/* 同じポケモンが何匹もいるときは、開かなくても見分けられるようにする。目標Lvまでに開くものだけ */}
+                        {alike.has(entry.id) && <SubTags openOnly subSkills={entry.subSkills} lv={entry.targetLv} />}
                         {entry.memo && <span className="t-memo">{entry.memo}</span>}
                       </button>
                     );

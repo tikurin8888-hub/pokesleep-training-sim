@@ -8,7 +8,7 @@ import { evaluate, type Evaluation } from '../lib/select';
 import { TYPE_LABEL } from '../data/types';
 import { CandyPlan } from './EntryCard';
 import { Icon } from './Icon';
-import { IvCheckBox, IvInputPane, IvResultPane, f0 } from './IvCard';
+import { IvCheckBox, IvInputPane, IvResultPane, IvTraits, f0 } from './IvCard';
 import { ItemAdvice } from './ItemAdvice';
 import { GRADE, JudgeDetail, scoreText, useHeavy, type Done } from './Judge';
 import { Moon } from './Moon';
@@ -101,6 +101,7 @@ export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, set
         <button type="button" className={'btn edit-btn' + (editing ? '' : ' ghost')} aria-pressed={editing} onClick={edit}><Icon name={editing ? 'check' : 'edit'} />{editing ? '入力を終える' : '入力'}</button>
         <button type="button" className="icon" onClick={onClose} aria-label="閉じる" title="閉じる"><Icon name="close" /></button>
       </div>
+      <IvTraits entry={e} lv={lv} />
       <IvCheckBox result={result} onChange={onChange} />
       {onRegister && (
         <div className="decide-row">

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { boxOf, defaultExpectSettings, defaultSelectSettings, newIvEntry, registerIv, type IvEntry } from '../model';
-import { compareEvals, compareForm, finalForm, groupVerdict, pickGroups, type Ranked } from './rank';
+import { compareEvals, compareForm, finalForm, groupVerdict, lookalikes, pickGroups, type Ranked } from './rank';
 import { evaluate, heavySteps } from './select';
 
 const sel = defaultSelectSettings();
@@ -92,4 +92,10 @@ test('登録すると厳選から外れてボックスに入り、その時点�
   expect(boxOf([r])).toEqual([r]);
   expect('candidate' in r).toBe(false);
   expect(r.base).toMatchObject({ pokemon: 'Bulbasaur', evolveTo: 'Venusaur', subSkills: GOOD });
+});
+
+test('最後の姿が同じ個体が2匹以上いるときだけ、見分けの対象にする', () => {
+  const a = newIvEntry('Bulbasaur'), b = newIvEntry('Venusaur'), c = newIvEntry('Pikachu');
+  const umbreon = newIvEntry('Eevee', { evolveTo: 'Umbreon' }), sylveon = newIvEntry('Sylveon');
+  expect(lookalikes([a, b, c, umbreon, sylveon])).toEqual(new Set([a.id, b.id]));
 });

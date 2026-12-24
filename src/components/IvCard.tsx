@@ -12,9 +12,24 @@ import { INGREDIENT_EMOJI } from '../data/expectLabels';
 import { Icon } from './Icon';
 import { NumberInput } from './NumberInput';
 import { PokemonPicker } from './PokemonPicker';
+import { SubTags } from './SubTags';
 
 export const f0 = (n: number) => Math.round(n).toLocaleString('ja-JP');
 export const f1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** 開いた画面にいつも出す個体の特徴（性格・食材・スキルLv・サブスキル）。lv で開いていないサブスキルは薄くする */
+export function IvTraits({ entry: e, lv }: { entry: IvEntry; lv: number }) {
+  const ings = ingredientOptions(e.pokemon).find((o) => o.value === e.ingredient)?.ings ?? [];
+  return (
+    <div className="iv-traits">
+      <span>{NATURE_LIST.find((n) => n.key === e.nature)?.label ?? e.nature}</span>
+      <span className="ing-set" title={ings.map((x) => x.label).join(' / ')}>{ings.map((x, i) => <IngIcon key={i} name={x.name} label={x.label} emoji={INGREDIENT_EMOJI[x.name] ?? ''} />)}</span>
+      <span>スキルLv{e.skillLevel}</span>
+      {(e.ribbon ?? 0) > 0 && <span>リボン {RIBBON_LABELS[e.ribbon ?? 0]}</span>}
+      {e.subSkills.some(Boolean) ? <SubTags subSkills={e.subSkills} lv={lv} /> : <span className="muted">サブスキル未入力</span>}
+    </div>
+  );
+}
 
 /** 食材構成の選択肢（例: AAB → リンゴ/リンゴ/トマト） */
 function ingredientOptions(key: string) {
