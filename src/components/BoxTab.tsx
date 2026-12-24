@@ -14,6 +14,7 @@ import { CompareTable } from './CompareTable';
 import { DetailPanel, revealTile } from './DetailPanel';
 import { Icon } from './Icon';
 import { IvSheet } from './IvSheet';
+import { MintList, useMintCandidates } from './MintList';
 import { GRADE, TileScore, fPct, fTop, godOf, useHeavy } from './Judge';
 import { Moon } from './Moon';
 import { SubTags } from './SubTags';
@@ -27,7 +28,7 @@ interface Props {
   onOpenPlan: () => void;
 }
 
-type View = 'list' | 'compare';
+type View = 'list' | 'mint' | 'compare';
 
 const SORT_LABEL: Record<ExpectSettings['sortBy'], string> = {
   total: '総合', berry: 'きのみ', ing: '食材', skill: 'スキル回数', none: '入力順',
@@ -74,6 +75,7 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
     return list;
   }, [results, heavy, s, sel]);
   const waiting = rows.filter((r) => !r.fresh).length;
+  const mints = useMintCandidates(rows, sel);
   const inTraining = new Set(data.entries.map((t) => t.fromIv));
 
   // 開いている個体（collapsed: false の1匹）
@@ -115,6 +117,7 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
     <>
       <nav className="views">
         <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>ボックス<small>{box.length}</small></button>
+        <button type="button" className={view === 'mint' ? 'on' : ''} onClick={() => setView('mint')}>ミント候補<small>{mints.length}</small></button>
         <button type="button" className={view === 'compare' ? 'on' : ''} onClick={() => setView('compare')}>比較リスト</button>
       </nav>
       <main className="layout">
@@ -187,6 +190,10 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
             )}
             {rows.length === 0 && <p className="muted">捕まえた子は「厳選」で見比べて、良い子だけここに登録します。もう育てている子は、上の欄から直接入れられます。</p>}
           </section>
+          <section className={'view-mint' + (view === 'mint' ? ' active' : '')}>
+            <h2>ミント候補 <small>まっしろミントのおすすめ順</small></h2>
+            <MintList items={mints} boxCount={box.length} waiting={waiting} currentId={selected?.entry.id ?? null} onSelect={select} />
+          </section>
         </div>
 
         <div className="col-side">
@@ -227,8 +234,8 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
             <CompareTable ref={tableRef} rows={sorted.filter((r) => !r.entry.hidden)} s={s} fieldName={fieldName} favs={favs} />
           </section>
         </div>
-        <DetailPanel open={!!selected} active={view === 'list'} label="選んだ個体の詳細" hint="ポケモンを選ぶと、ここに判定・期待値・アメと入力欄が出ます。"
-          items={rows.map((r) => ({ id: r.entry.id, name: r.result.name }))} currentId={selected?.entry.id ?? null} onSelect={select}>
+        <DetailPanel open={!!selected} active={view !== 'compare'} label="選んだ個体の詳細" hint="ポケモンを選ぶと、ここに判定・期待値・アメと入力欄が出ます。"
+          items={(view === 'mint' ? mints : rows).map(({ entry }) => ({ id: entry.id, name: jaName(entry.pokemon) }))} currentId={selected?.entry.id ?? null} onSelect={select}>
           {selected && (
             <IvSheet
               key={selected.entry.id}

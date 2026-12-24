@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { defaultExpectSettings, defaultSelectSettings, newIvEntry, type IvEntry } from '../model';
-import { adviseItems, applySeed, seedSlots } from './items';
+import { adviseItems, applySeed, compareMint, isMintCandidate, seedSlots } from './items';
 import { heavySteps } from './select';
 
 const mk = (pokemon: string, currentLv: number, nature: string, subs: string[], x: Partial<IvEntry> = {}) =>
@@ -59,5 +59,13 @@ describe('まっしろミント', () => {
     expect(run(mk('Venusaur', 60, 'Modest', good)).mint).toMatchObject({ verdict: 'hold', suits: true });
     expect(run(mk('Venusaur', 60, 'Serious', good)).mint.verdict).toBe('none');
     expect(run(mk('Venusaur', 60, 'Adamant', ['Sleep EXP Bonus', 'Skill Trigger S', 'Inventory Up S'])).mint).toMatchObject({ verdict: 'hold', suits: false });
+  });
+  test('一覧は、使う価値あり→アメ節約の候補の順。温存と補正なしは出さない', () => {
+    const list = [
+      mk('Dragonite', 10, 'Sassy', ['Skill Trigger S', 'Inventory Up S', 'Ingredient Finder M'], { skillLevel: 3 }),
+      mk('Venusaur', 60, 'Modest', good), mk('Venusaur', 60, 'Serious', good), mk('Venusaur', 60, 'Adamant', good),
+    ].map((e) => run(e).mint).filter(isMintCandidate).sort(compareMint);
+    expect(list.map((m) => m.verdict)).toEqual(['use', 'maybe']);
+    expect(list[1].forCandy).toBe(true);
   });
 });

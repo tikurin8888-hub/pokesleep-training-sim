@@ -5,7 +5,7 @@ import type { Evaluation } from '../lib/select';
 import { GRADE, ROLE_JA } from './Judge';
 
 const SEED_LABEL: Record<SeedAdvice['verdict'], string> = { use: '使う価値あり', maybe: '候補', wait: 'まだ待つ', hold: '温存', none: '使えない' };
-const MINT_LABEL: Record<MintAdvice['verdict'], string> = { use: '使う価値あり', maybe: '候補', hold: '温存', none: '必要なし' };
+export const MINT_LABEL: Record<MintAdvice['verdict'], string> = { use: '使う価値あり', maybe: '候補', hold: '温存', none: '必要なし' };
 
 const short = (key: string) => SUBSKILL_SHORT[key] ?? key;
 const names = (os: SeedOption[]) => os.map((o) => short(o.from)).join('・');
@@ -35,7 +35,7 @@ function seedText({ verdict, now, later }: SeedAdvice, currentLv: number): strin
     : `狙いは${names(hits)}ですが、上がるのは${now.length}つのうちどれか1つ（ランダム）で、当たりは${now.length}分の${hits.length}です。`;
 }
 
-function mintText(m: MintAdvice, role: string): string {
+export function mintText(m: MintAdvice, role: string): string {
   if (m.verdict === 'none') return '性格の補正がないので、使っても変わりません。';
   if (m.suits) return `今の性格は${role}役に合っています。使うと${role}が減ります。`;
   if (m.forCandy) return '能力はほぼ変わらず、EXP↓が消えて必要なアメが大きく減ります。使うなら育てる前がおすすめです。';
@@ -52,7 +52,7 @@ function mintText(m: MintAdvice, role: string): string {
 const shards = (n: number) => (n >= 10000 ? `${Math.round(n / 10000)}万` : fmt(n));
 const change = (n: number, f: (x: number) => string) => (n > 0 ? `−${f(n)}` : `+${f(-n)}`);
 
-function Row({ label, sub, c, role, saved }: { saved?: Saved; label: string; sub?: string; c: Change; role: string }) {
+export function Row({ label, sub, c, role, saved }: { saved?: Saved; label: string; sub?: string; c: Change; role: string }) {
   return (
     <li>
       <span>{label}{sub && <small>{sub}</small>}</span>
