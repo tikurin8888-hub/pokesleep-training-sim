@@ -184,7 +184,19 @@ function berryBurstTeamFor(iv: PokemonIv, favorites: PokemonType[]) {
   return { auto: false, species: members.filter((m) => m.type === own).length, members };
 }
 
-export function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
+/** 編成によって変わる前提（個体の期待値では「設定」タブの値を使う） */
+export interface TeamContext {
+  /** 他メンバーのおてつだいボーナス数 */
+  helpBonusCount: number;
+  /** チームのげんき回復ボーナス数 */
+  recoveryBonusCount: number;
+  /** げんき回復の1日の回数と、1回の回復量 */
+  e4eCount: number;
+  e4eEnergy: number;
+}
+
+/** nitoyon の計算結果そのもの。ctx を渡すと、その編成の中にいるときの値になる */
+export function strengthOf(iv: PokemonIv, s: ExpectSettings, ctx?: TeamContext) {
   const sleepScore = Math.max(0, Math.min(100, (s.sleepHours / 8.5) * 100));
   const favorites = favoriteBerries(s).filter(Boolean);
   const team = berryBurstTeamFor(iv, favorites);
@@ -195,11 +207,11 @@ export function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
     fieldBonus: s.fieldBonus,
     favoriteType: favorites,
     expertEffect: s.expertEffect,
-    helpBonusCount: Math.max(0, Math.min(4, s.helpBonusCount)) as 0 | 1 | 2 | 3 | 4,
+    helpBonusCount: Math.max(0, Math.min(4, ctx?.helpBonusCount ?? s.helpBonusCount)) as 0 | 1 | 2 | 3 | 4,
     // チームからのげんき回復（げんきオール等）。0 なら睡眠回復のみ
-    e4eCount: Math.max(0, Math.min(10, Math.round(s.e4eCount ?? 0))),
-    e4eEnergy: s.e4eEnergy ?? 18,
-    recoveryBonusCount: 0,
+    e4eCount: Math.max(0, Math.min(10, Math.round(ctx?.e4eCount ?? s.e4eCount ?? 0))),
+    e4eEnergy: ctx?.e4eEnergy ?? s.e4eEnergy ?? 18,
+    recoveryBonusCount: Math.max(0, Math.min(4, ctx?.recoveryBonusCount ?? 0)) as 0 | 1 | 2 | 3 | 4,
     sleepScore,
     tapFrequencyAwake: s.tapMinutes > 0 ? s.tapMinutes : 180,
     tapFrequencyAsleep: NoTap,
@@ -215,7 +227,11 @@ export function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
     addHelpingBonusEffect: false,
     level: 0,
   });
-  const r = new PokemonStrength(iv, param).calculate();
+  return new PokemonStrength(iv, param).calculate();
+}
+
+export function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
+  const r = strengthOf(iv, s);
   const skill = iv.pokemon.skill;
   const convertible = isSkillConvertible(skill);
   const skillEnergy = convertible ? r.skillStrength + r.skillStrength2 : 0;

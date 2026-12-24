@@ -183,6 +183,21 @@ export const defaultSelectSettings = (): SelectSettings => ({
   rankLv: 60,
 });
 
+/** 料理タブ: 作りたい料理と手持ち食材から、集める5匹を探す */
+export interface CookPlan {
+  /** 作りたい料理（recipes.ts の key）と食数 */
+  dishes: { key: string; meals: number }[];
+  /** 手持ちの食材 */
+  stock: Record<string, number>;
+  /** 必ず入れる個体・使わない個体（IvEntry.id） */
+  fixed: string[];
+  excluded: string[];
+  /** 今のLvで計算するか、目標Lv（進化後）で計算するか */
+  level: 'current' | 'target';
+}
+
+export const defaultCookPlan = (): CookPlan => ({ dishes: [], stock: {}, fixed: [], excluded: [], level: 'current' });
+
 export const newIvEntry = (pokemon: string, from?: Partial<IvEntry>): IvEntry => ({
   id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
   pokemon,
@@ -203,6 +218,7 @@ export interface AppData {
   ivEntries: IvEntry[];
   expect: ExpectSettings;
   select: SelectSettings;
+  cook: CookPlan;
   inventory: Inventory;
   settings: Settings;
   updatedAt: number;
@@ -223,6 +239,7 @@ export const emptyData = (): AppData => ({
   ivEntries: [],
   expect: defaultExpectSettings(),
   select: defaultSelectSettings(),
+  cook: defaultCookPlan(),
   inventory: { universal: { S: 0, M: 0, L: 0 }, type: {} },
   settings: defaultSettings(),
   updatedAt: 0,
