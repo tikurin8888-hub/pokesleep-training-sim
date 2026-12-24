@@ -87,6 +87,14 @@ describe('手持ち食材のスクショ', () => {
     const m = mergeStock([read([['ふといながねぎ', 34], ['モーモーミルク', 12]], 66), read([['モーモーミルク', 12], ['とくせんリンゴ', 20]], 66)]);
     expect(m).toEqual({ counts: { leek: 34, milk: 12, apple: 20 }, complete: true, warnings: [] });
   });
+  it('バッグの食材画面（実際の画面の内容）で、折り返した名前も合計も合う', () => {
+    const m = mergeStock([read([
+      ['あったかジン\nジャー', 110], ['リラックスカカオ', 101], ['ワカクサコーン', 88], ['げきからハーブ', 85], ['あまいミツ', 85], ['ピュアなオイル', 74],
+      ['つやつやアボカド', 71], ['あじわいキノコ', 62], ['マメミート', 48], ['ワカクサ大豆', 48], ['とくせんエッグ', 10], ['あんみんトマト', 8],
+    ], 790)]);
+    expect(m.complete).toBe(true);
+    expect(m.counts).toEqual({ ginger: 110, cacao: 101, corn: 88, herb: 85, honey: 85, oil: 74, avocado: 71, mushroom: 62, sausage: 48, soy: 48, egg: 10, tomato: 8 });
+  });
   it('画面の合計と合わない・合計が見えないときは、写っていない食材を0と決めつけない', () => {
     const m = mergeStock([read([['ふといながねぎ', 34]], 40)]);
     expect(m.complete).toBe(false);

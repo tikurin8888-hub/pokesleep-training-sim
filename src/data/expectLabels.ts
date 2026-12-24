@@ -144,8 +144,8 @@ export const INGREDIENT_EMOJI: Record<string, string> = {
 /** スクショ読み取りでAIに伝える、食材アイコンの見た目 */
 export const INGREDIENT_LOOK: Record<string, string> = {
   leek: '白い根元と緑の葉の太いネギ', mushroom: '茶色いかさのキノコ', egg: '卵', potato: '丸い茶色のジャガイモ', apple: '赤いリンゴ',
-  herb: '赤くとがった辛そうなハーブ', sausage: '豆から作ったソーセージのような肉', milk: '瓶に入った白い牛乳', honey: '黄色いハチミツ',
-  oil: '瓶に入った黄緑色の油', ginger: '薄茶色のゴツゴツしたショウガ', tomato: '赤いトマト', cacao: '茶色いカカオの実',
-  tail: 'ピンク色で先が白いヤドンのしっぽ', soy: '緑や薄茶色の豆', corn: '黄色いトウモロコシ', coffee: '焦げ茶色のコーヒー豆',
-  pumpkin: '大きなカボチャ', avocado: '緑色のアボカド', nuts: '殻付きの小さな木の実',
+  herb: '赤い葉が集まったハーブ', sausage: '赤茶色で楕円形のソーセージ', milk: '瓶に入った白い牛乳', honey: '水色のふたの瓶に入ったオレンジ色のハチミツ',
+  oil: '細長い瓶に入った黄緑色の油', ginger: '薄茶色のゴツゴツしたショウガ', tomato: '赤いトマト', cacao: '緑の葉が付いた茶色い実',
+  tail: 'ピンク色で先が白いヤドンのしっぽ', soy: 'ベージュ色の豆が3粒ほど', corn: '黄色いトウモロコシ', coffee: '焦げ茶色のコーヒー豆',
+  pumpkin: '大きなカボチャ', avocado: '葉が付いた黄緑色の実', nuts: '殻付きの小さな木の実',
 };
