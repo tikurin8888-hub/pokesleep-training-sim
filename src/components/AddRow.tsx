@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { newIvEntry, type IvEntry } from '../model';
-import { pastedImages, readClipboardImages } from '../lib/clipboard';
 import { explainError, readScreenshot, toIvEntry } from '../lib/screenshot';
-import { Icon } from './Icon';
 import { PokemonPicker } from './PokemonPicker';
+import { ShotButtons, type Reading } from './ShotButtons';
 
 interface Props {
   onPick: (key: string) => void;
@@ -15,8 +14,7 @@ interface Props {
 
 /** ポケモンを名前かスクショ（写真を選ぶ・コピーした画像を貼り付ける）で追加する欄 */
 export function AddRow({ onPick, onShot, onShotsDone, children }: Props) {
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [reading, setReading] = useState<{ done: number; total: number; stage?: string } | null>(null);
+  const [reading, setReading] = useState<Reading | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const readFiles = async (files: File[]) => {
     if (files.length === 0) return;
@@ -42,38 +40,13 @@ export function AddRow({ onPick, onShot, onShotsDone, children }: Props) {
     setReading(null);
     onShotsDone?.();
   };
-  const pasteFromButton = async () => {
-    setErrors([]);
-    let files: File[];
-    try { files = await readClipboardImages(); } catch (err) { setErrors([(err as Error).message]); return; }
-    readFiles(files);
-  };
-  // PCでは Ctrl+V でも貼り付けられる（文字の貼り付けはそのまま通す）
-  useEffect(() => {
-    const onPaste = (ev: ClipboardEvent) => {
-      const files = pastedImages(ev.clipboardData);
-      if (files.length === 0 || reading) return;
-      ev.preventDefault();
-      readFiles(files);
-    };
-    document.addEventListener('paste', onPaste);
-    return () => document.removeEventListener('paste', onPaste);
-  });
 
   return (
     <>
       <div className="bulk add-row">
         <PokemonPicker onPick={onPick} />
-        <button type="button" className="shot-btn" disabled={!!reading} aria-label={reading ? undefined : 'スクショから追加（複数可）'} onClick={() => fileRef.current?.click()}>
-          <Icon name="camera" />{reading ? `読み取り中… ${reading.done}/${reading.total}${reading.stage ? `（${reading.stage}）` : ''}` : <span>スクショ<span className="long">から追加（複数可）</span></span>}
-        </button>
-        {!reading && (
-          <button type="button" className="shot-btn" aria-label="コピーしたスクショを貼り付け" title="コピーしたスクショを貼り付け（Ctrl+V でも可）" onClick={pasteFromButton}>
-            <Icon name="paste" /><span>貼り付け</span>
-          </button>
-        )}
-        <input ref={fileRef} type="file" accept="image/*" multiple hidden
-          onChange={(ev) => { const fs = Array.from(ev.target.files ?? []); ev.target.value = ''; readFiles(fs); }} />
+        <ShotButtons reading={reading} label="スクショから追加（複数可）" text={<>スクショ<span className="long">から追加（複数可）</span></>}
+          onFiles={readFiles} onError={(m) => setErrors(m ? [m] : [])} />
         {children}
       </div>
       {errors.length > 0 && (

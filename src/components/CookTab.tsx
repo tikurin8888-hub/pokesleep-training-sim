@@ -4,12 +4,14 @@ import { DISHES, DISH_CATEGORY_JA, type Dish, type DishCategory } from '../data/
 import { INGREDIENT_EMOJI, INGREDIENT_JA, INGREDIENT_SHORT } from '../data/expectLabels';
 import { jaName, pokemonInfo } from '../lib/expect';
 import { INGREDIENTS, PARTY_SIZE, findParty, membersOf, needsOf, type Party } from '../lib/party';
+import { MAX_STOCK } from '../lib/screenshot';
 import { useViewScroll } from '../lib/useViewScroll';
 import type { PokemonType } from '../data/types';
 import { IngIcon } from './IvCard';
 import { Icon } from './Icon';
 import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
+import { StockShot } from './StockShot';
 
 type View = 'dish' | 'party';
 const CATEGORIES = Object.keys(DISH_CATEGORY_JA) as DishCategory[];
@@ -56,7 +58,7 @@ export function CookTab({ data, update, onOpenBox }: Props) {
   const stockInput = (ing: string, note?: string) => (
     <div key={ing} className="stock-cell">
       <span className="stock-name"><Ing name={ing} />{INGREDIENT_SHORT[ing]}{note && <small className={note === '足りる' ? 'ok' : 'warn'}>{note}</small>}</span>
-      <NumberInput value={plan.stock[ing] ?? 0} max={9999} onChange={(v) => set({ stock: { ...plan.stock, [ing]: v ?? 0 } })} />
+      <NumberInput value={plan.stock[ing] ?? 0} max={MAX_STOCK} onChange={(v) => set({ stock: { ...plan.stock, [ing]: v ?? 0 } })} />
     </div>
   );
 
@@ -105,6 +107,7 @@ export function CookTab({ data, update, onOpenBox }: Props) {
 
           <h2>手持ちの食材</h2>
           <div className="card">
+            <StockShot stock={plan.stock} onChange={(fn) => update((d) => ({ ...d, cook: { ...d.cook, stock: fn(d.cook.stock) } }))} />
             {needs.length > 0 && (
               <div className="stock-grid">
                 {needs.map((n) => stockInput(n.ing, n.short > 0 ? `あと${n.short}` : '足りる'))}

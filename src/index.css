@@ -567,6 +567,10 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .cook-dishes .num { flex: none; width: 116px; }
 .cook-dish { flex: 1; min-width: 0; display: grid; gap: 4px; font-size: .85rem; }
 .cook-dish .ing-list, .cook-party .ing-list { justify-content: flex-start; }
+.stock-shot button { flex: 1 1 40%; min-height: 42px; }
+.stock-done { display: grid; gap: 6px; margin-bottom: 12px; padding: 10px 12px; border-radius: 12px; background: var(--cell); font-size: .8rem; line-height: 1.5; }
+.stock-done .ing-list { justify-content: flex-start; }
+.stock-acts { display: flex; flex-wrap: wrap; gap: 0 16px; }
 .stock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 10px; }
 .stock-name { display: flex; align-items: center; gap: 4px; font-size: .8rem; white-space: nowrap; }
 .stock-cell .stock-name { margin-bottom: 3px; }
