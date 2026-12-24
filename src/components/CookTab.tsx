@@ -3,7 +3,7 @@ import { boxOf, type AppData, type CookPlan, type IvEntry } from '../model';
 import { DISHES, DISH_CATEGORY_JA, type Dish, type DishCategory } from '../data/recipes';
 import { INGREDIENT_EMOJI, INGREDIENT_JA, INGREDIENT_SHORT } from '../data/expectLabels';
 import { jaName, pokemonInfo } from '../lib/expect';
-import { INGREDIENTS, PARTY_SIZE, findParty, membersOf, needsOf, type Party } from '../lib/party';
+import { INGREDIENTS, PARTY_SIZE, findParty, membersOf, needsOf, type Party, type PartyMember } from '../lib/party';
 import { MAX_STOCK } from '../lib/screenshot';
 import { useViewScroll } from '../lib/useViewScroll';
 import type { PokemonType } from '../data/types';
@@ -69,7 +69,7 @@ export function CookTab({ data, update, onOpenBox }: Props) {
     <>
       <nav className="views">
         <button type="button" className={view === 'dish' ? 'on' : ''} onClick={() => setView('dish')}>料理と手持ち</button>
-        <button type="button" className={view === 'party' ? 'on' : ''} onClick={() => setView('party')}>おすすめの5匹</button>
+        <button type="button" className={view === 'party' ? 'on' : ''} onClick={() => setView('party')}>おすすめの編成</button>
       </nav>
       <main className="layout cook-layout">
         <section className={'col-main' + (view === 'dish' ? ' active' : '')}>
@@ -127,18 +127,19 @@ export function CookTab({ data, update, onOpenBox }: Props) {
           </div>
           {lacking && (
             <button type="button" className="btn cook-go" onClick={() => setView('party')}>
-              おすすめの5匹を見る{party && !busy && totalDays(party) < Infinity ? `（${fDays(totalDays(party))}）` : ''}
+              おすすめの編成を見る{party && !busy && totalDays(party) < Infinity ? `（${fDays(totalDays(party))}）` : ''}
             </button>
           )}
         </section>
 
         <section className={'col-side' + (view === 'party' ? ' active' : '')}>
-          <h2>おすすめの5匹</h2>
+          <h2>おすすめの編成</h2>
           <div className="card">
             <div className="seg small">
               <button type="button" className={plan.level === 'current' ? 'on' : ''} aria-pressed={plan.level === 'current'} onClick={() => set({ level: 'current' })}>今のLv</button>
               <button type="button" className={plan.level === 'target' ? 'on' : ''} aria-pressed={plan.level === 'target'} onClick={() => set({ level: 'target' })}>目標Lv（進化後）</button>
             </div>
+            <label className="check cook-gap"><input type="checkbox" checked={plan.rotate} onChange={(ev) => set({ rotate: ev.target.checked })} />途中で入れ替えて、6匹以上で集める</label>
             <label className="sel cook-gap">
               <span className="num-label">必ず入れる子（{fixed.length}/{PARTY_SIZE - 1}）</span>
               <select value="" disabled={fixed.length >= PARTY_SIZE - 1} onChange={(ev) => { const id = ev.target.value; if (id) set({ fixed: [...fixed, id], excluded: excluded.filter((x) => x !== id) }); }}>
@@ -204,8 +205,7 @@ function BagNote({ party, stock }: { party: Party; stock: Record<string, number>
     <div className="bag-note">
       <p>
         <b className="warn">{cut > 0 ? `使わない食材を${cut}個減らしてください。` : '集めている間にバッグがいっぱいになります。'}</b>
-        必要な食材に最大で約{Math.ceil(bag.need)}個分の場所を使うので、余りは{room}個まで置けます（今は{bag.spare}個）。
-        {Math.round(bag.spareIn) > 0 && `この5匹からは、使わない食材も1日約${Math.round(bag.spareIn)}個入ります。`}料理の追加食材に使うなどして減らせます。
+        余りは{room}個まで置けます（今は{bag.spare}個{Math.round(bag.spareIn) > 0 && `、集める間に1日約${Math.round(bag.spareIn)}個増えます`}）。料理の追加食材に使うなどして減らせます。
       </p>
       {spare.length > 0 && (
         <div className="ing-list"><small className="muted">今ある余り</small>{spare.map(({ k, n }) => <span key={k} className="ing" title={INGREDIENT_JA[k]}><Ing name={k} />{n}</span>)}</div>
@@ -233,6 +233,30 @@ function PartyView({ party, stock, byId, level, fixed, onFix, onExclude }: {
     const key = level === 'target' && e?.evolveTo ? e.evolveTo : e?.pokemon ?? '';
     return e ? { name: jaName(key), lv: level === 'target' ? e.targetLv : e.currentLv, type: (pokemonInfo(key)?.type ?? null) as PokemonType | null, memo: e.memo } : null;
   };
+  const row = (m: PartyMember) => {
+    const p = label(m.id);
+    if (!p) return null;
+    const isFixed = fixed.includes(m.id);
+    const sub = m.sub && label(m.sub.id);
+    return (
+      <li key={m.id} className="rank-row">
+        <div className="rank-main">
+          <Moon type={p.type} size={40} />
+          <span className="rank-who">
+            <span><b>{p.name}</b> <small className="muted">Lv{p.lv}{p.memo ? `・${p.memo}` : ''}</small></span>
+            <span className="ing-list">
+              {m.ings.length > 0 ? m.ings.map((x) => <span key={x.ing} className="ing" title={INGREDIENT_JA[x.ing]}><Ing name={x.ing} />{f1(x.count)}</span>) : <small className="muted">不足している食材は集めない</small>}
+            </span>
+          </span>
+        </div>
+        <div className="rank-act">
+          <small className="muted cook-sub">{sub && <>代わり: {sub.name} Lv{sub.lv}<br />（{fDays(m.sub!.days)}）</>}</small>
+          {!isFixed && <button type="button" className="btn ghost small" onClick={() => onExclude(m.id)}>使わない</button>}
+          <button type="button" className={'btn small' + (isFixed ? '' : ' ghost')} aria-pressed={isFixed} disabled={!isFixed && fixed.length >= PARTY_SIZE - 1} onClick={() => onFix(m.id)}>{isFixed ? '固定中' : '固定する'}</button>
+        </div>
+      </li>
+    );
+  };
   return (
     <>
       <div className="card">
@@ -241,46 +265,49 @@ function PartyView({ party, stock, byId, level, fixed, onFix, onExclude }: {
           <b className={totalDays(party) === Infinity ? 'warn' : ''}>{party.bag?.delay === Infinity ? '入りきらない' : fDays(totalDays(party))}</b>
         </div>
         {none.length > 0 && <p className="note warn">{names}を集める子が、候補の中にいません。食材ゲットでたまに出る分だけです。</p>}
-        {none.length === 0 && rows.length > 1 && <p className="note">一番遅いのは{INGREDIENT_JA[rows[0].ing]}です。</p>}
-        {leftOut && <p className="note warn">{leftOut}を集める子は、枠が足りずこの5匹に入っていません。固定する子を減らすか、ほかがそろったあとに入れ替えると早くなります。</p>}
+        {none.length === 0 && rows.length > 1 && <p className="note">{party.phases.length > 1 ? '最後にそろう' : '一番遅い'}のは{INGREDIENT_JA[rows[0].ing]}です。</p>}
+        {leftOut && <p className="note warn">{leftOut}を集める子は、枠が足りずこの5匹に入っていません。固定する子を減らすか、上の「途中で入れ替えて」を使うと早くなることがあります。</p>}
         {party.bag && <BagNote party={party} stock={stock} />}
+      </div>
+      {party.phases.map((ph, i) => {
+        const prev = party.phases[i - 1]?.members.map((m) => m.id) ?? [];
+        const now = ph.members.map((m) => m.id);
+        const names = (ids: string[]) => ids.flatMap((id) => { const p = label(id); return p ? [`${p.name} Lv${p.lv}`] : []; }).join('・');
+        const stay = prev.filter((id) => now.includes(id));
+        const out = prev.filter((id) => !now.includes(id));
+        // この期間で多く集める食材（不足に対する割合の大きい順）
+        const aim = main
+          .map((r) => ({ r, part: (ph.members.reduce((a, m) => a + (m.ings.find((x) => x.ing === r.ing)?.count ?? 0), 0) * ph.days) / r.short }))
+          .filter((x) => x.part >= 0.3).sort((a, b) => b.part - a.part).slice(0, 4);
+        return (
+          <div key={now.join()} className="cook-phase">
+            {party.phases.length > 1 && (
+              <>
+                <h3>{i + 1}. {i === 0 ? 'まず入れる5匹' : 'ここで入れ替え'}<span>約{f1(ph.days)}日</span></h3>
+                {aim.length > 0 && (
+                  <p className="cook-aim"><small className="muted">ねらい</small>{aim.map(({ r }) => <span key={r.ing} className="ing"><Ing name={r.ing} />{INGREDIENT_SHORT[r.ing]}<small className="muted">（手持ち{r.stock}/{r.need}）</small></span>)}</p>
+                )}
+                {out.length > 0 && <p className="note">外す: {names(out)}</p>}
+                {stay.length > 0 && <p className="note">続けて使う: {names(stay)}</p>}
+              </>
+            )}
+            <ul className="rank-list cook-party">{ph.members.filter((m) => !prev.includes(m.id)).map(row)}</ul>
+          </div>
+        );
+      })}
+      <div className="card cook-each">
+        <b>食材ごとの日数</b>
         <ul className="cook-rows">
           {[...main, ...(except ? none : [])].map((r, i) => (
             <li key={r.ing}>
               <span className="stock-name"><Ing name={r.ing} />{INGREDIENT_SHORT[r.ing]}</span>
               <span className="cook-bar"><i className={i === 0 ? 'slow' : ''} style={{ width: r.days === Infinity || (except && r.noSource) ? 0 : `${(r.days / max) * 100}%` }} /></span>
               <b className={r.noSource || r.days === Infinity ? 'warn' : ''}>{r.noSource ? '集める子なし' : fDays(r.days)}</b>
-              <small className="muted">あと{r.short}個（手持ち{r.stock}/必要{r.need}）・1日{f1(r.perDay)}個</small>
+              <small className="muted">あと{r.short}個（手持ち{r.stock}/必要{r.need}）・{party.phases.length > 1 ? '平均で' : ''}1日{f1(r.perDay)}個</small>
             </li>
           ))}
         </ul>
       </div>
-      <ul className="rank-list cook-party">
-        {party.members.map((m) => {
-          const p = label(m.id);
-          if (!p) return null;
-          const isFixed = fixed.includes(m.id);
-          const sub = m.sub && label(m.sub.id);
-          return (
-            <li key={m.id} className="rank-row">
-              <div className="rank-main">
-                <Moon type={p.type} size={40} />
-                <span className="rank-who">
-                  <span><b>{p.name}</b> <small className="muted">Lv{p.lv}{p.memo ? `・${p.memo}` : ''}</small></span>
-                  <span className="ing-list">
-                    {m.ings.length > 0 ? m.ings.map((x) => <span key={x.ing} className="ing" title={INGREDIENT_JA[x.ing]}><Ing name={x.ing} />{f1(x.count)}</span>) : <small className="muted">不足している食材は集めない</small>}
-                  </span>
-                </span>
-              </div>
-              <div className="rank-act">
-                <small className="muted cook-sub">{sub && <>代わり: {sub.name} Lv{sub.lv}<br />（{fDays(m.sub!.days)}）</>}</small>
-                {!isFixed && <button type="button" className="btn ghost small" onClick={() => onExclude(m.id)}>使わない</button>}
-                <button type="button" className={'btn small' + (isFixed ? '' : ' ghost')} aria-pressed={isFixed} disabled={!isFixed && fixed.length >= PARTY_SIZE - 1} onClick={() => onFix(m.id)}>{isFixed ? '固定中' : '固定する'}</button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
     </>
   );
 }

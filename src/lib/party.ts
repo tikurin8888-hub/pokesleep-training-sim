@@ -50,9 +50,9 @@ export interface BagResult {
 
 /**
  * 1日3食、作れる料理から作りながら集めたときのバッグの中身を追う。
- * いっぱいになったら、今回の料理に使わない分から空けるとみなす。rates は1日に集まる数（INGREDIENTS の順）
+ * いっぱいになったら、今回の料理に使わない分から空けるとみなす。rateAt は、始めてからの日数での1日に集まる数（INGREDIENTS の順）
  */
-export function simulateBag(plan: Pick<CookPlan, 'dishes' | 'stock'>, limit: number, rates: ArrayLike<number>, ignore: ReadonlySet<string>, days: number): BagResult {
+export function simulateBag(plan: Pick<CookPlan, 'dishes' | 'stock'>, limit: number, rateAt: (day: number) => ArrayLike<number>, ignore: ReadonlySet<string>, days: number): BagResult {
   /** これから作る料理に使う残りの数 */
   const left = INGREDIENTS.map(() => 0);
   const dishes = plan.dishes.flatMap(({ key, meals }) => {
@@ -83,6 +83,7 @@ export function simulateBag(plan: Pick<CookPlan, 'dishes' | 'stock'>, limit: num
   while (!done() && step < BAG_MAX_DAYS * MEALS_PER_DAY) {
     const d = dishes.find((x) => x.meals > 0 && x.uses.every((u) => bag[u.i] >= u.n - 1e-6));
     if (d) { d.meals--; for (const u of d.uses) { bag[u.i] = Math.max(0, bag[u.i] - u.n); left[u.i] -= u.n; } }
+    const rates = rateAt(step / MEALS_PER_DAY);
     for (let i = 0; i < bag.length; i++) {
       const now = bag[i] + rates[i] / MEALS_PER_DAY;
       bag[i] = Math.min(now, left[i]);
@@ -236,7 +237,7 @@ export function partyDaily(team: Member[]): Float64Array[] {
 }
 
 export interface PartyRow extends Need {
-  /** 1日に集まる数 */
+  /** 1日に集まる数（入れ替えるときは全期間の平均） */
   perDay: number;
   /** 不足がなくなるまでの日数。集まらないなら Infinity */
   days: number;
@@ -252,8 +253,11 @@ export interface PartyMember {
   /** この子を外したときに代わりになる子と、そのときの日数。いなければ null */
   sub: { id: string; days: number } | null;
 }
+/** 同じ5匹で集める期間 */
+export interface Phase { members: PartyMember[]; days: number }
 export interface Party {
-  members: PartyMember[];
+  /** 集める順。入れ替えないなら1つだけ */
+  phases: Phase[];
   rows: PartyRow[];
   /** 全部そろうまでの日数。集める子がいない食材は除く（全部がそうなら除かない） */
   days: number;
@@ -320,7 +324,112 @@ function improve(start: Member[], fixed: number, pool: Member[], score: (t: Memb
   return { team, score: best };
 }
 
-/** 不足が一番早くそろう5匹を探す。不足がない・候補がいないなら null */
+/**
+ * max Σ value_i y_i （どの行も Σ rows[k][i] y_i ≤ 1、y ≥ 0）を単体法で解く。
+ * y は食材1個の「重さ（日数）」、times は行（編成）ごとの使う日数になる。上限がなければ null
+ */
+function solveTimes(rows: number[][], value: number[]): { y: number[]; times: number[]; total: number } | null {
+  const n = value.length, m = rows.length;
+  const t = rows.map((row, k) => [...row, ...rows.map((_, j) => (j === k ? 1 : 0)), 1]);
+  const z = [...value.map((v) => -v), ...rows.map(() => 0), 0];
+  const basis = rows.map((_, k) => n + k);
+  for (let guard = 0; guard < 2000; guard++) {
+    // 同じところを回り続けないよう、番号の小さい列から選ぶ（Bland の規則）
+    const col = z.findIndex((v, j) => j < n + m && v < -1e-9);
+    if (col < 0) break;
+    let row = -1, ratio = Infinity;
+    for (let k = 0; k < m; k++) {
+      if (t[k][col] <= 1e-12) continue;
+      const q = t[k][n + m] / t[k][col];
+      if (q < ratio - 1e-12 || (q < ratio + 1e-12 && row >= 0 && basis[k] < basis[row])) { ratio = q; row = k; }
+    }
+    if (row < 0) return null;
+    const pivot = t[row][col];
+    t[row] = t[row].map((v) => v / pivot);
+    const base = t[row];
+    for (const line of [...t.filter((_, k) => k !== row), z]) {
+      const f = line[col];
+      if (f !== 0) for (let j = 0; j < line.length; j++) line[j] -= f * base[j];
+    }
+    basis[row] = col;
+  }
+  const y = value.map(() => 0);
+  basis.forEach((b, k) => { if (b < n) y[b] = t[k][n + m]; });
+  return { y, times: rows.map((_, k) => z[n + k]), total: z[n + m] };
+}
+
+/** 入れ替えの手間を減らすために許す日数の増え方（5%か0.2日の大きいほう） */
+const simpler = (days: number) => Math.max(days * 1.05, days + 0.2);
+
+/**
+ * 5匹を途中で入れ替えて、全部そろうまでを一番短くする。
+ * 「どの編成で何日集めるか」を線形計画で解き、今の重さで一番かせげる編成を足して解き直す、をくり返す
+ */
+function findRotation(first: Member[][], fixed: Member[], pool: Member[], size: number, lacking: Lack[]): { team: Member[]; days: number }[] | null {
+  const teams: Member[][] = [];
+  const rates: number[][] = [];
+  const known = new Set<string>();
+  const add = (t: Member[]) => {
+    const key = t.map((m) => m.entry.id).sort().join();
+    if (known.has(key)) return false;
+    known.add(key);
+    const all = partyDaily(t);
+    teams.push(t);
+    rates.push(lacking.map(({ i }) => all.reduce((a, d) => a + d[i], 0)));
+    return true;
+  };
+  /** 重さ y の食材を1日に一番多く集める編成 */
+  const richest = (y: number[], from?: Member[]) => {
+    const score = (t: Member[]) => {
+      const all = partyDaily(t);
+      return -lacking.reduce((a, { i }, k) => a + y[k] * all.reduce((b, d) => b + d[i], 0), 0);
+    };
+    return improve(from ?? fillTeam(fixed, pool, size, score), fixed.length, pool, score, false);
+  };
+  first.forEach(add);
+  lacking.forEach((_, k) => add(richest(lacking.map((x, j) => (j === k ? 1 : 1e-4) / x.short)).team));
+
+  const value = lacking.map((x) => x.short);
+  let sol = solveTimes(rates, value);
+  for (let round = 0; sol && round < 30; round++) {
+    const { y } = sol;
+    const busiest = teams[sol.times.indexOf(Math.max(...sol.times))];
+    const found = [richest(y), richest(y, busiest)].filter((x) => -x.score > 1 + 1e-3).map((x) => add(x.team));
+    if (!found.some(Boolean)) break;
+    sol = solveTimes(rates, value);
+  }
+  if (!sol) return null;
+
+  // 少しだけ使う編成は、日数がほとんど変わらないなら省く
+  let use = teams.map((_, k) => k).filter((k) => sol!.times[k] > 1e-6);
+  let times = use.map((k) => sol!.times[k]);
+  for (let again = true; again && use.length > 1;) {
+    again = false;
+    for (const drop of use.map((_, j) => j).sort((a, b) => times[a] - times[b])) {
+      const rest = use.filter((_, j) => j !== drop);
+      const next = solveTimes(rest.map((k) => rates[k]), value);
+      if (!next || next.total > simpler(sol.total)) continue;
+      use = rest.filter((_, j) => next.times[j] > 1e-6);
+      times = next.times.filter((x) => x > 1e-6);
+      again = true;
+      break;
+    }
+  }
+  return use.map((k, j) => ({ team: teams[k], days: times[j] }));
+}
+
+/** 決まった子に、1匹ずつ一番良くなる子を足して編成を埋める */
+function fillTeam(from: Member[], pool: Member[], size: number, score: (t: Member[]) => number): Member[] {
+  const t = [...from];
+  while (t.length < size) {
+    let pick: Member | null = null, v = Infinity;
+    for (const m of pool) if (!t.includes(m)) { const x = score([...t, m]); if (x < v) { v = x; pick = m; } }
+    t.push(pick ?? pool.find((m) => !t.includes(m))!);
+  }
+  return t;
+}
+
+/** 不足が一番早くそろう5匹（入れ替えるなら、その順番も）を探す。不足がない・候補がいないなら null */
 export function findParty(members: Member[], plan: CookPlan): Party | null {
   const needs = needsOf(plan);
   const short = needs.filter((n) => n.short > 0).map((n) => ({ i: INDEX.get(n.ing)!, short: n.short }));
@@ -336,15 +445,6 @@ export function findParty(members: Member[], plan: CookPlan): Party | null {
   const size = Math.min(PARTY_SIZE, fixed.length + pool.length);
 
   // 出発点: 1匹ずつ足していく編成と、食材ごとに一番集める子から始める編成
-  const fill = (from: Member[], score: (t: Member[]) => number) => {
-    const t = [...from];
-    while (t.length < size) {
-      let pick: Member | null = null, v = Infinity;
-      for (const m of pool) if (!t.includes(m)) { const x = score([...t, m]); if (x < v) { v = x; pick = m; } }
-      t.push(pick ?? pool.find((m) => !t.includes(m))!);
-    }
-    return t;
-  };
   const firsts: Member[][] = [[]];
   if (fixed.length < size) {
     const top = new Set(lacking.map(({ i }) => pool.reduce((a, m) => (m.daily(0, 0, 0).ings[i] > a.daily(0, 0, 0).ings[i] ? m : a))));
@@ -354,7 +454,7 @@ export function findParty(members: Member[], plan: CookPlan): Party | null {
   for (const power of [1, 3]) {
     const guide = (t: Member[]) => guideOf(t, lacking, power);
     for (const f of firsts) {
-      const near = improve(fill([...fixed, ...f], guide), fixed.length, pool, guide, false).team;
+      const near = improve(fillTeam([...fixed, ...f], pool, size, guide), fixed.length, pool, guide, false).team;
       const r = improve(near, fixed.length, pool, score, false);
       found.set(r.team.map((m) => m.entry.id).sort().join(), r);
     }
@@ -363,10 +463,11 @@ export function findParty(members: Member[], plan: CookPlan): Party | null {
     .map((r) => improve(r.team, fixed.length, pool, score, true)).sort((a, b) => a.score - b.score);
 
   const daysOf = (t: Member[]) => { const p = paceOf(t, lacking); return p.missing > 0 ? Infinity : p.worst; };
+  const sumOf = (t: Member[]) => { const all = partyDaily(t); return INGREDIENTS.map((_, i) => all.reduce((a, d) => a + d[i], 0)); };
   const bagOf = (t: Member[]) => {
     if (plan.bagLimit == null) return null;
-    const all = partyDaily(t);
-    return simulateBag(plan, plan.bagLimit, INGREDIENTS.map((_, i) => all.reduce((a, d) => a + d[i], 0)), noSource, daysOf(t));
+    const rates = sumOf(t);
+    return simulateBag(plan, plan.bagLimit, () => rates, noSource, daysOf(t));
   };
   let team = best[0].team;
   if (plan.bagLimit != null && daysOf(team) < Infinity) {
@@ -383,6 +484,52 @@ export function findParty(members: Member[], plan: CookPlan): Party | null {
     }
   }
 
+  const indexOf = (n: Need) => INDEX.get(n.ing)!;
+  /** 1匹の表示。k は編成の中の位置 */
+  const show = (t: Member[], k: number, daily: Float64Array[]): PartyMember => ({
+    id: t[k].entry.id,
+    ings: needs.filter((n) => n.short > 0).map((n) => ({ ing: n.ing, count: daily[k][indexOf(n)] })).filter((x) => x.count >= 0.05).sort((a, b) => b.count - a.count),
+    sub: null,
+  });
+
+  // ---- 途中で入れ替えたほうが早いなら、集める順に並べる
+  const single = daysOf(team);
+  const turns = plan.rotate && size === PARTY_SIZE && pool.length > size - fixed.length ? findRotation([team], fixed, pool, size, lacking) : null;
+  const total = turns?.reduce((a, x) => a + x.days, 0) ?? Infinity;
+  if (turns && turns.length > 1 && simpler(total) < single) {
+    // 手持ちの割合が少ない食材を多く集める編成から先にする
+    const urgency = ({ team: t }: { team: Member[] }) => {
+      const sum = sumOf(t);
+      return lacking.reduce((a, { i, short }) => a + (sum[i] / short) * (short / needs.find((n) => indexOf(n) === i)!.need), 0);
+    };
+    const order = turns.map((x) => ({ ...x, sum: sumOf(x.team), u: urgency(x) })).sort((a, b) => b.u - a.u);
+    const mean = INGREDIENTS.map((_, i) => order.reduce((a, x) => a + x.sum[i] * x.days, 0) / total);
+    const rows = needs.map((n): PartyRow => {
+      let left = n.short, days = 0;
+      for (const x of order) {
+        if (left <= 1e-6) break;
+        const rate = x.sum[indexOf(n)];
+        const d = rate > 0 ? Math.min(x.days, left / rate) : x.days;
+        left -= rate * d;
+        days += d;
+      }
+      const perDay = mean[indexOf(n)];
+      if (left > 1e-6) days = perDay > 0 ? n.short / perDay : Infinity;
+      return { ...n, perDay, days, noSource: noSource.has(n.ing), leftOut: false };
+    });
+    const rateAt = (day: number) => {
+      let end = 0;
+      for (const x of order) { end += x.days; if (day < end) return x.sum; }
+      return mean;
+    };
+    return {
+      rows,
+      days: total,
+      bag: plan.bagLimit == null ? null : simulateBag(plan, plan.bagLimit, rateAt, noSource, total),
+      phases: order.map(({ team: t, days }) => { const daily = partyDaily(t); return { days, members: t.map((_, k) => show(t, k, daily)) }; }),
+    };
+  }
+
   const daily = partyDaily(team);
   const rows = needs.map((n): PartyRow => {
     const perDay = daily.reduce((a, d) => a + d[INDEX.get(n.ing)!], 0);
@@ -392,7 +539,7 @@ export function findParty(members: Member[], plan: CookPlan): Party | null {
     rows,
     days: daysOf(team),
     bag: bagOf(team),
-    members: team.map((m, k) => {
+    phases: [{ days: single, members: team.map((_, k) => {
       let sub: PartyMember['sub'] = null, v = Infinity;
       if (k >= fixed.length) {
         for (const o of pool) if (!team.includes(o)) {
@@ -401,11 +548,7 @@ export function findParty(members: Member[], plan: CookPlan): Party | null {
           if (x < v) { v = x; sub = { id: o.entry.id, days: daysOf(t) }; }
         }
       }
-      return {
-        id: m.entry.id,
-        ings: needs.filter((n) => n.short > 0).map((n) => ({ ing: n.ing, count: daily[k][INDEX.get(n.ing)!] })).filter((x) => x.count >= 0.05).sort((a, b) => b.count - a.count),
-        sub,
-      };
-    }),
+      return { ...show(team, k, daily), sub };
+    }) }],
   };
 }
