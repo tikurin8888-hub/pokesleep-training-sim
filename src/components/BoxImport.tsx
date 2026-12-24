@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { AppData } from '../model';
+import { boxOf, type AppData } from '../model';
 import { POKEMON } from '../data/pokemon';
 import { TYPE_COLOR } from '../data/types';
 
@@ -7,8 +7,9 @@ import { TYPE_COLOR } from '../data/types';
 export function BoxImport({ data, onImport }: { data: AppData; onImport: (ids: string[]) => void }) {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const linked = new Set(data.entries.map((e) => e.fromIv));
-  const free = data.ivEntries.filter((iv) => !linked.has(iv.id));
-  const done = data.ivEntries.filter((iv) => linked.has(iv.id));
+  const box = boxOf(data.ivEntries);
+  const free = box.filter((iv) => !linked.has(iv.id));
+  const done = box.filter((iv) => linked.has(iv.id));
   // 選んだあとに同期などで消えた・取り込まれた個体は数えない
   const ids = free.filter((iv) => picked.has(iv.id)).map((iv) => iv.id);
   const toggle = (id: string) => setPicked((s) => {

@@ -2,10 +2,12 @@ import { forwardRef } from 'react';
 import { TYPE_COLOR } from '../data/types';
 import { Icon } from './Icon';
 import type { CandyCounts } from '../lib/calc';
+import { gainText, type Gain } from '../lib/useGains';
 import { EXP_MODE_LABEL, expModeText, fmt, type Computed, type ExpMode } from '../lib/compute';
 
 interface Props {
   computed: Computed;
+  gains: Map<string, Gain>;
   expMode: ExpMode;
   showOff: boolean;
   ownedShards: number;
@@ -19,7 +21,7 @@ interface Props {
 const METHOD_SHORT = { normal: '通常', mini: 'ミニ', boost: 'アメブ' } as const;
 const short = (c: CandyCounts, p: string) => (['L', 'M', 'S'] as const).filter((s) => c[s] > 0).map((s) => `${p}${s}${c[s]}`);
 
-export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTable({ computed, expMode, showOff, ownedShards, showAlloc, napTickets, onToggle }, ref) {
+export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTable({ computed, gains, expMode, showOff, ownedShards, showAlloc, napTickets, onToggle }, ref) {
   const rows = computed.rows.filter((r) => showOff || r.entry.enabled);
   const t = computed.totals;
   return (
@@ -30,7 +32,7 @@ export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTa
           <thead>
             <tr>
               <th>ポケモン</th>
-              <th>Lv</th>
+              <th>Lv{gains.size > 0 && <small className="memo-mini">伸び/日</small>}</th>
               <th>方法</th>
               <th className="r">必要アメ</th>
               <th className="r opt">手持ち</th>
@@ -58,7 +60,7 @@ export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTa
                     {r.evo.length > 0 && <span className="evo-to">→{r.evo[r.evo.length - 1].to.name}</span>}
                     {r.entry.memo && <small className="memo-mini">{r.entry.memo}</small>}
                   </td>
-                  <td className="nowrap">{r.entry.currentLv}→{r.entry.targetLv}</td>
+                  <td className="nowrap">{r.entry.currentLv}→{r.entry.targetLv}{gains.has(r.entry.id) && <small className="memo-mini gain">{gainText(gains.get(r.entry.id)!)}</small>}</td>
                   <td className={'nowrap m-' + r.entry.method}>{METHOD_SHORT[r.entry.method]}</td>
                   <td className="r">{fmt(r.candy.candy)}</td>
                   <td className="r opt">{fmt(r.entry.ownCandy)}</td>

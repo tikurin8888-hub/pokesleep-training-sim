@@ -87,6 +87,8 @@ export interface IvEntry {
   ribbon?: number;
   /** 比較リストに表示しない */
   hidden?: boolean;
+  /** 厳選中（捕まえたばかりで、まだボックスに登録していない） */
+  candidate?: boolean;
   /** スクショ読み取りで確認が必要な点（確認したら消す） */
   check?: string[];
   /** スクショから読めた内容。種族を選び直したときに、候補と食材構成・スキルLvの再計算に使う（確認したら消す） */
@@ -166,6 +168,8 @@ export interface SelectSettings {
   /** 総合力が上位この%以内なら「続行」にせず「妥協」にする */
   topPct: number;
   sortBy: 'grade' | 'box';
+  /** 厳選で、捕まえた個体どうしを比べるLv */
+  rankLv: number;
 }
 
 export const defaultSelectSettings = (): SelectSettings => ({
@@ -176,6 +180,7 @@ export const defaultSelectSettings = (): SelectSettings => ({
   stopBeyond: 150,
   topPct: 10,
   sortBy: 'grade',
+  rankLv: 60,
 });
 
 export const newIvEntry = (pokemon: string, from?: Partial<IvEntry>): IvEntry => ({
@@ -235,6 +240,15 @@ export const newEntry = (pokemon: string): Entry => ({
   enabled: true,
   memo: '',
 });
+
+/** ボックスに登録済みの個体（厳選中のものを除く） */
+export const boxOf = (ivs: IvEntry[]) => ivs.filter((e) => !e.candidate);
+
+/** 厳選中の個体をボックスに登録する。今の内容を「登録時の内容」として残す */
+export const registerIv = (e: IvEntry): IvEntry => {
+  const { candidate: _, ...rest } = e;
+  return { ...rest, base: ivSnapshot(e) };
+};
 
 /** 性格（英名）→ EXP補正（せいかくのEXP獲得量↑↓） */
 const EXP_UP = ['Timid', 'Hasty', 'Jolly', 'Naive'];

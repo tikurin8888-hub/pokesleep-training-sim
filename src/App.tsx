@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useViewScroll } from './lib/useViewScroll';
-import { newEntry, syncIvFromEntry, type AppData, type Entry, type Method, type Settings } from './model';
+import { boxOf, newEntry, syncIvFromEntry, type AppData, type Entry, type Method, type Settings } from './model';
 import { candyFamily, compute, EXP_MODE_LABEL, fmt, sendIvsToTraining, type ExpMode } from './lib/compute';
 import { cloudAvailable, loadLocal, normalize, saveCloud, saveLocal, signIn, signOutCloud, watchCloud, watchUser, type CloudUser } from './lib/storage';
 import { BoxImport } from './components/BoxImport';
@@ -14,14 +14,18 @@ import { PokemonPicker } from './components/PokemonPicker';
 import { SummaryTable } from './components/SummaryTable';
 import { MAX_LEVEL, METHOD_INFO } from './lib/calc';
 import { saveNodeAsPng } from './lib/saveImage';
+import { gainText, useGains } from './lib/useGains';
 
 
+const PickTab = lazy(() => import('./components/PickTab').then((m) => ({ default: m.PickTab })));
 const BoxTab = lazy(() => import('./components/BoxTab').then((m) => ({ default: m.BoxTab })));
 const SettingsTab = lazy(() => import('./components/SettingsTab').then((m) => ({ default: m.SettingsTab })));
 
-type Tab = 'box' | 'plan' | 'settings' | 'data';
+type Tab = 'pick' | 'box' | 'plan' | 'settings' | 'data';
 type View = 'list' | 'candy' | 'result';
+// 並びは使う順: 捕まえた子を厳選 → 良い子をボックスに登録 → 育成計画
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
+  { key: 'pick', label: '厳選', icon: 'pick' },
   { key: 'box', label: 'ボックス', icon: 'box' },
   { key: 'plan', label: '育成計画', icon: 'training' },
   { key: 'settings', label: '設定', icon: 'settings' },
@@ -34,7 +38,12 @@ export default function App() {
   const dataRef = useRef(data);
   dataRef.current = data;
 
-  const [tab, setTab] = useState<Tab>(() => (data.ivEntries.length === 0 && data.entries.length > 0 ? 'plan' : 'box'));
+  const [tab, setTab] = useState<Tab>(() => {
+    // 途中の仕事がある画面から始める
+    const box = boxOf(data.ivEntries).length;
+    if (data.ivEntries.length > box) return 'pick';
+    return box > 0 ? 'box' : data.entries.length > 0 ? 'plan' : 'pick';
+  });
   // 開いているポケモンをボックスと育成計画で引き継ぐための覚え書き。最後に見ていた側と、その個体
   const focus = useRef<{ tab: Tab; id: string | null } | null>(null);
   // 育成リストにいない個体を開いたまま育成計画へ来たとき、ボックスに戻ったら開き直す
@@ -106,6 +115,10 @@ export default function App() {
 
   // ---- 計算
   const computed = useMemo(() => compute(data), [data]);
+  const gains = useGains(data);
+  const gainOn = computed.rows.flatMap((r) => (r.entry.enabled ? gains.get(r.entry.id) ?? [] : []));
+  const boxCount = boxOf(data.ivEntries).length;
+  const pickCount = data.ivEntries.length - boxCount;
 
   // ---- 操作
   const setEntries = (fn: (es: Entry[]) => Entry[]) => update((d) => ({ ...d, entries: fn(d.entries) }));
@@ -164,7 +177,7 @@ export default function App() {
   // ---- タブの切り替え: 開いているポケモンを、移った先でも開いておく
   const goTab = (to: Tab) => {
     if (to === tab) return;
-    const openIv = data.ivEntries.find((e) => !e.collapsed)?.id ?? null;
+    const openIv = boxOf(data.ivEntries).find((e) => !e.collapsed)?.id ?? null;
     const openEntry = computed.rows[selectedIdx]?.entry;
     if (tab === 'box') focus.current = { tab, id: openIv };
     if (tab === 'plan') focus.current = { tab, id: openEntry ? openEntry.fromIv ?? null : awayId.current };
@@ -180,6 +193,16 @@ export default function App() {
       awayId.current = target ? null : from.id;
       if (target !== (openEntry?.id ?? null)) setEntries((es) => es.map((e) => ({ ...e, collapsed: e.id !== target })));
     }
+  };
+
+  /** ボックスを開く。id を渡すとその個体を開いておく */
+  const openBox = (id?: string) => {
+    if (id) {
+      update((d) => ({ ...d, ivEntries: d.ivEntries.map((e) => ({ ...e, collapsed: e.id !== id })) }));
+      focus.current = { tab: 'box', id };
+      awayId.current = null;
+    }
+    setTab('box');
   };
 
   // ---- 画像保存
@@ -225,7 +248,7 @@ export default function App() {
         <nav className="tabs" aria-label="タブ">
           {TABS.map((x) => (
             <button key={x.key} type="button" className={tab === x.key ? 'on' : ''} aria-current={tab === x.key ? 'page' : undefined} onClick={() => goTab(x.key)}>
-              <Icon name={x.icon} size={22} />{x.label}
+              <span className="tab-ico"><Icon name={x.icon} size={22} />{x.key === 'pick' && pickCount > 0 && <span className="tab-count" aria-label={`${pickCount}匹`}>{pickCount}</span>}</span>{x.label}
             </button>
           ))}
         </nav>
@@ -245,7 +268,7 @@ export default function App() {
                 <h2 className="list-title">育成リスト <small>輪は集まっているアメの割合。番号が小さいほど万能アメを優先して使う</small></h2>
                 <div className="bulk add-row">
                   <PokemonPicker onPick={(key) => setEntries((es) => insertNew(es, withFamilyCandy(es, newEntry(key))))} />
-                  {data.ivEntries.length > 0 && (
+                  {boxCount > 0 && (
                     <button type="button" aria-label="ボックスから取り込む" title="ボックスから取り込む" aria-expanded={showIvImport} onClick={toggleIvImport}>
                       <Icon name="import" /><span className="long">ボックスから取り込む{showIvImport ? ' ▲' : ' ▼'}</span>
                     </button>
@@ -305,6 +328,7 @@ export default function App() {
                   )}
                   <div className="kv"><span>ゆめのかけら</span><b>{fmt(t.shards)}</b></div>
                   <div className="kv"><span>手持ちかけらとの差</span><b className={t.shardDiff < 0 ? 'warn' : 'ok'}>{t.shardDiff >= 0 ? '+' : ''}{fmt(t.shardDiff)}</b></div>
+                  {gainOn.length > 0 && <div className="kv" title="ボックスとつながっている子の、1日の総合エナジーの伸び"><span>伸び/日{gainOn.length < t.count ? `（${gainOn.length}匹分）` : ''}</span><b className="ok">{gainText({ from: 0, to: gainOn.reduce((a, g) => a + g.to - g.from, 0) })}</b></div>}
                 </div>
 
                 <div className="result-tools train-tools">
@@ -321,7 +345,7 @@ export default function App() {
                   <label className="check"><input type="checkbox" checked={showOff} onChange={(e) => setShowOff(e.target.checked)} />OFFも表示</label>
                   <button type="button" className="btn" disabled={saving} onClick={saveImage}><Icon name="camera" />{saving ? '作成中…' : 'リストを画像で保存'}</button>
                 </div>
-                <SummaryTable ref={tableRef} computed={computed} expMode={expMode} showOff={showOff} ownedShards={s.ownedShards} showAlloc={s.useUniversal || s.useTypeCandy} napTickets={s.napTickets}
+                <SummaryTable ref={tableRef} computed={computed} gains={gains} expMode={expMode} showOff={showOff} ownedShards={s.ownedShards} showAlloc={s.useUniversal || s.useTypeCandy} napTickets={s.napTickets}
                   onToggle={(id, enabled) => patchEntry(id, { enabled })} />
               </section>
 
@@ -360,6 +384,7 @@ export default function App() {
               <EntryCard
                 key={row.entry.id}
                 row={row}
+                gain={gains.get(row.entry.id)}
                 familyNames={[...new Set(computed.rows.filter((o) => o.entry.id !== row.entry.id && candyFamily(o.entry.pokemon) === candyFamily(row.entry.pokemon)).map((o) => o.pokemon?.name ?? ''))]}
                 index={i}
                 count={computed.rows.length}
@@ -377,6 +402,12 @@ export default function App() {
             </DetailPanel>
           </main>
         </>
+      )}
+
+      {tab === 'pick' && (
+        <Suspense fallback={<p className="muted center">読み込み中…</p>}>
+          <PickTab data={data} update={update} expMode={expMode} onPatchEntry={patchEntry} onOpenBox={openBox} onOpenPlan={() => { goTab('plan'); setView('list'); }} />
+        </Suspense>
       )}
 
       {tab === 'box' && (
