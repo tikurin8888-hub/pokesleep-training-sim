@@ -109,6 +109,20 @@ export function adviseItems(e: IvEntry, h: HeavyResult, s: ExpectSettings, sel: 
   return { seed: adviseSeed(e, before, h, s, sel), mint: adviseMint(e, before, h, s, sel) };
 }
 
+/** ミントだけの助言（一覧用） */
+export const adviseMintOnly = (e: IvEntry, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): MintAdvice =>
+  adviseMint(e, evaluate(e, h, sel), h, s, sel);
+
+export type MintCandidate = Exclude<MintAdvice, { verdict: 'none' }>;
+export const isMintCandidate = (m: MintAdvice): m is MintCandidate => m.verdict === 'use' || m.verdict === 'maybe';
+
+/** 候補の並び: 使う価値あり→能力が伸びる候補（伸びの大きい順）→アメの節約になる候補（減るアメの多い順） */
+export function compareMint(a: MintCandidate, b: MintCandidate): number {
+  const group = (m: MintCandidate) => (m.verdict === 'use' ? 0 : m.forCandy ? 2 : 1);
+  const gain = (m: MintCandidate) => (m.forCandy ? m.saved.candy : Math.max(m.role, m.total));
+  return group(a) - group(b) || gain(b) - gain(a);
+}
+
 function adviseSeed(e: IvEntry, before: Evaluation, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): SeedAdvice {
   const options = seedSlots(e.subSkills)
     .map((o): SeedOption => ({ ...o, openLv: SUBSKILL_LEVELS[o.slot], ...compare(before, applySeed(e, o.slot, o.to), h, s, sel) }));
