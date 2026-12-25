@@ -22,10 +22,11 @@ import { gainText, useGains } from './lib/useGains';
 const PickTab = lazy(() => import('./components/PickTab').then((m) => ({ default: m.PickTab })));
 const BoxTab = lazy(() => import('./components/BoxTab').then((m) => ({ default: m.BoxTab })));
 const CookTab = lazy(() => import('./components/CookTab').then((m) => ({ default: m.CookTab })));
+const NextView = lazy(() => import('./components/NextView').then((m) => ({ default: m.NextView })));
 const SettingsTab = lazy(() => import('./components/SettingsTab').then((m) => ({ default: m.SettingsTab })));
 
 type Tab = 'pick' | 'box' | 'plan' | 'cook' | 'settings' | 'data';
-type View = 'list' | 'candy' | 'result';
+type View = 'list' | 'next' | 'candy' | 'result';
 // 並びは使う順: 捕まえた子を厳選 → 良い子をボックスに登録 → 育成計画 → 育てた子で料理の食材集め
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'pick', label: '厳選', icon: 'pick' },
@@ -288,6 +289,7 @@ export default function App() {
         <>
           <nav className="views">
             <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>育成リスト<small>{data.entries.length}</small></button>
+            <button type="button" className={view === 'next' ? 'on' : ''} onClick={() => setView('next')}>次に育てる</button>
             <button type="button" className={view === 'candy' ? 'on' : ''} onClick={() => setView('candy')}>アメ在庫</button>
             <button type="button" className={view === 'result' ? 'on' : ''} onClick={() => setView('result')}>結果リスト</button>
           </nav>
@@ -406,6 +408,11 @@ export default function App() {
                     おひるね島は1日150EXPで、7日未満で終えると獲得EXPが半分になる前提です。
                   </p>
                 </div>
+              </section>
+
+              <section className={'view-next' + (view === 'next' ? ' active' : '')}>
+                <h2>次に育てるならこの子</h2>
+                <Suspense fallback={<p className="muted">読み込み中…</p>}><NextView data={data} update={update} onOpenBox={openBox} /></Suspense>
               </section>
             </div>
             <DetailPanel open={selectedIdx >= 0} active={view === 'list'} label="選んだポケモンの詳細" hint="ポケモンを選ぶと、ここに詳細と入力欄が出ます。"
