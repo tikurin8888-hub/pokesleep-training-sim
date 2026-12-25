@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useViewScroll } from './lib/useViewScroll';
-import { boxOf, newEntry, syncIvFromEntry, type AppData, type Entry, type Method, type Settings } from './model';
+import { boxOf, newEntry, syncIvFromEntry, type Act, type AppData, type Entry, type Method, type Settings } from './model';
 import { candyFamily, compute, EXP_MODE_LABEL, fmt, sendIvsToTraining, type ExpMode } from './lib/compute';
 import { addLocalBackup, cloudAvailable, loadLocal, loadSyncMeta, saveCloud, saveLocal, signIn, signOutCloud, storeSyncMeta, watchCloud, watchUser, type CloudUser } from './lib/storage';
 import { createSync, sameContent, type SyncState } from './lib/sync';
@@ -211,14 +211,14 @@ export default function App() {
     setTab('box');
   };
 
-  // ---- 「育成した」: 反映して、続けて何か変えるまでは元に戻せるようにする
-  const [trained, setTrained] = useState<{ text: string; before: AppData; after: AppData } | null>(null);
-  const applyTrained = (next: AppData, text: string) => {
+  // ---- 「育成した」「作った」・削除: 反映して、続けて何か変えるまでは元に戻せるようにする
+  const [lastAct, setLastAct] = useState<{ text: string; before: AppData; after: AppData } | null>(null);
+  const act: Act = (fn, text) => {
     const before = dataRef.current;
-    update(() => next);
-    setTrained({ text, before, after: dataRef.current });
+    update(fn);
+    setLastAct({ text, before, after: dataRef.current });
   };
-  const canUndo = useMemo(() => !!trained && sameContent(trained.after, data), [trained, data]);
+  const canUndo = useMemo(() => !!lastAct && sameContent(lastAct.after, data), [lastAct, data]);
 
   // ---- 画像保存
   const tableRef = useRef<HTMLDivElement>(null);
@@ -277,11 +277,11 @@ export default function App() {
         </div>
       )}
 
-      {tab === 'plan' && trained && (
+      {lastAct && canUndo && (
         <div className="card act-bar toast" role="status">
-          <span>{trained.text}</span>
-          {canUndo && <button type="button" className="link" onClick={() => { update(() => trained.before); setTrained(null); }}>元に戻す</button>}
-          <button type="button" className="icon" aria-label="お知らせを閉じる" onClick={() => setTrained(null)}><Icon name="close" /></button>
+          <span>{lastAct.text}</span>
+          <button type="button" className="link" onClick={() => { update(() => lastAct.before); setLastAct(null); }}>元に戻す</button>
+          <button type="button" className="icon" aria-label="お知らせを閉じる" onClick={() => setLastAct(null)}><Icon name="close" /></button>
         </div>
       )}
 
@@ -421,7 +421,7 @@ export default function App() {
               <EntryCard
                 key={row.entry.id}
                 data={data}
-                onTrained={applyTrained}
+                onTrained={(next, text) => act(() => next, text)}
                 row={row}
                 gain={gains.get(row.entry.id)}
                 familyNames={[...new Set(computed.rows.filter((o) => o.entry.id !== row.entry.id && candyFamily(o.entry.pokemon) === candyFamily(row.entry.pokemon)).map((o) => o.pokemon?.name ?? ''))]}
@@ -434,7 +434,7 @@ export default function App() {
                 onOpenBox={data.ivEntries.some((iv) => iv.id === row.entry.fromIv) ? () => goTab('box') : undefined}
                 onMove={(d) => move(i, d)}
                 onMoveTo={(to) => moveTo(i, to)}
-                onRemove={() => { if (confirm(`${row.pokemon?.name ?? ''} を削除しますか？`)) setEntries((es) => es.filter((e) => e.id !== row.entry.id)); }}
+                onRemove={() => act((d) => ({ ...d, entries: d.entries.filter((e) => e.id !== row.entry.id) }), `${row.pokemon?.name ?? row.entry.pokemon}を育成リストから削除しました`)}
                 onDuplicate={() => setEntries((es) => [...es.slice(0, i + 1).map((e) => ({ ...e, collapsed: true })), { ...row.entry, id: newEntry(row.entry.pokemon).id, collapsed: false }, ...es.slice(i + 1)])}
               />
             ))(computed.rows[selectedIdx], selectedIdx)}
@@ -451,13 +451,13 @@ export default function App() {
 
       {tab === 'box' && (
         <Suspense fallback={<p className="muted center">読み込み中…</p>}>
-          <BoxTab data={data} update={update} expMode={expMode} onPatchEntry={patchEntry} onOpenPlan={() => { goTab('plan'); setView('list'); }} />
+          <BoxTab data={data} update={update} act={act} expMode={expMode} onPatchEntry={patchEntry} onOpenPlan={() => { goTab('plan'); setView('list'); }} />
         </Suspense>
       )}
 
       {tab === 'cook' && (
         <Suspense fallback={<p className="muted center">読み込み中…</p>}>
-          <CookTab data={data} update={update} onOpenBox={openBox} />
+          <CookTab data={data} update={update} act={act} onOpenBox={openBox} />
         </Suspense>
       )}
 

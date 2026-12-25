@@ -28,6 +28,16 @@ export function needsOf(plan: Pick<CookPlan, 'dishes' | 'stock'>): Need[] {
   });
 }
 
+/** 1食作ったあとの手持ちと残りの食数。食数が0になった料理は外す。lack: 入力してある手持ちでは足りなかった食材 */
+export function cookOnce(plan: CookPlan, key: string): { plan: CookPlan; lack: string[] } {
+  const uses = Object.entries(DISHES.find((x) => x.key === key)?.ingredients ?? {});
+  const stock = { ...plan.stock };
+  const lack = uses.filter(([ing, n]) => (stock[ing] ?? 0) < n).map(([ing]) => ing);
+  for (const [ing, n] of uses) stock[ing] = Math.max(0, (stock[ing] ?? 0) - n);
+  const dishes = plan.dishes.map((x) => (x.key === key ? { ...x, meals: x.meals - 1 } : x)).filter((x) => x.meals > 0);
+  return { plan: { ...plan, stock, dishes }, lack };
+}
+
 // ---------------------------------------------------------------- バッグの上限
 
 export const MEALS_PER_DAY = 3;

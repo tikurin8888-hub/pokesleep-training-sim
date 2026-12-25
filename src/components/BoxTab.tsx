@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useViewScroll } from '../lib/useViewScroll';
-import { boxOf, ivSnapshot, newIvEntry, syncEntriesFromIv, type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
+import { boxOf, ivSnapshot, newIvEntry, syncEntriesFromIv, type Act, type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
 import { POKEMON } from '../data/pokemon';
 import { defaultEvolutionTarget, getPokemon } from '../data/evolution';
 import { TYPE_COLOR } from '../data/types';
@@ -23,6 +23,7 @@ import { TeamView } from './TeamView';
 interface Props {
   data: AppData;
   update: (fn: (d: AppData) => AppData) => void;
+  act: Act;
   expMode: ExpMode;
   /** 育成リストの1匹を直す（手持ちアメの共通化や個体への反映は App 側で行う） */
   onPatchEntry: (id: string, p: Partial<Entry>) => void;
@@ -39,7 +40,7 @@ const SYNC_KEYS: (keyof IvEntry)[] = ['pokemon', 'currentLv', 'targetLv', 'natur
 const dexOf = (key: string) => POKEMON.find((x) => x.key === key)?.id ?? 9999;
 
 /** 登録した個体の一覧。1匹を開くと、判定・期待値・育成のアメをまとめて見られる */
-export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Props) {
+export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }: Props) {
   const [view, setView] = useViewScroll<View>('list');
   const [showImport, setShowImport] = useState(false);
   const s = data.expect;
@@ -261,7 +262,7 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
               })}
               onOpenPlan={onOpenPlan}
               onClose={() => select(null)}
-              onRemove={() => { if (confirm(`${selected.result.name} を削除しますか？`)) setIv((es) => es.filter((e) => e.id !== selected.entry.id)); }}
+              onRemove={() => act((d) => ({ ...d, ivEntries: d.ivEntries.filter((e) => e.id !== selected.entry.id) }), `${selected.result.name}をボックスから削除しました`)}
               onDuplicate={() => setIv((es) => {
                 const i = es.findIndex((e) => e.id === selected.entry.id);
                 return [...es.slice(0, i + 1).map((e) => ({ ...e, collapsed: true })), { ...selected.entry, id: newIvEntry(selected.entry.pokemon).id, collapsed: false }, ...es.slice(i + 1).map((e) => ({ ...e, collapsed: true }))];
