@@ -779,6 +779,13 @@ input[type='checkbox'] { accent-color: var(--brand); }
 
 /* ---- 今週のおすすめ編成 */
 .team-mode { max-width: 640px; margin-bottom: 10px; }
+.team-dishes { margin: 10px 0 14px; }
+.team-dishes .cook-chips { margin: 4px 0 0; }
+.team-dishes summary { padding: 8px 0; }
+.need-rows { margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.need-rows p { margin: 0 0 4px; }
+.need-rows .cook-rows small { grid-column: auto; font-weight: normal; }
+.cook-hero.small b { font-size: 1.2rem; }
 .team-field { grid-template-columns: minmax(0, 1fr); }
 .bench { list-style: none; margin: 4px 0 0; padding: 0; }
 .bench button { width: 100%; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 16px; align-items: center; gap: 10px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; text-align: left; font-size: .85rem; }

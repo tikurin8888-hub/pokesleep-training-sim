@@ -29,7 +29,10 @@ export function teamTotal(team: PokemonIv[], s: ExpectSettings, calc?: StrengthF
 type StrengthFn = typeof strengthOf;
 
 /** 1匹ずつの1日の総合エナジー。calc: 同じ計算を使い回すとき（編成探し）に渡す */
-export function teamEach(team: PokemonIv[], s: ExpectSettings, calc: StrengthFn = strengthOf): number[] {
+export const teamEach = (team: PokemonIv[], s: ExpectSettings, calc?: StrengthFn): number[] => teamDaily(team, s, calc).map((x) => x.energy);
+
+/** 1匹ずつの1日の総合エナジーと、おてつだいで集める食材（メインスキルの食材は日による差が大きいので含めない） */
+export function teamDaily(team: PokemonIv[], s: ExpectSettings, calc: StrengthFn = strengthOf): { energy: number; ings: { name: string; count: number }[] }[] {
   const helps = team.map((iv) => (iv.hasHelpingBonusInActiveSubSkills ? 1 : 0));
   const help = helps.reduce((a: number, x) => a + x, 0);
   const rec = Math.min(4, team.filter((iv) => iv.hasEnergyRecoveryBonusInActiveSubSkills).length);
@@ -47,8 +50,10 @@ export function teamEach(team: PokemonIv[], s: ExpectSettings, calc: StrengthFn 
       res = run(heal.map((h, i) => Math.min(MAX_HEAL, Math.round((all + h.self * res[i].skillCount) / HEALS))));
     }
   }
-  return res.map((r, i) =>
-    r.berryTotalStrength + r.ingStrength + (isSkillConvertible(team[i].pokemon.skill) ? r.skillStrength + r.skillStrength2 : 0));
+  return res.map((r, i) => ({
+    energy: r.berryTotalStrength + r.ingStrength + (isSkillConvertible(team[i].pokemon.skill) ? r.skillStrength + r.skillStrength2 : 0),
+    ings: r.ingredients,
+  }));
 }
 
 export interface SwapRow {

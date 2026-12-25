@@ -1,33 +1,27 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { boxOf, type Act, type AppData, type CookPlan, type IvEntry } from '../model';
-import { DISHES, DISH_CATEGORY_JA, type Dish, type DishCategory } from '../data/recipes';
-import { INGREDIENT_EMOJI, INGREDIENT_JA, INGREDIENT_SHORT } from '../data/expectLabels';
+import { DISHES, type Dish } from '../data/recipes';
+import { INGREDIENT_JA, INGREDIENT_SHORT } from '../data/expectLabels';
 import { jaName, pokemonInfo } from '../lib/expect';
 import { INGREDIENTS, PARTY_SIZE, cookOnce, findParty, membersOf, needsOf, type Party, type Phase } from '../lib/party';
 import { MAX_STOCK } from '../lib/screenshot';
 import type { PokemonType } from '../data/types';
-import { IngIcon } from './IvCard';
+import { DishTiles, Ing, toggled } from './DishTiles';
 import { Icon } from './Icon';
 import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 import { StockShot } from './StockShot';
 
-const CATEGORIES = Object.keys(DISH_CATEGORY_JA) as DishCategory[];
-const CATEGORY_SHORT: Record<DishCategory, string> = { curry: 'カレー', salad: 'サラダ', dessert: 'デザート' };
 const byKey = new Map(DISHES.map((d) => [d.key, d]));
-const total = (d: Dish) => Object.values(d.ingredients).reduce((a, x) => a + x, 0);
 
 const f1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString('ja-JP', { maximumFractionDigits: 1 });
 /** 日数の表示。1日未満は「1日以内」 */
 const fDays = (d: number) => (d === Infinity ? '集まらない' : d <= 0 ? 'そろっている' : d <= 1 ? '1日以内' : `約${f1(d)}日`);
 /** バッグの上限で遅れる分も入れた日数 */
 const totalDays = (p: Party) => p.days + (p.bag?.delay ?? 0);
-const Ing = ({ name }: { name: string }) => <IngIcon name={name} label={INGREDIENT_JA[name]} emoji={INGREDIENT_EMOJI[name]} />;
 
 /** 1日の数。10以上は四捨五入して読みやすくする */
 const fPer = (n: number) => (n >= 10 ? String(Math.round(n)) : f1(n));
-/** 最初に見せる料理の数。残りは「もっと見る」で開く */
-const DISH_FIRST = 6;
 
 interface Props {
   data: AppData;
@@ -59,9 +53,6 @@ export function CookTab({ data, update, act, onOpenBox }: Props) {
   const busy = later !== plan;
 
   const dishes = plan.dishes.filter((x) => byKey.has(x.key));
-  const [category, setCategory] = useState<DishCategory>(byKey.get(dishes[0]?.key)?.category ?? 'curry');
-  const [allDishes, setAllDishes] = useState(false);
-  const choices = DISHES.filter((d) => d.category === category).sort((a, b) => total(b) - total(a));
 
   const fixed = plan.fixed.filter((id) => byId.has(id));
   const excluded = plan.excluded.filter((id) => byId.has(id));
@@ -70,7 +61,7 @@ export function CookTab({ data, update, act, onOpenBox }: Props) {
   const lacking = needs.some((n) => n.short > 0);
 
   const setMeals = (key: string, meals: number) => set({ dishes: dishes.map((x) => (x.key === key ? { ...x, meals } : x)) });
-  const toggleDish = (key: string) => set({ dishes: dishes.some((x) => x.key === key) ? dishes.filter((x) => x.key !== key) : [...dishes, { key, meals: 7 }] });
+  const toggleDish = (key: string) => set({ dishes: toggled(dishes, key) });
   /** 1食作った: 食材と残りの食数を減らす */
   const cooked = (d: Dish) => {
     const { plan: after, lack } = cookOnce(plan, d.key);
@@ -78,8 +69,6 @@ export function CookTab({ data, update, act, onOpenBox }: Props) {
     act((x) => ({ ...x, cook: cookOnce(x.cook, d.key).plan }),
       `${d.name}を1食作りました（${left > 0 ? `残り${left}食` : '全部作り終わり'}）${lack.length > 0 ? `。${lack.map((k) => INGREDIENT_SHORT[k]).join('・')}は入力より多く使ったので0にしました` : ''}`);
   };
-  /** 今の手持ちだけで作れる食数 */
-  const cookable = (d: Dish) => Math.min(...Object.entries(d.ingredients).map(([k, n]) => Math.floor((plan.stock[k] ?? 0) / n)));
   const stockInput = (ing: string, note?: string) => (
     <div key={ing} className="stock-cell">
       <span className="stock-name"><Ing name={ing} />{INGREDIENT_SHORT[ing]}{note && <small className={note === '足りる' ? 'ok' : 'warn'}>{note}</small>}</span>
@@ -108,23 +97,7 @@ export function CookTab({ data, update, act, onOpenBox }: Props) {
             </ul>
           )}
           {dishes.length > 0 && <p className="note">ゲームで1食作るたびに「作った」を押すと、手持ちの食材と残りの食数が減ります。</p>}
-          <div className="seg small">
-            {CATEGORIES.map((c) => <button key={c} type="button" className={category === c ? 'on' : ''} aria-pressed={category === c} onClick={() => { setCategory(c); setAllDishes(false); }}>{CATEGORY_SHORT[c]}</button>)}
-          </div>
-          <div className="dish-tiles">
-            {(allDishes ? choices : choices.slice(0, DISH_FIRST)).map((d) => {
-              const on = dishes.some((x) => x.key === d.key);
-              const n = cookable(d);
-              return (
-                <button key={d.key} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => toggleDish(d.key)}>
-                  <b>{d.name}</b>
-                  <span className="ing-list">{Object.entries(d.ingredients).map(([k, x]) => <span key={k} className="ing" title={INGREDIENT_JA[k]}><Ing name={k} />{x}</span>)}</span>
-                  {n > 0 && <small className="ok">今の手持ちで{n}食</small>}
-                </button>
-              );
-            })}
-          </div>
-          {choices.length > DISH_FIRST && <button type="button" className="link" onClick={() => setAllDishes(!allDishes)}>{allDishes ? '大きい料理だけにする' : `ほかの料理も見る（あと${choices.length - DISH_FIRST}）`}</button>}
+          <DishTiles dishes={dishes} stock={plan.stock} onToggle={toggleDish} />
         </div>
 
         <Step no={2} title="手持ちの食材を入れる">{held > 0 && <small>合計 {held}{plan.bagLimit != null && `/${plan.bagLimit}`}</small>}</Step>
