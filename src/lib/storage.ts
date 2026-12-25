@@ -1,5 +1,6 @@
 import { emptyData, defaultSettings, defaultExpectSettings, defaultSelectSettings, defaultCookPlan, defaultSwapPlan, type AppData } from '../model';
 import { firebaseConfig } from '../firebase-config';
+import type { SyncMeta } from './sync';
 
 const LOCAL_KEY = 'pokesleep-training-sim:v1';
 
@@ -40,6 +41,45 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
     updatedAt: typeof d.updatedAt === 'number' ? d.updatedAt : 0,
   };
 }
+
+// ---------------------------------------------------------------- 前の状態の控え（この端末）
+
+export interface Backup { id: string; savedAt: number; reason: string; data: AppData }
+
+const BACKUP_KEY = 'pokesleep-training-sim:backups';
+const MAX_LOCAL_BACKUPS = 5;
+
+export function loadLocalBackups(): Backup[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(BACKUP_KEY) ?? '[]') as Backup[];
+    return list.map((b) => ({ ...b, data: normalize(b.data) }));
+  } catch {
+    return [];
+  }
+}
+
+/** 今のデータを置き換える前に、この端末に控えを残す。容量が足りなければ古い控えから減らす */
+export function addLocalBackup(data: AppData, reason: string) {
+  const savedAt = Date.now();
+  let list = [{ id: `local-${savedAt}`, savedAt, reason, data }, ...loadLocalBackups()].slice(0, MAX_LOCAL_BACKUPS);
+  while (list.length > 0) {
+    try { localStorage.setItem(BACKUP_KEY, JSON.stringify(list)); return; } catch { list = list.slice(0, -1); }
+  }
+}
+
+// ---- 最後にクラウドとそろった版（ログインした人ごと）
+
+const SYNC_KEY = 'pokesleep-training-sim:sync';
+
+export function loadSyncMeta(uid: string): SyncMeta | null {
+  try {
+    const m = JSON.parse(localStorage.getItem(SYNC_KEY) ?? 'null') as (SyncMeta & { uid: string }) | null;
+    return m?.uid === uid ? { base: m.base, pushed: m.pushed } : null;
+  } catch {
+    return null;
+  }
+}
+export const storeSyncMeta = (uid: string, m: SyncMeta) => localStorage.setItem(SYNC_KEY, JSON.stringify({ uid, ...m }));
 
 // ---------------------------------------------------------------- クラウド（Firebase）
 
@@ -120,20 +160,60 @@ async function docRef(uid: string) {
   return { ref: fsMod.doc(db, 'users', uid, 'app', 'training'), fsMod };
 }
 
-export async function watchCloud(uid: string, cb: (d: AppData | null) => void): Promise<() => void> {
+/** サーバーにある今のデータを知らせる。通信できない間の「データなし」は知らせない */
+export async function watchCloud(uid: string, cb: (d: AppData | null) => void, onError: (e: Error) => void): Promise<() => void> {
   const { ref, fsMod } = await docRef(uid);
-  return fsMod.onSnapshot(ref, (snap) => {
+  return fsMod.onSnapshot(ref, { includeMetadataChanges: true }, (snap) => {
+    if (snap.metadata.fromCache) return;
     if (!snap.exists()) return cb(null);
-    const raw = snap.data() as { json?: string };
+    let data: AppData;
     try {
-      cb(normalize(JSON.parse(raw.json ?? 'null')));
+      data = normalize(JSON.parse((snap.data() as CloudDoc).json));
     } catch {
-      cb(null);
+      // 読めないデータを「なし」と扱うと上書きしてしまうので、止めて知らせる
+      return onError(new Error('クラウドのデータを読み込めませんでした'));
     }
-  });
+    cb(data);
+  }, onError);
 }
 
-export async function saveCloud(uid: string, data: AppData) {
+interface CloudDoc { json: string; updatedAt: number; backupAt?: number; backupNo?: number }
+
+/** クラウドの控えは1日1つ、7つまで */
+const CLOUD_BACKUPS = 7;
+const BACKUP_EVERY = 20 * 60 * 60 * 1000;
+
+/** クラウドの版が expected のときだけ保存する。違えば何もせず false。その日の最初の保存では、前の内容を控えに残す */
+export async function saveCloud(uid: string, data: AppData, expected: number | null): Promise<boolean> {
   const { ref, fsMod } = await docRef(uid);
-  await fsMod.setDoc(ref, { json: JSON.stringify(data), updatedAt: data.updatedAt });
+  const run = (withBackup: boolean) => fsMod.runTransaction(ref.firestore, async (tx) => {
+    const snap = await tx.get(ref);
+    const cur = snap.exists() ? (snap.data() as CloudDoc) : null;
+    if ((cur?.updatedAt ?? null) !== expected) return false;
+    const now = Date.now();
+    let { backupAt = 0, backupNo = -1 } = cur ?? {};
+    if (withBackup && cur && now - backupAt > BACKUP_EVERY) {
+      backupAt = now;
+      backupNo = (backupNo + 1) % CLOUD_BACKUPS;
+      tx.set(fsMod.doc(ref.firestore, 'users', uid, 'backups', String(backupNo)), { json: cur.json, savedAt: now });
+    }
+    tx.set(ref, { json: JSON.stringify(data), updatedAt: data.updatedAt, backupAt, backupNo });
+    return true;
+  });
+  try {
+    return await run(true);
+  } catch (e) {
+    // 控えの場所に書けない設定でも、本体の保存は続ける
+    if ((e as { code?: string }).code === 'permission-denied') return run(false);
+    throw e;
+  }
+}
+
+export async function loadCloudBackups(uid: string): Promise<Backup[]> {
+  const { db, fsMod } = await fb();
+  const snap = await fsMod.getDocs(fsMod.collection(db, 'users', uid, 'backups'));
+  return snap.docs.flatMap((d) => {
+    const raw = d.data() as { json: string; savedAt: number };
+    try { return [{ id: `cloud-${d.id}`, savedAt: raw.savedAt, reason: 'クラウドの控え', data: normalize(JSON.parse(raw.json)) }]; } catch { return []; }
+  });
 }

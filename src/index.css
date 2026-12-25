@@ -740,3 +740,8 @@ input[type='checkbox'] { accent-color: var(--brand); }
   .ing-choice .ing-img { width: 16px; height: 16px; }
   .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---- 前の状態の控え */
+.backup-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.backup-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.backup-list .btn { flex: none; }
