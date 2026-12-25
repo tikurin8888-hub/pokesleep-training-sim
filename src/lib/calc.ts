@@ -82,10 +82,12 @@ export interface CandyResult {
   shortage: number;
   /** 手持ちアメのうちこのポケモンに使う分（同じ系統で共有するとき） */
   ownUsed?: number;
+  /** 目標Lvに上げたあとに余るEXP（次のLvに持ち越す） */
+  expOver: number;
 }
 
 export function calcCandy(entry: Entry, pokemon: PokemonData | undefined, evoCandy = 0): CandyResult {
-  const empty: CandyResult = { valid: false, exp: 0, candy: 0, levelCandy: 0, evoCandy: 0, shards: 0, shortage: 0 };
+  const empty: CandyResult = { valid: false, exp: 0, candy: 0, levelCandy: 0, evoCandy: 0, shards: 0, shortage: 0, expOver: 0 };
   if (!pokemon) return empty;
   const src = clampLv(entry.currentLv);
   const dst = clampLv(entry.targetLv);
@@ -110,7 +112,7 @@ export function calcCandy(entry: Entry, pokemon: PokemonData | undefined, evoCan
     carry = per * c - need;
   }
   const total = candy + evoCandy;
-  return { valid: true, exp, candy: total, levelCandy: candy, evoCandy, shards, shortage: Math.max(0, total - own) };
+  return { valid: true, exp, candy: total, levelCandy: candy, evoCandy, shards, shortage: Math.max(0, total - own), expOver: carry };
 }
 
 // ---------------------------------------------------------------- 睡眠

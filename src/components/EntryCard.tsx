@@ -1,4 +1,5 @@
-import type { Entry, Method, Nature } from '../model';
+import { lazy, Suspense, useState } from 'react';
+import type { AppData, Entry, Method, Nature } from '../model';
 import { TYPE_LABEL } from '../data/types';
 import { defaultEvolutionTarget, evolutionTargets } from '../data/evolution';
 import { MAX_LEVEL, METHOD_INFO, NATURE_LABEL, expBetween, type CandyCounts } from '../lib/calc';
@@ -8,7 +9,12 @@ import { Icon } from './Icon';
 import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 
+const TrainedForm = lazy(() => import('./TrainedForm').then((m) => ({ default: m.TrainedForm })));
+
 interface Props {
+  data: AppData;
+  /** 「育成した」の結果を反映する */
+  onTrained: (next: AppData, text: string) => void;
   row: Row;
   /** 1日の総合エナジーの伸び（ボックスの個体とつながっているとき） */
   gain?: Gain;
@@ -147,9 +153,10 @@ export function CandyPlan({ row, expMode, incenseOnGsd, napTickets, onChange, fa
   );
 }
 
-export function EntryCard({ row, gain, index, count, expMode, incenseOnGsd, napTickets, onChange, onMove, onMoveTo, onRemove, onDuplicate, familyNames, onOpenBox }: Props) {
+export function EntryCard({ data, onTrained, row, gain, index, count, expMode, incenseOnGsd, napTickets, onChange, onMove, onMoveTo, onRemove, onDuplicate, familyNames, onOpenBox }: Props) {
   const { entry: e, pokemon: p } = row;
   const typeName = p ? TYPE_LABEL[p.type] : '';
+  const [trained, setTrained] = useState(false);
 
   return (
     <div className={'card entry' + (e.enabled ? '' : ' off')}>
@@ -185,6 +192,14 @@ export function EntryCard({ row, gain, index, count, expMode, incenseOnGsd, napT
       )}
 
       <CandyPlan {...{ row, expMode, incenseOnGsd, napTickets, onChange, familyNames }} />
+
+      {row.candy.valid && (trained ? (
+        <Suspense fallback={<p className="muted">読み込み中…</p>}>
+          <TrainedForm data={data} entry={e} onApply={onTrained} onClose={() => setTrained(false)} />
+        </Suspense>
+      ) : (
+        <button type="button" className="btn trained-btn" onClick={() => setTrained(true)}><Icon name="check" size={18} />育成した（Lvと在庫に反映）</button>
+      ))}
 
       <input className="memo" placeholder="メモ" value={e.memo} onChange={(ev) => onChange({ memo: ev.target.value })} />
       {onOpenBox && <div className="send-row"><button type="button" className="btn ghost send-btn" onClick={onOpenBox}>判定・期待値を見る</button></div>}
