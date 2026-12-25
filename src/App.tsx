@@ -2,7 +2,9 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useViewScroll } from './lib/useViewScroll';
 import { boxOf, newEntry, syncIvFromEntry, type AppData, type Entry, type Method, type Settings } from './model';
 import { candyFamily, compute, EXP_MODE_LABEL, fmt, sendIvsToTraining, type ExpMode } from './lib/compute';
-import { cloudAvailable, loadLocal, normalize, saveCloud, saveLocal, signIn, signOutCloud, watchCloud, watchUser, type CloudUser } from './lib/storage';
+import { addLocalBackup, cloudAvailable, loadLocal, loadSyncMeta, saveCloud, saveLocal, signIn, signOutCloud, storeSyncMeta, watchCloud, watchUser, type CloudUser } from './lib/storage';
+import { createSync, sameContent, type SyncState } from './lib/sync';
+import { DataTab } from './components/DataTab';
 import { BoxImport } from './components/BoxImport';
 import { EntryCard } from './components/EntryCard';
 import { DetailPanel, revealTile } from './components/DetailPanel';
@@ -33,12 +35,11 @@ const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'settings', label: '設定', icon: 'settings' },
   { key: 'data', label: 'データ', icon: 'data' },
 ];
-type SyncState = 'local' | 'syncing' | 'synced' | 'error';
 
 export default function App() {
   const [data, setDataRaw] = useState<AppData>(() => loadLocal());
+  /** いつも最新のデータ。続けて操作しても、画面の更新を待たずに積み重ねる */
   const dataRef = useRef(data);
-  dataRef.current = data;
 
   const [tab, setTab] = useState<Tab>(() => {
     // 途中の仕事がある画面から始める
@@ -59,30 +60,24 @@ export default function App() {
   const [syncError, setSyncError] = useState('');
 
   // ---- 保存（ローカル＋クラウド）
-  const saveTimer = useRef<number | undefined>(undefined);
-  const userRef = useRef<CloudUser | null>(null);
-  userRef.current = user;
+  const engine = useRef<ReturnType<typeof createSync> | null>(null);
+  /** ほかの端末のデータに切り替わり、この端末だけの変更を控えに残したときのお知らせ */
+  const [replaced, setReplaced] = useState(false);
 
-  const pushCloud = useCallback((d: AppData) => {
-    const u = userRef.current;
-    if (!u) return;
-    window.clearTimeout(saveTimer.current);
-    setSync('syncing');
-    saveTimer.current = window.setTimeout(() => {
-      saveCloud(u.uid, d)
-        .then(() => setSync('synced'))
-        .catch((e) => { setSync('error'); setSyncError(String(e?.message ?? e)); });
-    }, 1200);
+  const setData = useCallback((next: AppData) => {
+    dataRef.current = next;
+    setDataRaw(next);
+    saveLocal(next);
   }, []);
 
   const update = useCallback((fn: (d: AppData) => AppData) => {
-    setDataRaw((prev) => {
-      const next = { ...fn(prev), updatedAt: Date.now() };
-      saveLocal(next);
-      pushCloud(next);
-      return next;
-    });
-  }, [pushCloud]);
+    const prev = dataRef.current;
+    const next = fn(prev);
+    // ポケモンを開いただけなら、この端末に覚えるだけでクラウドには送らない
+    if (sameContent(prev, next)) { setData({ ...next, updatedAt: prev.updatedAt }); return; }
+    setData({ ...next, updatedAt: Math.max(Date.now(), prev.updatedAt + 1) });
+    engine.current?.changed();
+  }, [setData]);
 
   // ---- ログイン状態とクラウド同期
   useEffect(() => {
@@ -95,25 +90,33 @@ export default function App() {
   useEffect(() => {
     if (!user) { setSync('local'); return; }
     let off: (() => void) | undefined;
-    let first = true;
-    setSync('syncing');
-    watchCloud(user.uid, (remote) => {
-      const local = dataRef.current;
-      if (!remote) {
-        if (first) saveCloud(user.uid, local).then(() => setSync('synced')).catch((e) => { setSync('error'); setSyncError(String(e?.message ?? e)); });
-      } else if (remote.updatedAt > local.updatedAt) {
-        setDataRaw(remote);
-        saveLocal(remote);
-        setSync('synced');
-      } else if (first && remote.updatedAt < local.updatedAt) {
-        saveCloud(user.uid, local).then(() => setSync('synced')).catch(() => setSync('error'));
-      } else {
-        setSync('synced');
-      }
-      first = false;
-    }).then((f) => (off = f)).catch((e) => { setSync('error'); setSyncError(String(e?.message ?? e)); });
-    return () => off?.();
-  }, [user]);
+    let live = true;
+    const onState = (st: SyncState, error = '') => { setSync(st); setSyncError(error); };
+    const fail = (e: unknown) => { if (live) onState('error', String((e as Error)?.message ?? e)); };
+    onState('syncing');
+    const eng = createSync({
+      get: () => dataRef.current,
+      replace: setData,
+      save: (d, expected) => saveCloud(user.uid, d, expected),
+      loadMeta: () => loadSyncMeta(user.uid),
+      storeMeta: (m) => storeSyncMeta(user.uid, m),
+      onState,
+      onReplaced: (old, edited) => { addLocalBackup(old, 'ほかの端末のデータに切り替える前'); if (edited) setReplaced(true); },
+    });
+    engine.current = eng;
+    watchCloud(user.uid, eng.onRemote, fail).then((f) => { if (live) off = f; else f(); }).catch(fail);
+    const onHide = () => { if (document.visibilityState === 'hidden') eng.flush(); };
+    window.addEventListener('online', eng.flush);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      live = false;
+      off?.();
+      eng.stop();
+      engine.current = null;
+      window.removeEventListener('online', eng.flush);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, [user, setData]);
 
   // ---- 計算
   const computed = useMemo(() => compute(data), [data]);
@@ -255,6 +258,14 @@ export default function App() {
           ))}
         </nav>
       </header>
+
+      {replaced && (
+        <div className="card act-bar" role="status">
+          <span>ほかの端末で保存された新しいデータに切り替えました。この端末だけの変更は、控えに残しています。</span>
+          <button type="button" className="link" onClick={() => { goTab('data'); setReplaced(false); }}>控えを見る</button>
+          <button type="button" className="icon" aria-label="お知らせを閉じる" onClick={() => setReplaced(false)}><Icon name="close" /></button>
+        </div>
+      )}
 
       {tab === 'plan' && (
         <>
@@ -430,62 +441,12 @@ export default function App() {
         </Suspense>
       )}
 
-      {tab === 'data' && <DataTab data={data} onImport={(d) => update(() => d)} user={user} />}
+      {tab === 'data' && <DataTab data={data} user={user} onReplace={(d, reason) => { addLocalBackup(dataRef.current, reason); update(() => d); }} />}
 
       <footer className="foot">
         データ出典: <a href="https://github.com/nitoyon/pokesleep-tool" target="_blank" rel="noreferrer">nitoyon/pokesleep-tool</a>
         ／ 対応レベル Lv{MAX_LEVEL} まで
       </footer>
     </div>
-  );
-}
-
-function DataTab({ data, onImport, user }: { data: AppData; onImport: (d: AppData) => void; user: CloudUser | null }) {
-  const fileRef = useRef<HTMLInputElement>(null);
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `pokesleep-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-  };
-  const importJson = async (f: File) => {
-    try {
-      const d = normalize(JSON.parse(await f.text()));
-      if (confirm(`${d.entries.length}匹分のデータで今のデータを置き換えますか？`)) onImport(d);
-    } catch {
-      alert('読み込めないファイルです');
-    }
-  };
-  return (
-    <main className="data-tab">
-      <section className="card">
-        <h2>クラウド保存</h2>
-        {cloudAvailable ? (
-          user ? <p>{user.email} でログイン中。変更は自動でクラウドに保存され、他の端末にも反映されます。</p>
-            : <p>右上の「Googleでログイン」でクラウド保存がはじまります（バックアップ・端末間同期）。</p>
-        ) : (
-          <p>Firebase の設定がまだ入っていないため、データはこのブラウザにだけ保存されています。</p>
-        )}
-      </section>
-      <section className="card">
-        <h2>スクショ読み取りの準備（最初に1回だけ）</h2>
-        <p>ボックスのスクショ読み取りは、Firebase の AI Logic（Gemini Developer API の無料枠）を使います。支払い方法を登録しない限り料金はかかりません。</p>
-        <ol className="steps">
-          <li><a href="https://console.firebase.google.com/project/pokesleep-training-sim/ailogic" target="_blank" rel="noreferrer">Firebase コンソールの AI Logic</a> を開く（左メニューの「AI」→「AI Logic」）</li>
-          <li>「始める（Get started）」を押し、<b>Gemini Developer API</b> を選んで有効にする（請求先の登録は不要）</li>
-          <li>このアプリに戻ってスクショを選ぶ</li>
-        </ol>
-      </section>
-      <section className="card">
-        <h2>ファイルでバックアップ</h2>
-        <p>ログインしなくても、JSONファイルで書き出し・読み込みができます。</p>
-        <div className="row-btns">
-          <button type="button" className="btn" onClick={exportJson}>書き出す</button>
-          <button type="button" className="btn ghost" onClick={() => fileRef.current?.click()}>読み込む</button>
-          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
-        </div>
-      </section>
-    </main>
   );
 }
