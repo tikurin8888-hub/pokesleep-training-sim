@@ -1,4 +1,4 @@
-import { emptyData, defaultSettings, defaultExpectSettings, defaultSelectSettings, defaultCookPlan, defaultSwapPlan, type AppData } from '../model';
+import { emptyData, defaultSettings, defaultExpectSettings, defaultSelectSettings, defaultCookPlan, defaultSwapPlan, defaultBestPlan, type AppData } from '../model';
 import { firebaseConfig } from '../firebase-config';
 import type { SyncMeta } from './sync';
 
@@ -33,6 +33,7 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
     select: { ...defaultSelectSettings(), ...(d.select ?? {}) },
     cook: { ...defaultCookPlan(), ...(d.cook ?? {}) },
     swap: { ...defaultSwapPlan(), ...(d.swap ?? {}) },
+    best: { ...defaultBestPlan(), ...(d.best ?? {}) },
     inventory: {
       universal: { ...base.inventory.universal, ...(d.inventory?.universal ?? {}) },
       type: { ...(d.inventory?.type ?? {}) },

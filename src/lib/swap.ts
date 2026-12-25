@@ -22,12 +22,19 @@ function healOf(iv: PokemonIv): { each: number; self: number } {
  * チーム全員の1日の総合エナジー。おてつだいボーナス・げんき回復・きのみバーストは、実際の仲間に合わせる。
  * 総合に入れるスキルは、1匹の期待値と同じ（エナジーに直結するものだけ）
  */
-export function teamTotal(team: PokemonIv[], s: ExpectSettings): number {
+export function teamTotal(team: PokemonIv[], s: ExpectSettings, calc?: StrengthFn): number {
+  return teamEach(team, s, calc).reduce((a, x) => a + x, 0);
+}
+
+type StrengthFn = typeof strengthOf;
+
+/** 1匹ずつの1日の総合エナジー。calc: 同じ計算を使い回すとき（編成探し）に渡す */
+export function teamEach(team: PokemonIv[], s: ExpectSettings, calc: StrengthFn = strengthOf): number[] {
   const helps = team.map((iv) => (iv.hasHelpingBonusInActiveSubSkills ? 1 : 0));
   const help = helps.reduce((a: number, x) => a + x, 0);
   const rec = Math.min(4, team.filter((iv) => iv.hasEnergyRecoveryBonusInActiveSubSkills).length);
   const heal = team.map(healOf);
-  const run = (heals: number[]) => team.map((iv, i) => strengthOf(iv, s, {
+  const run = (heals: number[]) => team.map((iv, i) => calc(iv, s, {
     helpBonusCount: help - helps[i], recoveryBonusCount: rec,
     e4eCount: heals[i] > 0 ? HEALS : 0, e4eEnergy: heals[i],
     mates: team.filter((_, k) => k !== i),
@@ -40,8 +47,8 @@ export function teamTotal(team: PokemonIv[], s: ExpectSettings): number {
       res = run(heal.map((h, i) => Math.min(MAX_HEAL, Math.round((all + h.self * res[i].skillCount) / HEALS))));
     }
   }
-  return res.reduce((a, r, i) =>
-    a + r.berryTotalStrength + r.ingStrength + (isSkillConvertible(team[i].pokemon.skill) ? r.skillStrength + r.skillStrength2 : 0), 0);
+  return res.map((r, i) =>
+    r.berryTotalStrength + r.ingStrength + (isSkillConvertible(team[i].pokemon.skill) ? r.skillStrength + r.skillStrength2 : 0));
 }
 
 export interface SwapRow {

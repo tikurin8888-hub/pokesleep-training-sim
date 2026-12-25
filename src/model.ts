@@ -215,6 +215,17 @@ export interface SwapPlan {
 
 export const defaultSwapPlan = (): SwapPlan => ({ now: null, next: null, mates: [], level: 'current' });
 
+/** 今週のおすすめ編成: 好きなきのみに合わせて、1日のエナジーが一番高い5匹を探す */
+export interface BestPlan {
+  /** 必ず入れる個体・使わない個体（IvEntry.id） */
+  fixed: string[];
+  excluded: string[];
+  /** 今のLvで計算するか、目標Lv（進化後）で計算するか */
+  level: 'current' | 'target';
+}
+
+export const defaultBestPlan = (): BestPlan => ({ fixed: [], excluded: [], level: 'current' });
+
 export const newIvEntry = (pokemon: string, from?: Partial<IvEntry>): IvEntry => ({
   id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
   pokemon,
@@ -237,6 +248,7 @@ export interface AppData {
   select: SelectSettings;
   cook: CookPlan;
   swap: SwapPlan;
+  best: BestPlan;
   inventory: Inventory;
   settings: Settings;
   updatedAt: number;
@@ -259,6 +271,7 @@ export const emptyData = (): AppData => ({
   select: defaultSelectSettings(),
   cook: defaultCookPlan(),
   swap: defaultSwapPlan(),
+  best: defaultBestPlan(),
   inventory: { universal: { S: 0, M: 0, L: 0 }, type: {} },
   settings: defaultSettings(),
   updatedAt: 0,
