@@ -3,9 +3,12 @@ import type { AppData, BestPlan, ExpectSettings, IvEntry, SwapPlan } from '../mo
 import type { PokemonType } from '../data/types';
 import { favoriteBerries, isSkillConvertible, jaName, pokemonInfo } from '../lib/expect';
 import { PARTY_SIZE } from '../lib/party';
-import { searchBestTeam, type BestTeam } from '../lib/team';
+import { dailyNeeds, searchBestTeam, type BestTeam } from '../lib/team';
+import { DISHES } from '../data/recipes';
+import { INGREDIENT_JA, INGREDIENT_SHORT } from '../data/expectLabels';
+import { DishTiles, Ing, toggled } from './DishTiles';
 import { Icon } from './Icon';
-import { f0 } from './IvCard';
+import { f0, f1 } from './IvCard';
 import { Moon } from './Moon';
 import { FieldInputs } from './SettingsTab';
 import { SwapView } from './SwapView';
@@ -37,7 +40,7 @@ export function TeamView(props: Props) {
 const HEAL_SKILL = /^(Energy for Everyone|Energizing Cheer|Charge Energy)/;
 const optionText = (e: IvEntry) => `${jaName(e.pokemon)} Lv${e.currentLv}${e.memo ? `・${e.memo}` : ''}`;
 
-/** 好きなきのみを選ぶと、1日のエナジーが一番高い5匹をボックスから出す */
+/** 好きなきのみと作る料理を選ぶと、食材がそろう中で1日のエナジーが一番高い5匹をボックスから出す */
 function BestView({ data, box, update, setS, onCompare }: Props & { onCompare: (p: Partial<SwapPlan>) => void }) {
   const s = data.expect;
   const plan = data.best;
@@ -46,12 +49,17 @@ function BestView({ data, box, update, setS, onCompare }: Props & { onCompare: (
   const fixed = plan.fixed.filter((id) => byId.has(id));
   const excluded = plan.excluded.filter((id) => byId.has(id));
 
-  const input = useMemo(() => ({ box, plan, s }), [box, plan, s]);
+  const dishes = useMemo(() => data.cook.dishes.filter((x) => DISHES.some((d) => d.key === x.key)), [data.cook.dishes]);
+  const needs = useMemo(() => (plan.cook ? dailyNeeds(dishes) : []), [plan.cook, dishes]);
+  const noDish = plan.cook && dishes.length === 0;
+
+  const input = useMemo(() => ({ box, plan, s, needs }), [box, plan, s, needs]);
   const [done, setDone] = useState<{ input: typeof input; team: BestTeam | null; failed?: boolean } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => {
+    if (noDish) return;
     // 計算が長くても操作できるように、少しずつ進める
-    const run = searchBestTeam(input.box, { ...input.plan, fixed: input.plan.fixed.filter((id) => input.box.some((e) => e.id === id)) }, input.s);
+    const run = searchBestTeam(input.box, { ...input.plan, fixed: input.plan.fixed.filter((id) => input.box.some((e) => e.id === id)) }, input.s, input.needs);
     let t = window.setTimeout(function step() {
       try {
         const until = performance.now() + 30;
@@ -64,8 +72,10 @@ function BestView({ data, box, update, setS, onCompare }: Props & { onCompare: (
       t = window.setTimeout(step, 0);
     }, 200);
     return () => window.clearTimeout(t);
-  }, [input]);
+  }, [input, noDish]);
   const busy = done?.input !== input;
+  const [openDishes, setOpenDishes] = useState(noDish);
+  const toggleDish = (key: string) => update((d) => ({ ...d, cook: { ...d.cook, dishes: toggled(d.cook.dishes, key) } }));
   const team = done?.team ?? null;
 
   const favs = favoriteBerries(s);
@@ -89,6 +99,27 @@ function BestView({ data, box, update, setS, onCompare }: Props & { onCompare: (
   return (
     <div className="swap">
       <div className="card">
+        <div className="seg small">
+          <button type="button" className={plan.cook ? 'on' : ''} aria-pressed={plan.cook} onClick={() => set({ cook: true })}>料理の食材を優先</button>
+          <button type="button" className={plan.cook ? '' : 'on'} aria-pressed={!plan.cook} onClick={() => set({ cook: false })}>エナジーだけで選ぶ</button>
+        </div>
+        {plan.cook && (
+          <div className="team-dishes">
+            <span className="num-label">作る料理（「料理」タブと共通）</span>
+            {dishes.length > 0 && (
+              <div className="cook-chips">
+                {dishes.map((x) => {
+                  const name = DISHES.find((d) => d.key === x.key)!.name;
+                  return <button key={x.key} type="button" className="chip" aria-label={`${name}を外す`} onClick={() => toggleDish(x.key)}>{name}{dishes.length > 1 && ` ${x.meals}食`}<Icon name="close" size={14} /></button>;
+                })}
+              </div>
+            )}
+            <details open={openDishes} onToggle={(ev) => setOpenDishes(ev.currentTarget.open)}>
+              <summary>{dishes.length > 0 ? '料理を変える・足す' : '料理を選ぶ'}</summary>
+              <DishTiles dishes={dishes} stock={data.cook.stock} onToggle={toggleDish} />
+            </details>
+          </div>
+        )}
         <div className="settings team-field"><FieldInputs s={s} setS={setS} /></div>
         <p className="note">「設定」タブと同じ値です。ここで変えると、ほかの画面の期待値も変わります。</p>
         <div className="seg small swap-gap">
@@ -97,12 +128,14 @@ function BestView({ data, box, update, setS, onCompare }: Props & { onCompare: (
         </div>
       </div>
 
-      {!done || (busy && !team) ? <p className="muted box-hint">計算中…</p>
+      {noDish ? <p className="muted box-hint">上で作る料理を選ぶと、食材がそろう5匹がここに出ます。</p>
+        : !done || (busy && !team) ? <p className="muted box-hint">計算中…</p>
         : !team ? <p className="warn box-hint">{done.failed ? 'データが足りず計算できません。' : '候補の子がいません。「使わない」にした子を戻してください。'}</p>
         : (
           <div className={busy ? 'trial-busy' : ''}>
             <div className="card cook-phase">
-              <div className="cook-hero"><span>5匹の1日の<br />総合エナジー</span><b>{f0(team.total)}</b></div>
+              {team.needs.length > 0 && <NeedRows needs={team.needs} />}
+              <div className={'cook-hero' + (team.needs.length > 0 ? ' small' : '')}><span>5匹の1日の{team.needs.length === 0 && <br />}総合エナジー</span><b>{f0(team.total)}</b></div>
               <div className="cook-five">
                 {team.members.map((m) => {
                   const e = byId.get(m.id);
@@ -114,7 +147,7 @@ function BestView({ data, box, update, setS, onCompare }: Props & { onCompare: (
                       <span className="t-lv">Lv{lvOf(e)}</span>
                       <Moon type={type} size={44} />
                       <span className="t-name">{jaName(keyOf(e))}</span>
-                      <span className="t-total">{f0(m.energy)}</span>
+                      <span className="t-total">{m.ings[0] ? <><Ing name={m.ings[0].ing} />{f1(m.ings[0].count)}</> : f0(m.energy)}</span>
                       {type && favs.includes(type) && <span className="t-train">好物</span>}
                     </button>
                   );
@@ -123,12 +156,13 @@ function BestView({ data, box, update, setS, onCompare }: Props & { onCompare: (
               {picked ? (
                 <div className="cook-pick">
                   <p><b>{jaName(keyOf(picked))}</b> Lv{lvOf(picked)}{picked.memo && `・${picked.memo}`}{fixed.includes(picked.id) && '（必ず入れる）'}</p>
+                  <PickedInfo member={team.members.find((m) => m.id === picked.id)!} />
                   <div>
                     <button type="button" className="btn ghost small" onClick={() => set({ fixed: fixed.includes(picked.id) ? fixed.filter((x) => x !== picked.id) : [...fixed, picked.id] })}>{fixed.includes(picked.id) ? '「必ず入れる」をやめる' : '必ず入れる'}</button>
                     {!fixed.includes(picked.id) && <button type="button" className="btn ghost small" onClick={() => { setOpen(null); set({ excluded: [...excluded, picked.id] }); }}>使わない</button>}
                   </div>
                 </div>
-              ) : <p className="note">ポケモンを押すと、「必ず入れる」「使わない」を選べます。</p>}
+              ) : <p className="note">{team.needs.length > 0 && 'アイコンの下は、一番多く集める食材と1日の数です（集めない子はエナジー）。'}ポケモンを押すと、「必ず入れる」「使わない」を選べます。</p>}
             </div>
 
             {team.bench.length > 0 && (
@@ -142,8 +176,8 @@ function BestView({ data, box, update, setS, onCompare }: Props & { onCompare: (
                       <li key={b.id}>
                         <button type="button" onClick={() => onCompare({ now: b.out, next: b.id, mates: team.members.map((m) => m.id).filter((id) => id !== b.out), level: plan.level })}>
                           <Moon type={typeOf(e)} size={32} />
-                          <span><b>{jaName(keyOf(e))}</b> Lv{lvOf(e)}<br /><small className="muted">{jaName(keyOf(out))}と交代</small></span>
-                          <b className="warn">{Math.round(b.diff) < 0 ? `−${f0(-b.diff)}` : '±0'}</b>
+                          <span><b>{jaName(keyOf(e))}</b> Lv{lvOf(e)}<br /><small className="muted">{jaName(keyOf(out))}と交代{b.lacks.length > 0 && <span className="warn">・{b.lacks.map((k) => INGREDIENT_SHORT[k]).join('と')}が減って足りない</span>}</small></span>
+                          <b className={Math.round(b.diff) < 0 ? 'warn' : ''}>{Math.round(b.diff) < 0 ? `−${f0(-b.diff)}` : Math.round(b.diff) > 0 ? `+${f0(b.diff)}` : '±0'}</b>
                           <Icon name="next" size={16} />
                         </button>
                       </li>
@@ -165,7 +199,8 @@ function BestView({ data, box, update, setS, onCompare }: Props & { onCompare: (
               {chips('必ず入れる', 'fixed', fixed)}
               {chips('使わない', 'excluded', excluded)}
               <p className="note cook-gap">
-                きのみ・食材・エナジーに直結するスキルの合計で選びます。げんき回復・おてつだいボーナス・きのみバーストは、いっしょに入る仲間に合わせて計算します。
+                {plan.cook && '1日3食分の食材がそろうことを先に、次にエナジーの高さで選びます。料理が2つ以上なら、食数の割合で混ぜて1日に必要な数を出します。手持ちの食材と、食材ゲットなどのスキルで集まる食材は数えていません。'}
+                エナジーは、きのみ・食材・エナジーに直結するスキルの合計です。げんき回復・おてつだいボーナス・きのみバーストは、いっしょに入る仲間に合わせて計算します。
                 鍋の容量や料理の大成功など、エナジーに直せないスキルは数えていません。食材の値は「設定」タブの料理換算に従います。
               </p>
             </details>
@@ -174,4 +209,31 @@ function BestView({ data, box, update, setS, onCompare }: Props & { onCompare: (
         )}
     </div>
   );
+}
+
+/** 1日3食に必要な食材と、5匹が集める数 */
+function NeedRows({ needs }: { needs: BestTeam['needs'] }) {
+  const short = needs.filter((n) => n.rate < n.need - 1e-6);
+  return (
+    <div className="need-rows">
+      <p className={short.length > 0 ? 'warn' : 'ok'}><b>{short.length === 0 ? '1日3食分の食材がそろいます' : `${short.map((n) => INGREDIENT_SHORT[n.ing]).join('・')}が3食分に足りません`}</b></p>
+      {short.length > 0 && <p className="note">今のボックスで、3食分に一番近い5匹です。</p>}
+      <ul className="cook-rows">
+        {needs.map((n) => {
+          const ok = n.rate >= n.need - 1e-6;
+          return (
+            <li key={n.ing} title={INGREDIENT_JA[n.ing]}>
+              <span className="stock-name"><Ing name={n.ing} />{INGREDIENT_SHORT[n.ing]}</span>
+              <span className="cook-bar"><i className={ok ? '' : 'slow'} style={{ width: `${Math.min(1, n.rate / n.need) * 100}%` }} /></span>
+              <b className={ok ? 'ok' : 'warn'}>{f1(n.rate)}<small className="muted">/{f1(n.need)}個</small></b>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function PickedInfo({ member }: { member: BestTeam['members'][number] }) {
+  return <p className="muted">1日のエナジー {f0(member.energy)}{member.ings.length > 0 && `・集める数: ${member.ings.map((x) => `${INGREDIENT_SHORT[x.ing]}${f1(x.count)}`).join('、')}`}</p>;
 }

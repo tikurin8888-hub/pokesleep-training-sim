@@ -215,8 +215,10 @@ export interface SwapPlan {
 
 export const defaultSwapPlan = (): SwapPlan => ({ now: null, next: null, mates: [], level: 'current' });
 
-/** 今週のおすすめ編成: 好きなきのみに合わせて、1日のエナジーが一番高い5匹を探す */
+/** 今週のおすすめ編成: 好きなきのみに合わせて、1日のエナジーが高い5匹を探す */
 export interface BestPlan {
+  /** 作る料理（CookPlan.dishes）の1日3食分の食材がそろうことを、エナジーより優先する */
+  cook: boolean;
   /** 必ず入れる個体・使わない個体（IvEntry.id） */
   fixed: string[];
   excluded: string[];
@@ -224,7 +226,7 @@ export interface BestPlan {
   level: 'current' | 'target';
 }
 
-export const defaultBestPlan = (): BestPlan => ({ fixed: [], excluded: [], level: 'current' });
+export const defaultBestPlan = (): BestPlan => ({ cook: true, fixed: [], excluded: [], level: 'current' });
 
 export const newIvEntry = (pokemon: string, from?: Partial<IvEntry>): IvEntry => ({
   id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
