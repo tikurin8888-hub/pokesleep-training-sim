@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocate, calcCandy, expBetween, levelChoices, napDays, pickCombo, sleepDays } from './calc';
+import { addExp, allocate, calcCandy, expBetween, levelChoices, napDays, pickCombo, sleepDays } from './calc';
 import { newEntry } from '../model';
 import { POKEMON } from '../data/pokemon';
 
@@ -37,6 +37,14 @@ describe('calcCandy', () => {
     const e = { ...newEntry('Blissey'), currentLv: 10, targetLv: 11, expToNext: 40 };
     expect(calcCandy(e, find('Blissey')).candy).toBe(1);
   });
+});
+
+describe('addExp', () => {
+  const at = (currentLv: number, expToNext: number | null) => ({ currentLv, expToNext });
+  it('ゼニガメ Lv18・次まで82に1803 → Lv22・次まで386', () => expect(addExp(at(18, 82), 1803, find('Squirtle').exp)).toEqual({ lv: 22, expToNext: 386 }));
+  it('上がらないときは残りだけ減る', () => expect(addExp(at(18, 82), 81, 600)).toEqual({ lv: 18, expToNext: 1 }));
+  it('ちょうど上がったら、次のLvの分がまるごと残る', () => expect(addExp(at(18, 82), 82, 600)).toEqual({ lv: 19, expToNext: expBetween(19, 20, 600) }));
+  it('最大Lvで止まる', () => expect(addExp(at(69, null), 999999, 600)).toEqual({ lv: 70, expToNext: null }));
 });
 
 describe('sleepDays', () => {

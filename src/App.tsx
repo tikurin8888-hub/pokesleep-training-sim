@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useViewScroll } from './lib/useViewScroll';
 import { boxOf, newEntry, syncIvFromEntry, type Act, type AppData, type Entry, type Method, type Settings } from './model';
-import { candyFamily, compute, EXP_MODE_LABEL, fmt, sendIvsToTraining, type ExpMode } from './lib/compute';
+import { boostLeft, candyFamily, compute, EXP_MODE_LABEL, fmt, sendIvsToTraining, type ExpMode } from './lib/compute';
 import { addLocalBackup, cloudAvailable, loadLocal, loadSyncMeta, saveCloud, saveLocal, signIn, signOutCloud, storeSyncMeta, watchCloud, watchUser, type CloudUser } from './lib/storage';
 import { createSync, sameContent, type SyncState } from './lib/sync';
 import { DataTab } from './components/DataTab';
+import { BoostLimit } from './components/BoostLimit';
 import { BoxImport } from './components/BoxImport';
 import { EntryCard } from './components/EntryCard';
 import { DetailPanel, revealTile } from './components/DetailPanel';
@@ -236,6 +237,7 @@ export default function App() {
 
   const s = data.settings;
   const t = computed.totals;
+  const boostRest = boostLeft(s, t);
 
   return (
     <div className="app" data-tab={tab}>
@@ -360,6 +362,7 @@ export default function App() {
                   )}
                   <div className="kv"><span>ゆめのかけら</span><b>{fmt(t.shards)}</b></div>
                   <div className="kv"><span>手持ちかけらとの差</span><b className={t.shardDiff < 0 ? 'warn' : 'ok'}>{t.shardDiff >= 0 ? '+' : ''}{fmt(t.shardDiff)}</b></div>
+                  {boostRest != null && <div className="kv" title="上限から、使った数とONのアメブの分を引いた残り"><span>アメブの残り</span><b className={boostRest < 0 ? 'warn' : 'ok'}>{fmt(boostRest)}</b></div>}
                   {gainOn.length > 0 && <div className="kv" title="ボックスとつながっている子の、1日の総合エナジーの伸び"><span>伸び/日{gainOn.length < t.count ? `（${gainOn.length}匹分）` : ''}</span><b className="ok">{gainText({ from: 0, to: gainOn.reduce((a, g) => a + g.to - g.from, 0) })}</b></div>}
                 </div>
 
@@ -379,6 +382,7 @@ export default function App() {
                 </div>
                 <SummaryTable ref={tableRef} computed={computed} gains={gains} expMode={expMode} showOff={showOff} ownedShards={s.ownedShards} showAlloc={s.useUniversal || s.useTypeCandy} napTickets={s.napTickets}
                   onToggle={(id, enabled) => patchEntry(id, { enabled })} />
+                <BoostLimit settings={s} candy={t.boostCandy} left={boostRest} onSettings={setSettings} />
               </section>
 
               <section className={'view-candy' + (view === 'candy' ? ' active' : '')}>
@@ -423,6 +427,7 @@ export default function App() {
                 data={data}
                 onTrained={(next, text) => act(() => next, text)}
                 row={row}
+                boostLeft={boostRest}
                 gain={gains.get(row.entry.id)}
                 familyNames={[...new Set(computed.rows.filter((o) => o.entry.id !== row.entry.id && candyFamily(o.entry.pokemon) === candyFamily(row.entry.pokemon)).map((o) => o.pokemon?.name ?? ''))]}
                 index={i}

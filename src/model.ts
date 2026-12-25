@@ -46,6 +46,10 @@ export interface Settings {
   napTickets: number;
   /** 新しく追加したポケモンをリストの一番上（優先順位1位）に入れる */
   addToTop?: boolean;
+  /** 今回のアメブで使えるアメの上限（2日間なら2日分の合計）。未設定なら残りを出さない */
+  boostLimit?: number | null;
+  /** 今回のアメブで、もう使ったアメ */
+  boostUsed?: number;
 }
 
 /** 個体の「登録時の内容」として残す項目 */

@@ -66,6 +66,20 @@ export function expPerCandy(level: number, nature: Nature, method: Method): numb
   return base * METHOD_INFO[method].expMul;
 }
 
+/** もらったEXPを足した後のLvと、次のLvまでの残りEXP（最大Lvなら null） */
+export function addExp(entry: Pick<Entry, 'currentLv' | 'expToNext'>, gained: number, expType: ExpType): { lv: number; expToNext: number | null } {
+  let lv = clampLv(entry.currentLv);
+  if (lv >= MAX_LEVEL) return { lv, expToNext: null };
+  const full = expBetween(lv, lv + 1, expType);
+  let left = (entry.expToNext == null ? full : Math.max(1, Math.min(full, entry.expToNext))) - Math.max(0, gained);
+  while (left <= 0) {
+    lv++;
+    if (lv >= MAX_LEVEL) return { lv, expToNext: null };
+    left += expBetween(lv, lv + 1, expType);
+  }
+  return { lv, expToNext: left };
+}
+
 export interface CandyResult {
   valid: boolean;
   /** 目標までの必要EXP */
