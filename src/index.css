@@ -610,6 +610,22 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .cook-bar i { display: block; height: 100%; border-radius: 5px; background: var(--ok); }
 .cook-bar i.slow { background: var(--brand); }
 
+/* 入れ替え比較 */
+.swap { max-width: 640px; }
+.swap-gap { margin-top: 12px; }
+.swap-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.swap-mates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.swap-mates .moon-badge { display: grid; place-items: center; }
+.swap summary { font-size: .85rem; color: var(--brand-2); cursor: pointer; }
+.swap details .settings { margin: 10px 0 6px; grid-template-columns: minmax(0, 1fr); }
+.swap-rows { list-style: none; margin: 0; padding: 0; }
+.swap-rows li { display: grid; grid-template-columns: 74px minmax(0, 1fr) 68px 50px; align-items: center; gap: 6px; padding: 5px 0; font-size: .85rem; }
+.swap-rows b, .swap-rows li > small { font-family: var(--num-font); text-align: right; }
+.swap-bar { position: relative; height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--track) calc(50% - 1px), var(--ink) 0 calc(50% + 1px), var(--track) 0); }
+.swap-bar i { position: absolute; top: 0; height: 100%; }
+.swap-bar .up { left: 50%; border-radius: 0 5px 5px 0; background: var(--ok); }
+.swap-bar .down { right: 50%; border-radius: 5px 0 0 5px; background: var(--warn); }
+
 /* 画像保存中は端末の標準フォント（埋め込みを省くため） */
 .capturing, .capturing * { font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif !important; }
 
@@ -678,6 +694,8 @@ input[type='checkbox'] { accent-color: var(--brand); }
   .views::before { content: ''; position: absolute; inset: 2px 12px 4px; border-radius: 999px; background: var(--field); z-index: -1; }
   .views > button.on { background: var(--brand); color: var(--on-brand); font-weight: bold; }
   .views small { margin-left: 4px; }
+  /* 4つ並ぶときも1行に収める */
+  .views:has(> :nth-child(4)) > button { flex: 1 1 auto; padding: 2px 4px; font-size: .78rem; letter-spacing: -.03em; white-space: nowrap; }
   .layout { padding: 0 12px; }
   .layout > * { min-width: 0; }
   .layout section { display: none; }

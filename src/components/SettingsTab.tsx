@@ -7,13 +7,59 @@ import { NumberInput } from './NumberInput';
 const TYPES = Object.keys(TYPE_LABEL) as PokemonType[];
 const TAP_OPTIONS = [30, 60, 90, 120, 180, 240, 300, 360];
 
+/** フィールドと好きなきのみ（設定タブと入れ替え比較で同じ値を使う） */
+export function FieldInputs({ s, setS }: { s: ExpectSettings; setS: (p: Partial<ExpectSettings>) => void }) {
+  const favs = favoriteBerries(s);
+  const selectable = favoriteSelectable(s.fieldIndex);
+  return (
+    <>
+      <label className="sel">
+        <span className="num-label">フィールド</span>
+        <select value={s.fieldIndex} onChange={(ev) => setS({ fieldIndex: Number(ev.target.value) })}>
+          {FIELDS.map((f) => <option key={f.index} value={f.index}>{f.name}</option>)}
+        </select>
+      </label>
+      <div>
+        <span className="num-label">好きなきのみ{isExpert(s.fieldIndex) ? '（1つ目がメインきのみ）' : ''}</span>
+        {selectable ? (
+          <div className="fav-row">
+            {[0, 1, 2].map((i) => (
+              <select key={i} value={s.favoriteType[i] ?? 'normal'} onChange={(ev) => {
+                const next = [...s.favoriteType];
+                next[i] = ev.target.value as PokemonType;
+                setS({ favoriteType: next });
+              }}>
+                {TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+              </select>
+            ))}
+          </div>
+        ) : (
+          <div className="fav-row">
+            {favs.map((t) => <span key={t} className="type-badge" style={{ background: TYPE_COLOR[t] }}>{TYPE_LABEL[t]}</span>)}
+            <small className="muted">{favs.length ? '（フィールドで決まり）' : 'なし'}</small>
+          </div>
+        )}
+      </div>
+      {isExpert(s.fieldIndex) && (
+        <div>
+          <span className="num-label">EXの効果</span>
+          <div className="seg small">
+            {([['berry', 'きのみ'], ['ing', '食材'], ['skill', 'スキル']] as const).map(([k, l]) => (
+              <button key={k} type="button" className={s.expertEffect === k ? 'on' : ''} onClick={() => setS({ expertEffect: k })}>{l}</button>
+            ))}
+          </div>
+        </div>
+      )}
+      <NumberInput label="フィールドボーナス（%）" value={s.fieldBonus} min={0} max={100} step={5} onChange={(v) => setS({ fieldBonus: v ?? 0 })} />
+    </>
+  );
+}
+
 /** 期待値の前提と、判定の基準（料理・合格ライン） */
 export function SettingsTab({ data, update }: { data: AppData; update: (fn: (d: AppData) => AppData) => void }) {
   const s = data.expect;
   const setS = (p: Partial<ExpectSettings>) => update((d) => ({ ...d, expect: { ...d.expect, ...p } }));
   const setSel = (p: Partial<SelectSettings>) => update((d) => ({ ...d, select: { ...d.select, ...p } }));
-  const favs = favoriteBerries(s);
-  const selectable = favoriteSelectable(s.fieldIndex);
   // 登録した食材得意の個体が、目標Lvで集める食材
   const used = [...new Set(data.ivEntries
     .filter((e) => pokemonInfo(e.evolveTo || e.pokemon)?.specialty === 'Ingredients')
@@ -22,44 +68,7 @@ export function SettingsTab({ data, update }: { data: AppData; update: (fn: (d: 
     <main className="settings-tab">
       <h2>期待値の前提 <small>全個体に共通</small></h2>
       <div className="card settings">
-        <label className="sel">
-          <span className="num-label">フィールド</span>
-          <select value={s.fieldIndex} onChange={(ev) => setS({ fieldIndex: Number(ev.target.value) })}>
-            {FIELDS.map((f) => <option key={f.index} value={f.index}>{f.name}</option>)}
-          </select>
-        </label>
-        <div>
-          <span className="num-label">好きなきのみ{isExpert(s.fieldIndex) ? '（1つ目がメインきのみ）' : ''}</span>
-          {selectable ? (
-            <div className="fav-row">
-              {[0, 1, 2].map((i) => (
-                <select key={i} value={s.favoriteType[i] ?? 'normal'} onChange={(ev) => {
-                  const next = [...s.favoriteType];
-                  next[i] = ev.target.value as PokemonType;
-                  setS({ favoriteType: next });
-                }}>
-                  {TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
-                </select>
-              ))}
-            </div>
-          ) : (
-            <div className="fav-row">
-              {favs.map((t) => <span key={t} className="type-badge" style={{ background: TYPE_COLOR[t] }}>{TYPE_LABEL[t]}</span>)}
-              <small className="muted">{favs.length ? '（フィールドで決まり）' : 'なし'}</small>
-            </div>
-          )}
-        </div>
-        {isExpert(s.fieldIndex) && (
-          <div>
-            <span className="num-label">EXの効果</span>
-            <div className="seg small">
-              {([['berry', 'きのみ'], ['ing', '食材'], ['skill', 'スキル']] as const).map(([k, l]) => (
-                <button key={k} type="button" className={s.expertEffect === k ? 'on' : ''} onClick={() => setS({ expertEffect: k })}>{l}</button>
-              ))}
-            </div>
-          </div>
-        )}
-        <NumberInput label="フィールドボーナス（%）" value={s.fieldBonus} min={0} max={100} step={5} onChange={(v) => setS({ fieldBonus: v ?? 0 })} />
+        <FieldInputs s={s} setS={setS} />
         <label className="sel">
           <span className="num-label">睡眠時間（睡眠スコア {Math.round(Math.min(100, (s.sleepHours / 8.5) * 100))}）</span>
           <select value={s.sleepHours} onChange={(ev) => setS({ sleepHours: Number(ev.target.value) })}>

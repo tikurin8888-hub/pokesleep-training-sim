@@ -1,4 +1,4 @@
-import { emptyData, defaultSettings, defaultExpectSettings, defaultSelectSettings, defaultCookPlan, type AppData } from '../model';
+import { emptyData, defaultSettings, defaultExpectSettings, defaultSelectSettings, defaultCookPlan, defaultSwapPlan, type AppData } from '../model';
 import { firebaseConfig } from '../firebase-config';
 
 const LOCAL_KEY = 'pokesleep-training-sim:v1';
@@ -31,6 +31,7 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
     })(),
     select: { ...defaultSelectSettings(), ...(d.select ?? {}) },
     cook: { ...defaultCookPlan(), ...(d.cook ?? {}) },
+    swap: { ...defaultSwapPlan(), ...(d.swap ?? {}) },
     inventory: {
       universal: { ...base.inventory.universal, ...(d.inventory?.universal ?? {}) },
       type: { ...(d.inventory?.type ?? {}) },
