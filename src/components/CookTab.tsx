@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { boxOf, type AppData, type CookPlan, type IvEntry } from '../model';
+import { boxOf, type Act, type AppData, type CookPlan, type IvEntry } from '../model';
 import { DISHES, DISH_CATEGORY_JA, type Dish, type DishCategory } from '../data/recipes';
 import { INGREDIENT_EMOJI, INGREDIENT_JA, INGREDIENT_SHORT } from '../data/expectLabels';
 import { jaName, pokemonInfo } from '../lib/expect';
-import { INGREDIENTS, PARTY_SIZE, findParty, membersOf, needsOf, type Party, type Phase } from '../lib/party';
+import { INGREDIENTS, PARTY_SIZE, cookOnce, findParty, membersOf, needsOf, type Party, type Phase } from '../lib/party';
 import { MAX_STOCK } from '../lib/screenshot';
 import type { PokemonType } from '../data/types';
 import { IngIcon } from './IvCard';
@@ -32,6 +32,7 @@ const DISH_FIRST = 6;
 interface Props {
   data: AppData;
   update: (fn: (d: AppData) => AppData) => void;
+  act: Act;
   onOpenBox: (id?: string) => void;
 }
 
@@ -40,7 +41,7 @@ function Step({ no, title, children }: { no: number; title: string; children?: R
 }
 
 /** 作りたい料理と手持ちの食材から、不足分を一番早く集められる編成を探す */
-export function CookTab({ data, update, onOpenBox }: Props) {
+export function CookTab({ data, update, act, onOpenBox }: Props) {
   const plan = data.cook;
   const set = (p: Partial<CookPlan>) => update((d) => ({ ...d, cook: { ...d.cook, ...p } }));
 
@@ -70,6 +71,13 @@ export function CookTab({ data, update, onOpenBox }: Props) {
 
   const setMeals = (key: string, meals: number) => set({ dishes: dishes.map((x) => (x.key === key ? { ...x, meals } : x)) });
   const toggleDish = (key: string) => set({ dishes: dishes.some((x) => x.key === key) ? dishes.filter((x) => x.key !== key) : [...dishes, { key, meals: 7 }] });
+  /** 1食作った: 食材と残りの食数を減らす */
+  const cooked = (d: Dish) => {
+    const { plan: after, lack } = cookOnce(plan, d.key);
+    const left = after.dishes.find((x) => x.key === d.key)?.meals ?? 0;
+    act((x) => ({ ...x, cook: cookOnce(x.cook, d.key).plan }),
+      `${d.name}を1食作りました（${left > 0 ? `残り${left}食` : '全部作り終わり'}）${lack.length > 0 ? `。${lack.map((k) => INGREDIENT_SHORT[k]).join('・')}は入力より多く使ったので0にしました` : ''}`);
+  };
   /** 今の手持ちだけで作れる食数 */
   const cookable = (d: Dish) => Math.min(...Object.entries(d.ingredients).map(([k, n]) => Math.floor((plan.stock[k] ?? 0) / n)));
   const stockInput = (ing: string, note?: string) => (
@@ -92,12 +100,14 @@ export function CookTab({ data, update, onOpenBox }: Props) {
                   <li key={key}>
                     <b>{d.name}</b>
                     <NumberInput value={meals} min={1} max={99} onChange={(v) => setMeals(key, v ?? 1)} /><span>食</span>
+                    <button type="button" className="btn ghost small" aria-label={`${d.name}を1食作った`} onClick={() => cooked(d)}>作った</button>
                     <button type="button" className="icon" aria-label={`${d.name}を外す`} onClick={() => toggleDish(key)}><Icon name="close" /></button>
                   </li>
                 );
               })}
             </ul>
           )}
+          {dishes.length > 0 && <p className="note">ゲームで1食作るたびに「作った」を押すと、手持ちの食材と残りの食数が減ります。</p>}
           <div className="seg small">
             {CATEGORIES.map((c) => <button key={c} type="button" className={category === c ? 'on' : ''} aria-pressed={category === c} onClick={() => { setCategory(c); setAllDishes(false); }}>{CATEGORY_SHORT[c]}</button>)}
           </div>

@@ -348,3 +348,6 @@ export function syncIvFromEntry(ivs: IvEntry[], e: Entry): IvEntry[] {
     ...(e.pokemon !== iv.pokemon ? { evolveTo: null } : {}),
   }));
 }
+
+/** データを変えて、「元に戻す」付きのお知らせを出す */
+export type Act = (fn: (d: AppData) => AppData, text: string) => void;

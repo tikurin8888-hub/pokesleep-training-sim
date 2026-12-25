@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { defaultCookPlan, defaultExpectSettings, newIvEntry, type CookPlan, type IvEntry } from '../model';
 import { DISHES } from '../data/recipes';
-import { INGREDIENTS, findParty, membersOf, needsOf, partyDaily, scoreOf, simulateBag, type Member } from './party';
+import { INGREDIENTS, cookOnce, findParty, membersOf, needsOf, partyDaily, scoreOf, simulateBag, type Member } from './party';
 import { computeIv } from './expect';
 import pokemons from '../vendor/nitoyon/data/pokemons';
 import { normalize } from './storage';
@@ -19,6 +19,22 @@ const BOX = [
   mk('victreebel', 'Victreebel'), mk('golem', 'Golem'), mk('gardevoir', 'Gardevoir', { skillLevel: 6 }), mk('dragonite', 'Dragonite'),
   mk('ampharos', 'Ampharos'), mk('absol', 'Absol'), mk('raichu', 'Raichu', { subSkills: ['Helping Bonus', null, null, null, null] }), mk('delibird', 'Delibird'),
 ];
+
+describe('作った', () => {
+  test('1食分の食材と食数だけ減り、残りの不足は変わらない', () => {
+    const p = plan({ dishes: [{ key: 'NINJA_CURRY', meals: 2 }, { key: 'NINJA_SALAD', meals: 1 }], stock: { leek: 60, soy: 100, mushroom: 40, sausage: 50, ginger: 50, apple: 7 } });
+    const r = cookOnce(p, 'NINJA_CURRY');
+    expect(r.lack).toEqual([]);
+    expect(r.plan.dishes.map((x) => x.meals)).toEqual([1, 1]);
+    expect(r.plan.stock.apple).toBe(7);
+    const short = (x: CookPlan) => needsOf(x).map((n) => [n.ing, n.short]);
+    expect(short(r.plan)).toEqual(short(p));
+  });
+  test('手持ちの入力が足りなければ0で止め、最後の1食でリストから外す', () => {
+    const p = plan({ dishes: [{ key: 'FANCY_APPLE_CURRY', meals: 1 }], stock: { apple: 3 } });
+    expect(cookOnce(p, 'FANCY_APPLE_CURRY')).toEqual({ plan: { ...p, dishes: [], stock: { apple: 0 } }, lack: ['apple'] });
+  });
+});
 
 describe('必要な食材', () => {
   test('複数の料理を合計し、手持ちを引く', () => {

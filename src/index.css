@@ -772,3 +772,12 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .next-score { display: grid; justify-items: end; font-family: var(--num-font); }
 .next-rows li > .btn, .next-in { flex: none; width: 58px; padding-inline: 0; text-align: center; font-size: .78rem; }
 .next-in { color: var(--ok); }
+
+/* ---- 作った */
+.cook-dishes li > .btn { flex: none; margin-top: 0; margin-bottom: 0; }
+.cook-dishes + .note { margin: -4px 0 12px; }
+@media (max-width: 599px) {
+  .cook-dishes li { flex-wrap: wrap; }
+  .cook-dishes li > b { flex-basis: 100%; }
+  .cook-dishes li > .btn { margin-left: auto; }
+}
