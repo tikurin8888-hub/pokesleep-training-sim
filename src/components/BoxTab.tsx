@@ -18,6 +18,7 @@ import { MintList, useMintCandidates } from './MintList';
 import { GRADE, TileScore, fPct, fTop, godOf, useHeavy } from './Judge';
 import { Moon } from './Moon';
 import { SubTags } from './SubTags';
+import { SwapView } from './SwapView';
 
 interface Props {
   data: AppData;
@@ -28,7 +29,7 @@ interface Props {
   onOpenPlan: () => void;
 }
 
-type View = 'list' | 'mint' | 'compare';
+type View = 'list' | 'mint' | 'compare' | 'swap';
 
 const SORT_LABEL: Record<ExpectSettings['sortBy'], string> = {
   total: '総合', berry: 'きのみ', ing: '食材', skill: 'スキル回数', none: '入力順',
@@ -119,6 +120,7 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
         <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>ボックス<small>{box.length}</small></button>
         <button type="button" className={view === 'mint' ? 'on' : ''} onClick={() => setView('mint')}>ミント候補<small>{mints.length}</small></button>
         <button type="button" className={view === 'compare' ? 'on' : ''} onClick={() => setView('compare')}>比較リスト</button>
+        <button type="button" className={view === 'swap' ? 'on' : ''} onClick={() => setView('swap')}>入れ替え</button>
       </nav>
       <main className="layout">
         <div className="col-main">
@@ -233,8 +235,12 @@ export function BoxTab({ data, update, expMode, onPatchEntry, onOpenPlan }: Prop
             )}
             <CompareTable ref={tableRef} rows={sorted.filter((r) => !r.entry.hidden)} s={s} fieldName={fieldName} favs={favs} />
           </section>
+          <section className={'view-result' + (view === 'swap' ? ' active' : '')}>
+            <h2>入れ替え比較 <small>残りの仲間を同じにして、どちらを入れるとチームが強いか</small></h2>
+            <SwapView data={data} box={box} update={update} setS={setS} />
+          </section>
         </div>
-        <DetailPanel open={!!selected} active={view !== 'compare'} label="選んだ個体の詳細" hint="ポケモンを選ぶと、ここに判定・期待値・アメと入力欄が出ます。"
+        <DetailPanel open={!!selected} active={view === 'list' || view === 'mint'} label="選んだ個体の詳細" hint="ポケモンを選ぶと、ここに判定・期待値・アメと入力欄が出ます。"
           items={(view === 'mint' ? mints : rows).map(({ entry }) => ({ id: entry.id, name: jaName(entry.pokemon) }))} currentId={selected?.entry.id ?? null} onSelect={select}>
           {selected && (
             <IvSheet

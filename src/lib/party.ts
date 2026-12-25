@@ -109,8 +109,8 @@ interface Daily {
 }
 
 /** げんき回復は1日3回に分けて受け取るとみなし、1回分を整数にそろえる（同じ計算を使い回すため） */
-const HEALS = 3;
-const MAX_HEAL = 50;
+export const HEALS = 3;
+export const MAX_HEAL = 50;
 
 export class Member {
   readonly iv: PokemonIv;

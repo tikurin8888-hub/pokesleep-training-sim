@@ -193,6 +193,23 @@ export interface TeamContext {
   /** げんき回復の1日の回数と、1回の回復量 */
   e4eCount: number;
   e4eEnergy: number;
+  /** 実際の仲間。きのみバースト・おてつだいブーストのように、仲間のタイプやLvで変わるスキルに使う */
+  mates?: PokemonIv[];
+}
+
+/** 同じタイプの、異なるポケモンの数（自分を含む） */
+const sameTypeSpecies = (iv: PokemonIv, mates: PokemonIv[]) =>
+  new Set([iv, ...mates].filter((m) => m.pokemon.type === iv.pokemon.type).map((m) => m.pokemonName)).size;
+
+/** 実際の仲間から決まる計算条件 */
+function matesParam(iv: PokemonIv, mates: PokemonIv[]) {
+  const species = sameTypeSpecies(iv, mates);
+  const names = [iv, ...mates].map((m) => m.pokemonName);
+  return {
+    berryBurstTeam: { auto: false, species, members: mates.map((m) => ({ type: m.pokemon.type as PokemonType, level: m.level })) },
+    helperBoostSpecies: species,
+    latiTwins: names.includes('Latios') && names.includes('Latias'),
+  };
 }
 
 /** nitoyon の計算結果そのもの。ctx を渡すと、その編成の中にいるときの値になる */
@@ -201,7 +218,7 @@ export function strengthOf(iv: PokemonIv, s: ExpectSettings, ctx?: TeamContext) 
   const favorites = favoriteBerries(s).filter(Boolean);
   const team = berryBurstTeamFor(iv, favorites);
   const param = createStrengthParameter({
-    ...(team ? { berryBurstTeam: team } : {}),
+    ...(ctx?.mates ? matesParam(iv, ctx.mates) : team ? { berryBurstTeam: team } : {}),
     period: 24,
     fieldIndex: s.fieldIndex,
     fieldBonus: s.fieldBonus,
