@@ -76,6 +76,30 @@ export function swapMembers(box: IvEntry[], plan: SwapPlan) {
   return { now, next, mates };
 }
 
+/** 画面の枠の並び: 0 今使っている子、1 代わりに入れたい子、2〜 いっしょに使う子。空きは null */
+export type SwapSlots = (string | null)[];
+
+export function slotsOf(m: ReturnType<typeof swapMembers>): SwapSlots {
+  return [m.now?.id ?? null, m.next?.id ?? null, ...Array.from({ length: MATES }, (_, i) => m.mates[i]?.id ?? null)];
+}
+
+/** i 番目の枠に id を入れる。ほかの枠にいる子なら場所を入れ替え、同じ枠の子をもう一度選んだら外す */
+export function putSlot(slots: SwapSlots, i: number, id: string | null): SwapSlots {
+  const out = [...slots];
+  const j = id === null ? -1 : slots.indexOf(id);
+  if (j === i) out[i] = null;
+  else {
+    if (j >= 0) out[j] = slots[i];
+    out[i] = id;
+  }
+  // いっしょに使う子は前に詰める
+  const mates = out.slice(2).filter((x) => x !== null);
+  return [out[0], out[1], ...Array.from({ length: MATES }, (_, k) => mates[k] ?? null)];
+}
+
+export const planOf = (slots: SwapSlots): Pick<SwapPlan, 'now' | 'next' | 'mates'> =>
+  ({ now: slots[0], next: slots[1], mates: slots.slice(2).filter((x) => x !== null) });
+
 /** next を今のLvから上げていき、now を入れたチームを超えるLvを、メインスキルLvごとに探す */
 export function compareSwap(now: IvEntry, next: IvEntry, mates: IvEntry[], level: SwapPlan['level'], s: ExpectSettings): SwapResult {
   const ivOf = (e: IvEntry) => (level === 'target' ? targetIv(e) : buildIv(e));

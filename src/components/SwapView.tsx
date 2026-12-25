@@ -3,11 +3,10 @@ import type { AppData, ExpectSettings, IvEntry, SwapPlan } from '../model';
 import { SKILL_JA } from '../data/expectLabels';
 import { TYPE_LABEL } from '../data/types';
 import { favoriteBerries, isSkillConvertible, jaName, pokemonInfo } from '../lib/expect';
-import { MATES, compareSwap, isFutureLv, swapMembers, type SwapResult } from '../lib/swap';
-import { Icon } from './Icon';
+import { MATES, compareSwap, isFutureLv, planOf, putSlot, slotsOf, swapMembers, type SwapResult } from '../lib/swap';
 import { f0, f1 } from './IvCard';
-import { Moon } from './Moon';
 import { FieldInputs } from './SettingsTab';
+import { Slots, SwapPicker } from './SwapPicker';
 
 interface Props {
   data: AppData;
@@ -17,7 +16,6 @@ interface Props {
 }
 
 const signed = (n: number) => (Math.round(n) > 0 ? '+' : Math.round(n) < 0 ? '−' : '±') + f0(Math.abs(n));
-const optionText = (e: IvEntry) => `${jaName(e.pokemon)} Lv${e.currentLv}${e.memo ? `・${e.memo}` : ''}`;
 
 /** 残り4匹を同じにして2匹を入れ替え、何Lvまで育てればチームが強くなるかを出す */
 export function SwapView({ data, box, update, setS }: Props) {
@@ -25,7 +23,20 @@ export function SwapView({ data, box, update, setS }: Props) {
   const s = data.expect;
   const set = (p: Partial<SwapPlan>) => update((d) => ({ ...d, swap: { ...d.swap, ...p } }));
   const favs = favoriteBerries(s);
-  const { now, next, mates } = useMemo(() => swapMembers(box, plan), [box, plan]);
+  const members = useMemo(() => swapMembers(box, plan), [box, plan]);
+  const { now, next, mates } = members;
+  const slots = slotsOf(members);
+  const byId = useMemo(() => new Map(box.map((e) => [e.id, e])), [box]);
+  /** 選んでいる枠。null なら選ぶ画面を閉じている */
+  const [picking, setPicking] = useState<number | null>(null);
+  const put = (at: number, id: string | null) => {
+    const after = putSlot(slots, at, id);
+    set(planOf(after));
+    // 空き枠を埋めたら次の空き枠へ進む。入れ替えただけなら閉じる。外したときは選び直せるよう開いたまま
+    if (id === null || id === slots[at]) return;
+    const empty = after.indexOf(null);
+    setPicking(slots[at] === null && empty >= 0 ? empty : null);
+  };
   const choices = useMemo(() => box.filter((e) => pokemonInfo(e.pokemon)).sort((a, b) => b.currentLv - a.currentLv), [box]);
 
   // 計算の元になる値を1つにまとめ、手が止まってから計算する
@@ -42,16 +53,6 @@ export function SwapView({ data, box, update, setS }: Props) {
   }, [input]);
   const busy = done?.input !== input;
 
-  const who = (label: string, value: IvEntry | null, other: IvEntry | null, onPick: (id: string | null) => void) => (
-    <label className="sel">
-      <span className="num-label">{label}</span>
-      <select value={value?.id ?? ''} onChange={(ev) => onPick(ev.target.value || null)}>
-        <option value="">選ぶ</option>
-        {choices.filter((e) => e.id !== other?.id).map((e) => <option key={e.id} value={e.id}>{optionText(e)}</option>)}
-      </select>
-    </label>
-  );
-  const mateIds = mates.map((e) => e.id);
   // 総合に入らないスキルの子は、実際の強さより低く出るので知らせる
   const uncounted = [now, next].filter((e) => e !== null).filter((e) => !isSkillConvertible(pokemonInfo(e.evolveTo || e.pokemon)!.skill));
 
@@ -59,28 +60,7 @@ export function SwapView({ data, box, update, setS }: Props) {
   return (
     <div className="swap">
       <div className="card">
-        <div className="swap-two">
-          {who('今使っている子', now, next, (id) => set({ now: id }))}
-          {who('代わりに入れたい子', next, now, (id) => set({ next: id }))}
-        </div>
-        <span className="num-label swap-gap">いっしょに使う子（{mates.length}/{MATES}）</span>
-        <div className="swap-mates">
-          {mates.map((e) => (
-            <button key={e.id} type="button" className="iv-tile" aria-label={`${optionText(e)}を外す`} onClick={() => set({ mates: mateIds.filter((id) => id !== e.id) })}>
-              <span className="t-lv">Lv{plan.level === 'target' ? e.targetLv : e.currentLv}</span>
-              <Moon type={pokemonInfo(e.pokemon)?.type} size={40} badge={<Icon name="close" size={12} />} />
-              <span className="t-name">{jaName((plan.level === 'target' && e.evolveTo) || e.pokemon)}</span>
-            </button>
-          ))}
-        </div>
-        {mates.length < MATES && (
-          <label className="sel">
-            <select aria-label="いっしょに使う子を追加" value="" onChange={(ev) => { if (ev.target.value) set({ mates: [...mateIds, ev.target.value] }); }}>
-              <option value="">いっしょに使う子を追加</option>
-              {choices.filter((e) => e.id !== now?.id && e.id !== next?.id && !mateIds.includes(e.id)).map((e) => <option key={e.id} value={e.id}>{optionText(e)}</option>)}
-            </select>
-          </label>
-        )}
+        <Slots slots={slots} byId={byId} level={plan.level} onPick={setPicking} />
         <details className="swap-gap">
           <summary>条件を変える（好きなきのみ: {favs.length ? favs.map((t) => TYPE_LABEL[t]).join('・') : 'なし'}）</summary>
           <div className="settings">
@@ -95,7 +75,9 @@ export function SwapView({ data, box, update, setS }: Props) {
         </details>
       </div>
 
-      {!now || !next ? <p className="muted box-hint">比べる2匹を選ぶと、何Lvで超えるかがここに出ます。</p>
+      {picking !== null && <SwapPicker box={choices} slots={slots} at={picking} byId={byId} level={plan.level} onMove={setPicking} onPut={(id) => put(picking, id)} onClose={() => setPicking(null)} />}
+
+      {!now || !next ? <p className="muted box-hint">上の丸を押して比べる2匹を選ぶと、何Lvで超えるかがここに出ます。</p>
         : !done || (busy && !done.result) ? <p className="muted box-hint">計算中…</p>
         : !done.result ? <p className="warn box-hint">この組み合わせは、データが足りず計算できません。</p>
         : (
