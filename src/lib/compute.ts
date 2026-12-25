@@ -1,8 +1,8 @@
 import { POKEMON } from '../data/pokemon';
 import type { PokemonData } from '../data/types';
-import { entryFromIv, type AppData, type Entry, type Inventory, type IvEntry } from '../model';
+import { entryFromIv, syncIvFromEntry, type AppData, type Entry, type Inventory, type IvEntry, type Settings } from '../model';
 import { defaultEvolutionTarget, evolutionPath, type EvoStep } from '../data/evolution';
-import { allocate, calcCandy, napDays, sleepDays, type Allocation, type CandyResult, type SleepResult } from './calc';
+import { addExp, allocate, calcCandy, napDays, sleepDays, type Allocation, type CandyResult, type SleepResult } from './calc';
 
 export const POKEMON_BY_KEY = new Map(POKEMON.map((p) => [p.key, p]));
 
@@ -45,7 +45,13 @@ export interface Totals {
   shortageAfter: number;
   shards: number;
   shardDiff: number;
+  /** アメブで使うアメ。進化に使うアメは上限に数えないので含めない */
+  boostCandy: number;
 }
+
+/** アメブの上限から、もう使った分とリストのONの分を引いた残り。上限が未設定なら null */
+export const boostLeft = (s: Settings, t: Totals): number | null =>
+  s.boostLimit == null ? null : s.boostLimit - (s.boostUsed ?? 0) - t.boostCandy;
 
 export interface Computed {
   rows: Row[];
@@ -101,6 +107,7 @@ export function compute(data: AppData): Computed {
     shortageAfter: sum((r) => r.alloc?.shortageAfter ?? r.candy.shortage),
     shards,
     shardDiff: s.ownedShards - shards,
+    boostCandy: sum((r) => (r.entry.method === 'boost' ? r.candy.levelCandy : 0)),
   };
   return { rows, totals, remaining };
 }
@@ -166,4 +173,18 @@ export function previewTraining(d: AppData, iv: IvEntry, lv: number, draft?: Tra
     ? { ...d, entries: d.entries.map((e) => (e.id === linked.id ? { ...e, targetLv: lv } : e)) }
     : sendIvToTraining(d, { ...iv, targetLv: lv }, draft);
   return compute(next).rows.find((r) => r.entry.fromIv === iv.id) ?? null;
+}
+
+/** おひるね島や睡眠でもらったEXPを足す。同じ個体につながっている行とボックスのLvにも反映する */
+export function applyExp(d: AppData, id: string, gained: number): AppData {
+  const e = d.entries.find((x) => x.id === id);
+  const p = e && POKEMON_BY_KEY.get(e.pokemon);
+  if (!e || !p || !(gained > 0)) return d;
+  const { lv, expToNext } = addExp(e, gained, p.exp);
+  const grow = (x: Entry): Entry => ({ ...x, currentLv: lv, targetLv: Math.max(x.targetLv, lv), expToNext });
+  return {
+    ...d,
+    entries: d.entries.map((x) => (x.id === id || (e.fromIv && x.fromIv === e.fromIv) ? grow(x) : x)),
+    ivEntries: syncIvFromEntry(d.ivEntries, grow(e)),
+  };
 }

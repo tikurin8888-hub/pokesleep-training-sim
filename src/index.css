@@ -812,3 +812,13 @@ input[type='checkbox'] { accent-color: var(--brand); }
   .cook-dishes li > b { flex-basis: 100%; }
   .cook-dishes li > .btn { margin-left: auto; }
 }
+
+/* もらったEXPを足す・アメブの残り */
+.exp-gain { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: end; margin-top: 10px; }
+.exp-gain input { width: 100%; font-size: 16px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); font-family: var(--num-font); }
+.exp-gain .note { grid-column: 1 / -1; }
+.boost-line { margin-top: 8px; }
+.boost-limit { margin-top: 10px; }
+.boost-limit h3 { font-size: .9rem; margin: 0 0 6px; }
+.boost-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 420px; }
+.boost-sum { margin: 8px 0 4px; font-size: .9rem; }

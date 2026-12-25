@@ -43,6 +43,9 @@ const minus = (a: CandyCounts, b: CandyCounts): CandyCounts => {
   return out;
 };
 
+/** 「育成した」で、アメブの使った数に足すか（上限を入れているときだけ） */
+export const countsAsBoost = (d: AppData, e: Entry) => e.method === 'boost' && d.settings.boostLimit != null;
+
 /** 結果を反映したデータ。目標まで終わった子は育成リストから外す（ボックスには残る） */
 export function applyTraining(d: AppData, id: string, t: Trained): AppData {
   const e = d.entries.find((x) => x.id === id);
@@ -59,6 +62,7 @@ export function applyTraining(d: AppData, id: string, t: Trained): AppData {
     // 万能アメなどの余りは、そのポケモンのアメとして残る
     ownCandy = Math.max(0, e.ownCandy - (cost.candy.ownUsed ?? 0)) + (a?.waste ?? 0);
     settings = { ...settings, ownedShards: Math.max(0, settings.ownedShards - cost.candy.shards) };
+    if (countsAsBoost(d, e)) settings.boostUsed = (settings.boostUsed ?? 0) + cost.candy.levelCandy;
     if (a) {
       const type = cost.pokemon!.type;
       const stock = inventory.type[type];

@@ -3,7 +3,7 @@ import type { AppData, Entry } from '../model';
 import { defaultEvolutionTarget } from '../data/evolution';
 import { MAX_LEVEL, SIZES, type CandyCounts } from '../lib/calc';
 import { POKEMON_BY_KEY, fmt } from '../lib/compute';
-import { applyTraining, reachableLv, shortOf, trainCost } from '../lib/train';
+import { applyTraining, countsAsBoost, reachableLv, shortOf, trainCost } from '../lib/train';
 import { NumberInput } from './NumberInput';
 
 interface Props {
@@ -46,6 +46,7 @@ export function TrainedForm({ data, entry: e, onApply, onClose }: Props) {
       {usedCandy && !nothing && (
         <>
           <p className="note">在庫から減らす数: {used.length > 0 ? used.join('、') : 'なし'}{cost.alloc && cost.alloc.waste > 0 ? `（余り${cost.alloc.waste}個は手持ちアメに足します）` : ''}</p>
+          {countsAsBoost(data, e) && cost.candy.levelCandy > 0 && <p className="note">アメブの「使った数」に{fmt(cost.candy.levelCandy)}個足します。</p>}
           {short > 0 && <p className="note warn">入力してある在庫では、アメが{fmt(short)}個足りません。{!useUniversal || !useTypeCandy ? '「アメ在庫」でオフにしている万能アメ・タイプアメは減らしません。' : ''}</p>}
           {ownedShards > 0 && ownedShards < cost.candy.shards && <p className="note warn">入力してあるかけらより{fmt(cost.candy.shards - ownedShards)}多く使う計算です。</p>}
         </>

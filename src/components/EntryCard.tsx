@@ -3,8 +3,9 @@ import type { AppData, Entry, Method, Nature } from '../model';
 import { TYPE_LABEL } from '../data/types';
 import { defaultEvolutionTarget, evolutionTargets } from '../data/evolution';
 import { MAX_LEVEL, METHOD_INFO, NATURE_LABEL, expBetween, type CandyCounts } from '../lib/calc';
-import { EXP_MODE_LABEL, expModeText, fmt, type ExpMode, type Row } from '../lib/compute';
+import { EXP_MODE_LABEL, applyExp, expModeText, fmt, type ExpMode, type Row } from '../lib/compute';
 import { gainText, type Gain } from '../lib/useGains';
+import { ExpGain } from './ExpGain';
 import { Icon } from './Icon';
 import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
@@ -16,6 +17,8 @@ interface Props {
   /** 「育成した」の結果を反映する */
   onTrained: (next: AppData, text: string) => void;
   row: Row;
+  /** アメブの残り（上限が未設定なら null） */
+  boostLeft: number | null;
   /** 1日の総合エナジーの伸び（ボックスの個体とつながっているとき） */
   gain?: Gain;
   index: number;
@@ -153,7 +156,7 @@ export function CandyPlan({ row, expMode, incenseOnGsd, napTickets, onChange, fa
   );
 }
 
-export function EntryCard({ data, onTrained, row, gain, index, count, expMode, incenseOnGsd, napTickets, onChange, onMove, onMoveTo, onRemove, onDuplicate, familyNames, onOpenBox }: Props) {
+export function EntryCard({ data, onTrained, row, boostLeft, gain, index, count, expMode, incenseOnGsd, napTickets, onChange, onMove, onMoveTo, onRemove, onDuplicate, familyNames, onOpenBox }: Props) {
   const { entry: e, pokemon: p } = row;
   const typeName = p ? TYPE_LABEL[p.type] : '';
   const [trained, setTrained] = useState(false);
@@ -192,6 +195,14 @@ export function EntryCard({ data, onTrained, row, gain, index, count, expMode, i
       )}
 
       <CandyPlan {...{ row, expMode, incenseOnGsd, napTickets, onChange, familyNames }} />
+
+      {p && e.currentLv < MAX_LEVEL && (
+        <ExpGain key={`${e.currentLv}-${e.expToNext}`} entry={e} expType={p.exp}
+          onAdd={(gained, text) => onTrained(applyExp(data, e.id, gained), `${p.name}に${text}`)} />
+      )}
+      {e.method === 'boost' && e.enabled && boostLeft != null && (
+        <p className="note boost-line">アメブの残り: {boostLeft >= 0 ? <>ほかのポケモンに <b className="ok">{fmt(boostLeft)}個</b> 使えます</> : <b className="warn">上限を{fmt(-boostLeft)}個超えています</b>}</p>
+      )}
 
       {row.candy.valid && (trained ? (
         <Suspense fallback={<p className="muted">読み込み中…</p>}>
