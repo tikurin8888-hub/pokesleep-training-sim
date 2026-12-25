@@ -210,6 +210,15 @@ export default function App() {
     setTab('box');
   };
 
+  // ---- 「育成した」: 反映して、続けて何か変えるまでは元に戻せるようにする
+  const [trained, setTrained] = useState<{ text: string; before: AppData; after: AppData } | null>(null);
+  const applyTrained = (next: AppData, text: string) => {
+    const before = dataRef.current;
+    update(() => next);
+    setTrained({ text, before, after: dataRef.current });
+  };
+  const canUndo = useMemo(() => !!trained && sameContent(trained.after, data), [trained, data]);
+
   // ---- 画像保存
   const tableRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
@@ -264,6 +273,14 @@ export default function App() {
           <span>ほかの端末で保存された新しいデータに切り替えました。この端末だけの変更は、控えに残しています。</span>
           <button type="button" className="link" onClick={() => { goTab('data'); setReplaced(false); }}>控えを見る</button>
           <button type="button" className="icon" aria-label="お知らせを閉じる" onClick={() => setReplaced(false)}><Icon name="close" /></button>
+        </div>
+      )}
+
+      {tab === 'plan' && trained && (
+        <div className="card act-bar toast" role="status">
+          <span>{trained.text}</span>
+          {canUndo && <button type="button" className="link" onClick={() => { update(() => trained.before); setTrained(null); }}>元に戻す</button>}
+          <button type="button" className="icon" aria-label="お知らせを閉じる" onClick={() => setTrained(null)}><Icon name="close" /></button>
         </div>
       )}
 
@@ -396,6 +413,8 @@ export default function App() {
             {selectedIdx >= 0 && ((row, i) => (
               <EntryCard
                 key={row.entry.id}
+                data={data}
+                onTrained={applyTrained}
                 row={row}
                 gain={gains.get(row.entry.id)}
                 familyNames={[...new Set(computed.rows.filter((o) => o.entry.id !== row.entry.id && candyFamily(o.entry.pokemon) === candyFamily(row.entry.pokemon)).map((o) => o.pokemon?.name ?? ''))]}
