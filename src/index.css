@@ -613,9 +613,33 @@ input[type='checkbox'] { accent-color: var(--brand); }
 /* 入れ替え比較 */
 .swap { max-width: 640px; }
 .swap-gap { margin-top: 12px; }
-.swap-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.swap-two { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
+.swap-arrow { color: var(--muted); }
 .swap-mates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-.swap-mates .moon-badge { display: grid; place-items: center; }
+.swap-slots > .num-label { margin-top: 10px; }
+.swap-slot { justify-content: center; background: var(--cell); padding: 8px 2px; }
+.swap-slot:not(.on):hover { background: var(--cell); }
+.swap-slot .t-role { font-size: .75rem; color: var(--muted); margin-bottom: 3px; }
+.swap-slot.empty .t-name { color: var(--brand); }
+.swap-plus { display: grid; place-items: center; width: 44px; height: 44px; border: 2px dashed var(--field-line); border-radius: 50%; color: var(--brand); }
+.swap-two .swap-plus { width: 56px; height: 56px; }
+.swap-slots.compact { display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(0, 4fr); gap: 8px; }
+.compact .swap-slot { padding: 5px 0; }
+.compact .swap-slot .t-role { display: none; }
+.compact .swap-slot .t-name { max-width: 100%; overflow: hidden; font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; }
+.compact .swap-plus { width: 34px; height: 34px; }
+.compact .swap-mates { gap: 2px; }
+:root:has(.swap-dialog[open]) { overflow: hidden; }
+.swap-dialog { width: 100%; max-width: 640px; height: 88dvh; max-height: none; margin: auto auto 0; padding: 0; border: 0; border-radius: 20px 20px 0 0; background: var(--card); color: var(--ink); }
+.swap-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.swap-sheet { display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 12px 12px 0; }
+.swap-sheet-head { display: flex; align-items: center; gap: 8px; }
+.swap-sheet-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 1rem; }
+.swap-sheet-head .btn { margin: 0; }
+.swap-sheet .picker { margin: 0; }
+.swap-choices { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+.swap-choices .iv-box { margin-top: 0; }
+@media (min-width: 1000px) { .swap-dialog { height: 80dvh; margin: auto; border-radius: 20px; } }
 .swap summary { font-size: .85rem; color: var(--brand-2); cursor: pointer; }
 .swap details .settings { margin: 10px 0 6px; grid-template-columns: minmax(0, 1fr); }
 .swap-rows { list-style: none; margin: 0; padding: 0; }

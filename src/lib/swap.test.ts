@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { defaultExpectSettings, defaultSwapPlan, newIvEntry, type ExpectSettings } from '../model';
 import type { PokemonType } from '../data/types';
 import { buildIv, strengthOf, targetIv } from './expect';
-import { compareSwap, swapMembers, teamTotal } from './swap';
+import { compareSwap, planOf, putSlot, slotsOf, swapMembers, teamTotal } from './swap';
 
 const s = (favoriteType: PokemonType[]): ExpectSettings => ({ ...defaultExpectSettings(), favoriteType });
 const none = s(['water', 'fire', 'ice']);
@@ -32,6 +32,27 @@ describe('実際の仲間できのみバーストを計算する', () => {
   });
   test('ラティアスがいると、さらに増える', () => {
     expect(skillOf('Latios', ['Latias'])).toBeCloseTo((29 + 6 + 2) * berry('dragon'));
+  });
+});
+
+describe('枠にポケモンを入れる', () => {
+  const e = null;
+  test('空き枠に入れる。いっしょに使う子は前に詰める', () => {
+    expect(putSlot([e, e, e, e, e, e], 0, 'a')).toEqual(['a', e, e, e, e, e]);
+    expect(putSlot(['a', 'b', 'c', e, e, e], 5, 'd')).toEqual(['a', 'b', 'c', 'd', e, e]);
+  });
+  test('別の枠にいる子を選ぶと入れ替わり、同じ子が2か所に入らない', () => {
+    expect(putSlot(['a', 'b', 'c', e, e, e], 0, 'c')).toEqual(['c', 'b', 'a', e, e, e]);
+    expect(putSlot(['a', e, 'c', 'd', e, e], 1, 'c')).toEqual(['a', 'c', 'd', e, e, e]);
+  });
+  test('同じ枠の子をもう一度選ぶ、または空を入れると外れる', () => {
+    expect(putSlot(['a', 'b', 'c', 'd', e, e], 2, 'c')).toEqual(['a', 'b', 'd', e, e, e]);
+    expect(putSlot(['a', 'b', e, e, e, e], 1, null)).toEqual(['a', e, e, e, e, e]);
+  });
+  test('保存する形と行き来できる', () => {
+    const box = [sceptile, latios, ...mates];
+    const slots = [sceptile.id, null, mates[0].id, mates[1].id, null, null];
+    expect(slotsOf(swapMembers(box, { ...defaultSwapPlan(), ...planOf(slots) }))).toEqual(slots);
   });
 });
 
