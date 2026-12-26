@@ -19,6 +19,7 @@ let lastTall = false;
 /**
  * 選んだポケモンの詳細。PCでは右側の列、スマホでは下から出るシートになる。
  * スマホでは選ぶと広く開き、つまみを押すか下へスワイプすると低くなってリストが見える。
+ * シートの外を触ると閉じる（下のタブだけはそのまま切り替わる）。別のポケモンへは前後ボタンで移る。
  */
 export function DetailPanel({ open, active, label, hint, items, currentId, onSelect, startTall = false, children }: Props) {
   const [tall, setTall] = useState(startTall || lastTall);
@@ -63,6 +64,8 @@ export function DetailPanel({ open, active, label, hint, items, currentId, onSel
   };
 
   return (
+    <>
+    {open && active && <div className="sheet-backdrop" aria-hidden="true" onClick={() => onSelect(null)} />}
     <aside ref={panelRef} className={'col-detail' + (open ? ' open' : '') + (active ? ' active' : '') + (tall ? ' tall' : '')} aria-label={label}>
       {open ? (
         <>
@@ -80,6 +83,7 @@ export function DetailPanel({ open, active, label, hint, items, currentId, onSel
         </>
       ) : <p className="muted box-hint">{hint}</p>}
     </aside>
+    </>
   );
 }
 
