@@ -9,12 +9,14 @@ interface Props {
   /** 空欄を許可する（null になる） */
   allowEmpty?: boolean;
   placeholder?: string;
+  /** 空欄のとき、上下ボタンを始める値（省略時は min） */
+  from?: number;
   label?: string;
   className?: string;
 }
 
 /** 手入力＋上下ボタンの数値入力 */
-export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, allowEmpty, placeholder, label, className }: Props) {
+export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, allowEmpty, placeholder, from = min, label, className }: Props) {
   const [text, setText] = useState(value == null ? '' : String(value));
   useEffect(() => {
     setText(value == null ? '' : String(value));
@@ -33,7 +35,7 @@ export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, 
     setText(String(n));
   };
   const bump = (d: number) => {
-    const cur = value ?? min;
+    const cur = value ?? from;
     onChange(clamp(cur + d));
   };
 

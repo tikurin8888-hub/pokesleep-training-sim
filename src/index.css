@@ -822,3 +822,14 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .boost-limit h3 { font-size: .9rem; margin: 0 0 6px; }
 .boost-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 420px; }
 .boost-sum { margin: 8px 0 4px; font-size: .9rem; }
+
+/* ---- 来週の備蓄 */
+.cook-mode { padding: 10px 12px 0; }
+.cook-mode .seg { max-width: 640px; }
+.ing-list.prep-free { display: flex; justify-content: flex-start; margin-top: 4px; }
+.prep-rows, .prep-now { list-style: none; margin: 4px 0 0; padding: 0; font-size: .85rem; }
+.prep-rows li { display: grid; grid-template-columns: minmax(0, 1fr) 52px 76px 60px; align-items: center; gap: 8px; padding: 6px 0; }
+.prep-rows li + li, .prep-now li + li { border-top: 1px solid var(--line); }
+.prep-rows b, .prep-rows small, .prep-now b { font-family: var(--num-font); text-align: right; }
+.prep-now li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+@media (min-width: 900px) { .cook-mode { max-width: 1200px; margin: 0 auto; padding: 14px 24px 0; } }

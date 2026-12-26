@@ -4,7 +4,7 @@ import { fmt } from '../lib/compute';
 import type { Evaluation } from '../lib/select';
 import { GRADE, ROLE_JA } from './Judge';
 
-const SEED_LABEL: Record<SeedAdvice['verdict'], string> = { use: '使う価値あり', maybe: '候補', wait: 'まだ待つ', hold: '温存', none: '使えない' };
+export const SEED_LABEL: Record<SeedAdvice['verdict'], string> = { use: '使う価値あり', maybe: '候補', wait: 'まだ待つ', hold: '温存', none: '使えない' };
 export const MINT_LABEL: Record<MintAdvice['verdict'], string> = { use: '使う価値あり', maybe: '候補', hold: '温存', none: '必要なし' };
 
 const short = (key: string) => SUBSKILL_SHORT[key] ?? key;
@@ -16,7 +16,7 @@ const poorReason = (c: Change) => (Math.max(c.role, c.total) < MIN_GAIN
   ? '使っても伸びはわずかです。'
   : '使っても「続行」のままです。先にもっと良い子を探すほうが得です。');
 
-function seedText({ verdict, now, later }: SeedAdvice, currentLv: number): string {
+export function seedText({ verdict, now, later }: SeedAdvice, currentLv: number): string {
   const good = (o: SeedOption) => o.fit !== 'poor';
   const next = later[0];
   if (verdict === 'none') return '上げられるサブスキルがありません。';
@@ -64,6 +64,14 @@ export function Row({ label, sub, c, role, saved }: { saved?: Saved; label: stri
   );
 }
 
+export function SeedRows({ options, currentLv, role }: { options: SeedOption[]; currentLv: number; role: string }) {
+  return (
+    <ul className="item-changes">
+      {options.map((o) => <Row key={o.slot} label={`${short(o.from)} → ${short(o.to)}`} sub={o.openLv > currentLv ? `Lv${o.openLv}で開く` : undefined} c={o} role={role} />)}
+    </ul>
+  );
+}
+
 /** サブスキルのたね・まっしろミントを、この個体に使うかの助言 */
 export function ItemAdvice({ advice: { seed, mint }, specialty, currentLv }: {
   advice: { seed: SeedAdvice; mint: MintAdvice }; specialty: Evaluation['specialty']; currentLv: number;
@@ -76,11 +84,7 @@ export function ItemAdvice({ advice: { seed, mint }, specialty, currentLv }: {
       <div className="item-advice">
         <div className="item-advice-head">サブスキルのたね <b className={'v-' + seed.verdict}>{SEED_LABEL[seed.verdict]}</b></div>
         <p>{seedText(seed, currentLv)}</p>
-        {options.length > 0 && (
-          <ul className="item-changes">
-            {options.map((o) => <Row key={o.slot} label={`${short(o.from)} → ${short(o.to)}`} sub={o.openLv > currentLv ? `Lv${o.openLv}で開く` : undefined} c={o} role={role} />)}
-          </ul>
-        )}
+        {options.length > 0 && <SeedRows options={options} currentLv={currentLv} role={role} />}
         {options.some((o) => o.to === 'Skill Level Up M') && <p className="note">スキルLvは、メインスキルのたねでも上げられます。</p>}
       </div>
       <div className="item-advice">
