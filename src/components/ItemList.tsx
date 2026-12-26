@@ -1,7 +1,7 @@
 import { useMemo, useRef, type ReactNode } from 'react';
 import type { IvEntry, SelectSettings } from '../model';
 import { NATURE_LIST, jaName, pokemonInfo } from '../lib/expect';
-import { adviseMintOnly, adviseSeedOnly, compareMint, compareSeed, isMintCandidate, isSeedCandidate, type MintAdvice, type MintCandidate, type SeedAdvice } from '../lib/items';
+import { adviseMintOnly, adviseSeedOnly, compareMint, compareSeed, isMintCandidate, isSeedCandidate, seedWaitLv, type MintAdvice, type MintCandidate, type SeedAdvice } from '../lib/items';
 import type { Evaluation } from '../lib/select';
 import { revealTile } from './DetailPanel';
 import { MINT_LABEL, Row, SEED_LABEL, SeedRows, mintText, seedText } from './ItemAdvice';
@@ -17,8 +17,8 @@ interface Candidate<T> { entry: IvEntry; specialty: Evaluation['specialty']; adv
 export interface Candidates {
   seeds: Candidate<SeedAdvice>[];
   mints: Candidate<MintCandidate>[];
-  /** たねの本命がまだ開いていない匹数 */
-  seedWait: number;
+  /** 育てて本命のサブスキルが開けば、たねを使う価値がある子 */
+  waits: Candidate<SeedAdvice>[];
 }
 
 /** ボックスの中で、サブスキルのたね・まっしろミントを使う価値がある個体。おすすめ順 */
@@ -26,7 +26,7 @@ export function useItemCandidates(rows: BoxRow[], sel: SelectSettings): Candidat
   // 判定は1匹ずつ終わるので、計算済みの個体は使い回す
   const cache = useRef(new WeakMap<Done, { sel: SelectSettings; seed: SeedAdvice; mint: MintAdvice }>());
   return useMemo(() => {
-    const out: Candidates = { seeds: [], mints: [], seedWait: 0 };
+    const out: Candidates = { seeds: [], mints: [], waits: [] };
     for (const { entry, done, ev } of rows) {
       if (!done?.heavy || !ev) continue;
       let hit = cache.current.get(done);
@@ -37,10 +37,11 @@ export function useItemCandidates(rows: BoxRow[], sel: SelectSettings): Candidat
       }
       const { seed, mint } = hit;
       if (isSeedCandidate(seed)) out.seeds.push({ entry, specialty: ev.specialty, advice: seed });
-      if (seed.verdict === 'wait') out.seedWait++;
+      if (seed.verdict === 'wait') out.waits.push({ entry, specialty: ev.specialty, advice: seed });
       if (isMintCandidate(mint)) out.mints.push({ entry, specialty: ev.specialty, advice: mint });
     }
     out.seeds.sort((a, b) => compareSeed(a.advice, b.advice));
+    out.waits.sort((a, b) => compareSeed(a.advice, b.advice));
     out.mints.sort((a, b) => compareMint(a.advice, b.advice));
     return out;
   }, [rows, sel]);
@@ -71,6 +72,15 @@ export function ItemList({ items, item, onItem, boxCount, waiting, currentId, on
       </li>
     );
   };
+  const seedRow = ({ entry: e, specialty, advice }: Candidate<SeedAdvice>, i: number) => {
+    const lv = seedWaitLv(advice);
+    return row(e, i, <SubTags subSkills={e.subSkills} lv={e.currentLv} />, advice.verdict, lv === null ? SEED_LABEL[advice.verdict] : `Lv${lv}で使える`, (
+      <>
+        <p>{seedText(advice, e.currentLv)}</p>
+        <SeedRows seed={advice} currentLv={e.currentLv} role={ROLE_JA[specialty]} />
+      </>
+    ));
+  };
   return (
     <>
       <div className="seg small team-mode">
@@ -82,16 +92,10 @@ export function ItemList({ items, item, onItem, boxCount, waiting, currentId, on
           : boxCount === 0 ? 'ボックスにポケモンを登録すると、ここに候補が出ます。'
             : count === 0 ? `ボックスの${boxCount}匹に、今${name}を使うほどの子はいません。`
               : `ボックスの${boxCount}匹のうち${count}匹が候補です。${seed ? '伸びは、はずれも入れた見込みの大きい順です。' : '一度使うと元の性格には戻せません。'}`}
-        {waiting === 0 && seed && items.seedWait > 0 && `ほかに${items.seedWait}匹は、本命のサブスキルが開くまで待つ子です。`}
       </p>
       <ol className="rank-list">
         {seed
-          ? items.seeds.map(({ entry: e, specialty, advice }, i) => row(e, i, <SubTags subSkills={e.subSkills} lv={e.currentLv} />, advice.verdict, SEED_LABEL[advice.verdict], (
-            <>
-              <p>{seedText(advice, e.currentLv)}</p>
-              <SeedRows seed={advice} currentLv={e.currentLv} role={ROLE_JA[specialty]} />
-            </>
-          )))
+          ? items.seeds.map(seedRow)
           : items.mints.map(({ entry: e, specialty, advice }, i) => row(e, i, <small className="muted">{NATURE_LABEL[e.nature] ?? e.nature}</small>, advice.verdict, advice.forCandy ? 'アメ節約' : MINT_LABEL[advice.verdict], (
             <>
               <p>{mintText(advice, ROLE_JA[specialty])}</p>
@@ -99,6 +103,13 @@ export function ItemList({ items, item, onItem, boxCount, waiting, currentId, on
             </>
           )))}
       </ol>
+      {seed && items.waits.length > 0 && (
+        <>
+          <h3 className="wait-head">育てると使える子 <small>{items.waits.length}匹</small></h3>
+          <p className="note rank-note">本命のサブスキルが開けば、使う価値がある子です。開いたときの伸びの見込みが大きい順です。</p>
+          <ol className="rank-list">{items.waits.map(seedRow)}</ol>
+        </>
+      )}
     </>
   );
 }

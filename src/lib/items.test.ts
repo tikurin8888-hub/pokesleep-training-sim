@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { defaultExpectSettings, defaultSelectSettings, newIvEntry, type IvEntry } from '../model';
-import { adviseItems, applySeed, compareMint, compareSeed, isMintCandidate, isSeedCandidate, seedGain, seedSlots } from './items';
+import { adviseItems, applySeed, compareMint, compareSeed, isMintCandidate, isSeedCandidate, seedGain, seedSlots, seedWaitLv } from './items';
 import { heavySteps } from './select';
 
 const mk = (pokemon: string, currentLv: number, nature: string, subs: string[], x: Partial<IvEntry> = {}) =>
@@ -64,6 +64,15 @@ describe('たね候補の一覧', () => {
     // はずれ（所持数アップ）も入れた平均なので、確実に上がる子より見込みは小さい
     const hit = list[1].now.find((o) => o.from === 'Ingredient Finder S')!;
     expect(seedGain(list[1])).toBeLessThan(Math.max(hit.role, hit.total));
+  });
+  test('まだ待つ子は、本命が開くLvと、そのときの見込みの伸びを出す', () => {
+    // 本命（食材S）はLv25。Lv25で確実に上がる子は、先に所持数Sも開いている子より見込みが大きい
+    const sure = run(mk('Venusaur', 18, 'Quiet', ['Berry Finding S', 'Ingredient Finder S', 'Inventory Up L'])).seed;
+    const mixed = run(mk('Venusaur', 18, 'Quiet', ['Inventory Up S', 'Ingredient Finder S', 'Helping Speed M'])).seed;
+    expect([sure, mixed].map((a) => [a.verdict, seedWaitLv(a)])).toEqual([['wait', 25], ['wait', 25]]);
+    expect([mixed, sure].sort(compareSeed)).toEqual([sure, mixed]);
+    expect(seedGain(mixed)).toBeGreaterThan(0);
+    expect(seedWaitLv(run(mk('Venusaur', 25, 'Quiet', ['Berry Finding S', 'Ingredient Finder S', 'Inventory Up L'])).seed)).toBeNull();
   });
 });
 

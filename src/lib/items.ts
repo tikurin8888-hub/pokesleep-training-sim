@@ -128,9 +128,16 @@ export const adviseSeedOnly = (e: IvEntry, h: HeavyResult, s: ExpectSettings, se
 
 export const isSeedCandidate = (a: SeedAdvice) => a.verdict === 'use' || a.verdict === 'maybe';
 
-/** 今たねを使ったときの、見込みの伸び(%)。どれが上がるかはランダムなので、はずれも入れて平均する */
-export const seedGain = (a: SeedAdvice) =>
-  (a.now.length > 0 ? a.now.reduce((t, o) => t + (o.fit === 'poor' ? 0 : Math.max(o.role, o.total)), 0) / a.now.length : 0);
+/** まだ待つ子が、たねを使えるようになるLv（本命が開くLv） */
+export const seedWaitLv = (a: SeedAdvice): number | null =>
+  (a.verdict === 'wait' ? a.later.find((o) => o.fit !== 'poor')?.openLv ?? null : null);
+
+/** たねを使ったときの、見込みの伸び(%)。まだ待つ子は本命が開いたとき。どれが上がるかはランダムなので、はずれも入れて平均する */
+export function seedGain(a: SeedAdvice): number {
+  const lv = seedWaitLv(a);
+  const pool = lv === null ? a.now : [...a.now, ...a.later.filter((o) => o.openLv <= lv)];
+  return pool.length > 0 ? pool.reduce((t, o) => t + (o.fit === 'poor' ? 0 : Math.max(o.role, o.total)), 0) / pool.length : 0;
+}
 
 /** 候補の並び: 使う価値あり→候補。同じなら見込みの伸びが大きい順 */
 export const compareSeed = (a: SeedAdvice, b: SeedAdvice) =>
