@@ -23,6 +23,8 @@
   --num-font: 'Barlow', 'Zen Kaku Gothic New', 'Hiragino Sans', sans-serif;
   --nav-h: calc(58px + env(safe-area-inset-bottom));
   --sheet-h: 42dvh;
+  /* 広く開いたシートの高さ。見出しと表示切替(100px)の下に、アイコン1行分(140px)のリストを残す */
+  --tall-h: max(var(--sheet-h), calc(100dvh - var(--nav-h) - 240px));
   font-family: 'Zen Kaku Gothic New', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif;
   color: var(--ink);
   background: var(--bg);
@@ -718,6 +720,7 @@ input[type='checkbox'] { accent-color: var(--brand); }
   }
   .app { padding-bottom: calc(var(--nav-h) + 24px); }
   .app:has(.col-detail.open.active) { padding-bottom: calc(var(--nav-h) + var(--sheet-h) + 16px); }
+  .app:has(.col-detail.tall.open.active) { padding-bottom: calc(var(--nav-h) + var(--tall-h) + 16px); }
   /* 下のタブに隠れない位置で止める */
   .import-go { bottom: var(--nav-h); }
   .views { position: sticky; top: 46px; z-index: 10; background: var(--bg); padding: 4px 14px 6px; }
@@ -743,7 +746,7 @@ input[type='checkbox'] { accent-color: var(--brand); }
   .result-tools .seg button { padding: 2px 3px; font-size: .75rem; letter-spacing: -.05em; flex: 1 1 auto; white-space: nowrap; }
   .picker input { height: 42px; }
   .iv-box { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 2px; }
-  .iv-tile, .mint-row { scroll-margin: 104px 0 calc(var(--nav-h) + var(--sheet-h) + 8px); }
+  .iv-tile, .mint-row { scroll-margin: 104px 0 calc(var(--nav-h) + var(--tall-h) + 4px); }
   /* シートの外を触ったら閉じるための透明な面。広く開くと外は見出しと表示切替しか残らないので、そこも覆う。下のタブはそのまま押せる */
   .sheet-backdrop { display: block; position: fixed; z-index: 21; inset: 0 0 var(--nav-h); }
   .col-detail { display: none; }
@@ -752,7 +755,7 @@ input[type='checkbox'] { accent-color: var(--brand); }
     position: fixed; z-index: 22; left: 0; right: 0; bottom: var(--nav-h); max-width: 640px; margin: 0 auto; display: flex; flex-direction: column;
     max-height: var(--sheet-h); background: var(--card); border-radius: 20px 20px 0 0; box-shadow: 0 -10px 24px rgba(0, 0, 0, .45);
   }
-  .col-detail.active.open.tall { max-height: calc(100dvh - var(--nav-h) - 100px); }
+  .col-detail.active.open.tall { max-height: var(--tall-h); }
   .sheet-bar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr); align-items: stretch; height: 44px; padding: 0 6px; }
   .sheet-bar .step { display: flex; align-items: center; gap: 2px; min-width: 0; border: 0; background: none; color: var(--muted); font-size: .8rem; }
   .sheet-bar .step.next { justify-content: flex-end; }
