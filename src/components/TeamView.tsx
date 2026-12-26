@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { AppData, BestPlan, ExpectSettings, IvEntry, SwapPlan } from '../model';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ivSnapshot, type AppData, type BestPlan, type ExpectSettings, type IvEntry, type SwapPlan } from '../model';
 import type { PokemonType } from '../data/types';
 import { favoriteBerries, isSkillConvertible, jaName, pokemonInfo } from '../lib/expect';
 import { PARTY_SIZE } from '../lib/party';
 import { dailyNeeds, searchBestTeam, type BestTeam } from '../lib/team';
+import { getResult, hash, setResult } from '../lib/results';
 import { DISHES } from '../data/recipes';
 import { INGREDIENT_JA, INGREDIENT_SHORT } from '../data/expectLabels';
 import { DishTiles, Ing, toggled } from './DishTiles';
@@ -18,6 +19,8 @@ interface Props {
   box: IvEntry[];
   update: (fn: (d: AppData) => AppData) => void;
   setS: (p: Partial<ExpectSettings>) => void;
+  /** スマホで「編成」を開いているか（PCでは、いつも横に出ている） */
+  active: boolean;
 }
 
 /** 編成: 今週のおすすめと、2匹の入れ替え比較 */
@@ -37,11 +40,17 @@ export function TeamView(props: Props) {
   );
 }
 
+/** 一覧の横に編成も出る幅（index.css と同じ） */
+const WIDE = '(min-width: 1000px)';
+const watchWide = (cb: () => void) => { const m = window.matchMedia(WIDE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); };
+
+interface Found { key: string; team: BestTeam | null; failed?: boolean }
+
 const HEAL_SKILL = /^(Energy for Everyone|Energizing Cheer|Charge Energy)/;
 const optionText = (e: IvEntry) => `${jaName(e.pokemon)} Lv${e.currentLv}${e.memo ? `・${e.memo}` : ''}`;
 
 /** 好きなきのみと作る料理を選ぶと、食材がそろう中で1日のエナジーが一番高い5匹をボックスから出す */
-function BestView({ data, box, update, setS, onCompare }: Props & { onCompare: (p: Partial<SwapPlan>) => void }) {
+function BestView({ data, box, update, setS, active, onCompare }: Props & { onCompare: (p: Partial<SwapPlan>) => void }) {
   const s = data.expect;
   const plan = data.best;
   const set = (p: Partial<BestPlan>) => update((d) => ({ ...d, best: { ...d.best, ...p } }));
@@ -53,11 +62,19 @@ function BestView({ data, box, update, setS, onCompare }: Props & { onCompare: (
   const needs = useMemo(() => (plan.cook ? dailyNeeds(dishes) : []), [plan.cook, dishes]);
   const noDish = plan.cook && dishes.length === 0;
 
-  const input = useMemo(() => ({ box, plan, s, needs }), [box, plan, s, needs]);
-  const [done, setDone] = useState<{ input: typeof input; team: BestTeam | null; failed?: boolean } | null>(null);
+  // 中身が同じなら、前に探した編成をそのまま出す
+  const key = useMemo(() => 'team|' + hash(JSON.stringify([box.map((e) => [e.id, ivSnapshot(e)]), plan, { ...s, sortBy: '', sortLevel: '' }, needs])), [box, plan, s, needs]);
+  const wide = useSyncExternalStore(watchWide, () => window.matchMedia(WIDE).matches);
+  const shown = active || wide;
+  const live = useRef({ box, plan, s, needs });
+  live.current = { box, plan, s, needs };
+  const [done, setDone] = useState<Found | null>(null);
+  const found = getResult<Found>(key) ?? done;
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => {
-    if (noDish) return;
+    if (noDish || getResult(key) || !shown) return;
+    const input = live.current;
+    const finish = (team: BestTeam | null) => { const next = { key, team }; setResult(key, next); setDone(next); };
     // 計算が長くても操作できるように、少しずつ進める
     const run = searchBestTeam(input.box, { ...input.plan, fixed: input.plan.fixed.filter((id) => input.box.some((e) => e.id === id)) }, input.s, input.needs);
     let t = window.setTimeout(function step() {
@@ -65,18 +82,18 @@ function BestView({ data, box, update, setS, onCompare }: Props & { onCompare: (
         const until = performance.now() + 30;
         for (;;) {
           const r = run.next();
-          if (r.done) { setDone({ input, team: r.value }); return; }
+          if (r.done) { finish(r.value); return; }
           if (performance.now() > until) break;
         }
-      } catch { setDone({ input, team: null, failed: true }); return; }
+      } catch { setDone({ key, team: null, failed: true }); return; }
       t = window.setTimeout(step, 0);
     }, 200);
     return () => window.clearTimeout(t);
-  }, [input, noDish]);
-  const busy = done?.input !== input;
+  }, [key, noDish, shown]);
+  const busy = found?.key !== key;
   const [openDishes, setOpenDishes] = useState(noDish);
   const toggleDish = (key: string) => update((d) => ({ ...d, cook: { ...d.cook, dishes: toggled(d.cook.dishes, key) } }));
-  const team = done?.team ?? null;
+  const team = found?.team ?? null;
 
   const favs = favoriteBerries(s);
   const lvOf = (e: IvEntry) => (plan.level === 'target' ? e.targetLv : e.currentLv);
@@ -129,8 +146,8 @@ function BestView({ data, box, update, setS, onCompare }: Props & { onCompare: (
       </div>
 
       {noDish ? <p className="muted box-hint">上で作る料理を選ぶと、食材がそろう5匹がここに出ます。</p>
-        : !done || (busy && !team) ? <p className="muted box-hint">計算中…</p>
-        : !team ? <p className="warn box-hint">{done.failed ? 'データが足りず計算できません。' : '候補の子がいません。「使わない」にした子を戻してください。'}</p>
+        : !found || (busy && !team) ? <p className="muted box-hint">計算中…</p>
+        : !team ? <p className="warn box-hint">{found.failed ? 'データが足りず計算できません。' : '候補の子がいません。「使わない」にした子を戻してください。'}</p>
         : (
           <div className={busy ? 'trial-busy' : ''}>
             <div className="card cook-phase">

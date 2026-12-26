@@ -16,12 +16,15 @@ import { NumberInput } from './components/NumberInput';
 import { PokemonPicker } from './components/PokemonPicker';
 import { SummaryTable } from './components/SummaryTable';
 import { MAX_LEVEL, METHOD_INFO } from './lib/calc';
+import { loadResults } from './lib/results';
 import { saveNodeAsPng } from './lib/saveImage';
 import { gainText, useGains } from './lib/useGains';
 
 
-const PickTab = lazy(() => import('./components/PickTab').then((m) => ({ default: m.PickTab })));
-const BoxTab = lazy(() => import('./components/BoxTab').then((m) => ({ default: m.BoxTab })));
+// 覚えてある判定をコードと同時に読み込み、最初の表示から判定を出す
+const results = loadResults();
+const PickTab = lazy(async () => { const m = await import('./components/PickTab'); await results; return { default: m.PickTab }; });
+const BoxTab = lazy(async () => { const m = await import('./components/BoxTab'); await results; return { default: m.BoxTab }; });
 const CookTab = lazy(() => import('./components/CookTab').then((m) => ({ default: m.CookTab })));
 const NextView = lazy(() => import('./components/NextView').then((m) => ({ default: m.NextView })));
 const SettingsTab = lazy(() => import('./components/SettingsTab').then((m) => ({ default: m.SettingsTab })));

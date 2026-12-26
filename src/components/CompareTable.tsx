@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { ExpectSettings } from '../model';
 import { TYPE_COLOR, TYPE_LABEL, type PokemonType } from '../data/types';
 import { NATURE_LIST, RIBBON_LABELS, type IvResult } from '../lib/expect';
@@ -23,7 +24,8 @@ function IvDetail({ r }: { r: IvResult }) {
 
 interface TableProps { rows: IvResult[]; s: ExpectSettings; fieldName: string; favs: PokemonType[] }
 
-export function CompareTable({ ref, rows, s, fieldName, favs }: TableProps & { ref: React.Ref<HTMLDivElement> }) {
+/** 行が多いので、判定の計算が進むたびには描き直さない */
+export const CompareTable = memo(function CompareTable({ ref, rows, s, fieldName, favs }: TableProps & { ref: React.Ref<HTMLDivElement> }) {
   return (
     <div className="summary" ref={ref}>
       <div className="summary-title">
@@ -71,4 +73,4 @@ export function CompareTable({ ref, rows, s, fieldName, favs }: TableProps & { r
       </div>
     </div>
   );
-}
+});

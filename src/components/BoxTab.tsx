@@ -4,9 +4,11 @@ import { boxOf, ivSnapshot, newIvEntry, syncEntriesFromIv, type Act, type AppDat
 import { POKEMON } from '../data/pokemon';
 import { defaultEvolutionTarget, getPokemon } from '../data/evolution';
 import { TYPE_COLOR } from '../data/types';
-import { FIELDS, computeIv, defaultSkillLevel, favoriteBerries, jaName, pokemonInfo, sortValue } from '../lib/expect';
+import { FIELDS, defaultSkillLevel, favoriteBerries, jaName, pokemonInfo, sortValue } from '../lib/expect';
 import { lookalikes } from '../lib/rank';
-import { evaluate, gradeRank, type Grade } from '../lib/select';
+import { ivResultOf, judgeKey, settingsKey } from '../lib/judge';
+import { gradeRank, type Grade } from '../lib/select';
+import { useJudged } from '../lib/useJudged';
 import { sendIvToTraining, type ExpMode } from '../lib/compute';
 import { saveNodeAsPng } from '../lib/saveImage';
 import { AddRow } from './AddRow';
@@ -15,7 +17,7 @@ import { DetailPanel, revealTile } from './DetailPanel';
 import { Icon } from './Icon';
 import { IvSheet } from './IvSheet';
 import { ItemList, useItemCandidates, type Item } from './ItemList';
-import { GRADE, TileScore, fPct, fTop, godOf, useHeavy } from './Judge';
+import { GRADE, TileScore, fPct, fTop, godOf } from './Judge';
 import { Moon } from './Moon';
 import { SubTags } from './SubTags';
 import { TeamView } from './TeamView';
@@ -58,15 +60,14 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }:
 
   const box = useMemo(() => boxOf(data.ivEntries), [data.ivEntries]);
   const alike = useMemo(() => lookalikes(box), [box]);
-  const results = useMemo(() => box.map((e) => computeIv(e, s)), [box, s]);
-  const heavy = useHeavy(box, s);
+  const settings = useMemo(() => settingsKey(s, sel), [s, sel]);
+  const results = useMemo(() => box.map((e) => ivResultOf(e, judgeKey(e, settings), s)), [box, s, settings]);
+  const judged = useJudged(box, s, sel);
   const rows = useMemo(() => {
     const list = results.map((result) => {
       const { entry } = result;
-      const d = heavy.get(entry.id);
-      const fresh = d && d.entry === entry && d.expect === s;
-      // 直した直後は前の判定を残しておく（計算し直すあいだに並び順や表示が飛ばないように）
-      return { entry, result, done: d, fresh: !!fresh, failed: !!fresh && !d.heavy, ev: d?.heavy ? evaluate(entry, d.heavy, sel) : null };
+      const state = judged.get(entry.id)!;
+      return { entry, result, ...state, ev: state.judged?.ev ?? null };
     });
     // Lv順はゲームのボックスと同じ（現在Lvの高い順→図鑑番号順→登録順）。評価順は判定→総合の順位
     list.sort((a, b) => b.entry.currentLv - a.entry.currentLv || dexOf(a.entry.pokemon) - dexOf(b.entry.pokemon));
@@ -75,9 +76,9 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }:
       list.sort((a, b) => rank(a) - rank(b) || (a.ev?.topPct ?? 100) - (b.ev?.topPct ?? 100));
     }
     return list;
-  }, [results, heavy, s, sel]);
+  }, [results, judged, sel.sortBy]);
   const waiting = rows.filter((r) => !r.fresh).length;
-  const items = useItemCandidates(rows, sel);
+  const items = useItemCandidates(rows);
   const [item, setItem] = useState<Item>('seed');
   const inTraining = new Set(data.entries.map((t) => t.fromIv));
 
@@ -86,8 +87,8 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }:
   const select = (id: string | null) => setIv((es) => es.map((e) => ({ ...e, collapsed: e.id !== id })));
 
   const sorted = useMemo(() => {
-    if (s.sortBy === 'none') return results;
-    return [...results].sort((a, b) => sortValue(b, s) - sortValue(a, s));
+    const shown = results.filter((r) => !r.entry.hidden);
+    return s.sortBy === 'none' ? shown : shown.sort((a, b) => sortValue(b, s) - sortValue(a, s));
   }, [results, s]);
 
   const add = (key: string) =>
@@ -113,7 +114,7 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }:
     try { await saveNodeAsPng(tableRef.current, 'pokesleep-iv'); } finally { setSaving(false); }
   };
 
-  const favs = favoriteBerries(s);
+  const favs = useMemo(() => favoriteBerries(s), [s]);
   const fieldName = FIELDS.find((f) => f.index === s.fieldIndex)?.name ?? '';
 
   return (
@@ -203,7 +204,7 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }:
         <div className="col-side">
           <section className={'view-result' + (view === 'swap' ? ' active' : '')}>
             <h2>編成 <small>好きなきのみに合う5匹を探す・入れ替えて比べる</small></h2>
-            <TeamView data={data} box={box} update={update} setS={setS} />
+            <TeamView data={data} box={box} update={update} setS={setS} active={view === 'swap'} />
           </section>
           <section className={'view-result' + (view === 'compare' ? ' active' : '')}>
             <h2>比較リスト</h2>
@@ -239,7 +240,7 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }:
                 </div>
               </div>
             )}
-            <CompareTable ref={tableRef} rows={sorted.filter((r) => !r.entry.hidden)} s={s} fieldName={fieldName} favs={favs} />
+            <CompareTable ref={tableRef} rows={sorted} s={s} fieldName={fieldName} favs={favs} />
           </section>
         </div>
         <DetailPanel open={!!selected} active={view === 'list' || view === 'mint'} label="選んだ個体の詳細" hint="ポケモンを選ぶと、ここに判定・期待値・アメと入力欄が出ます。"
@@ -249,8 +250,7 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }:
               key={selected.entry.id}
               data={data}
               result={selected.result}
-              ev={selected.ev}
-              done={selected.done}
+              judged={selected.judged}
               fresh={selected.fresh}
               failed={selected.failed}
               setSel={setSel}

@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ExpectSettings, IvEntry, PassLine, SelectSettings } from '../model';
+import type { ReactNode } from 'react';
+import type { ExpectSettings, PassLine, SelectSettings } from '../model';
 import { TYPE_LABEL } from '../data/types';
 import { DISH_CATEGORY_JA, type DishCategory } from '../data/recipes';
 import { INGREDIENT_EMOJI, INGREDIENT_JA, SUBSKILL_SHORT } from '../data/expectLabels';
 import { FIELDS, NATURE_LIST, favoriteBerries } from '../lib/expect';
 import {
-  MEALS_PER_DAY, dishFor, dishesFor, heavySteps, lineFor, lineMeals,
-  type Evaluation, type Grade, type HeavyResult, type Ideal, type IngScore,
+  MEALS_PER_DAY, dishFor, dishesFor, lineFor, lineMeals,
+  type Evaluation, type Grade, type Ideal, type IngScore,
 } from '../lib/select';
 import { IngIcon, f0, f1 } from './IvCard';
 import { NumberInput } from './NumberInput';
@@ -26,47 +26,6 @@ export const fPct = (p: number) => `${Math.floor(p + 1e-6)}%`;
 /** 食数は切り捨て（ラインに届いていないのに届いて見えないように） */
 const fMeals = (m: number) => (Math.floor(m * 10 + 1e-6) / 10).toFixed(1);
 const lineText = (l: PassLine) => (l.unit === 'pct' ? `${l.value}%（${f1(lineMeals(l))}食分）` : `${l.value}食分`);
-
-export interface Done { entry: IvEntry; expect: ExpectSettings; heavy: HeavyResult | null }
-
-/** 全個体の重い計算を、画面を止めないよう少しずつ進める */
-export function useHeavy(entries: IvEntry[], expect: ExpectSettings) {
-  const [done, setDone] = useState<Map<string, Done>>(new Map());
-  const doneRef = useRef(done);
-  useEffect(() => {
-    let timer = 0;
-    const queue = entries.filter((e) => {
-      const d = doneRef.current.get(e.id);
-      return !d || d.entry !== e || d.expect !== expect;
-    });
-    let i = 0;
-    let gen: ReturnType<typeof heavySteps> | null = null;
-    const finish = (heavy: HeavyResult | null) => {
-      const next = new Map(doneRef.current);
-      next.set(queue[i].id, { entry: queue[i], expect, heavy });
-      doneRef.current = next;
-      setDone(next);
-      gen = null;
-      i++;
-    };
-    const tick = () => {
-      const until = performance.now() + 16;
-      while (i < queue.length && performance.now() < until) {
-        try {
-          gen ??= heavySteps(queue[i], expect);
-          const r = gen.next();
-          if (r.done) finish(r.value);
-        } catch {
-          finish(null); // 期待値データがないポケモン
-        }
-      }
-      if (i < queue.length) timer = window.setTimeout(tick, 0);
-    };
-    timer = window.setTimeout(tick, 0);
-    return () => window.clearTimeout(timer);
-  }, [entries, expect]);
-  return done;
-}
 
 /** 役割での神個体比（食材得意は主な食材、ほかは得意分野） */
 export const godOf = (ev: Evaluation) => (ev.main && ev.specialty === 'ing' ? ev.main.god : ev.roleGod ?? 0);

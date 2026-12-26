@@ -212,12 +212,12 @@ function matesParam(iv: PokemonIv, mates: PokemonIv[]) {
   };
 }
 
-/** nitoyon の計算結果そのもの。ctx を渡すと、その編成の中にいるときの値になる */
-export function strengthOf(iv: PokemonIv, s: ExpectSettings, ctx?: TeamContext) {
+/** nitoyon の計算条件。ctx を渡すと、その編成の中にいるときの条件になる */
+export function strengthParam(iv: PokemonIv, s: ExpectSettings, ctx?: TeamContext) {
   const sleepScore = Math.max(0, Math.min(100, (s.sleepHours / 8.5) * 100));
   const favorites = favoriteBerries(s).filter(Boolean);
   const team = berryBurstTeamFor(iv, favorites);
-  const param = createStrengthParameter({
+  return createStrengthParameter({
     ...(ctx?.mates ? matesParam(iv, ctx.mates) : team ? { berryBurstTeam: team } : {}),
     period: 24,
     fieldIndex: s.fieldIndex,
@@ -244,8 +244,11 @@ export function strengthOf(iv: PokemonIv, s: ExpectSettings, ctx?: TeamContext) 
     addHelpingBonusEffect: false,
     level: 0,
   });
-  return new PokemonStrength(iv, param).calculate();
 }
+
+/** nitoyon の計算結果そのもの */
+export const strengthOf = (iv: PokemonIv, s: ExpectSettings, ctx?: TeamContext) =>
+  new PokemonStrength(iv, strengthParam(iv, s, ctx)).calculate();
 
 export function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
   const r = strengthOf(iv, s);
