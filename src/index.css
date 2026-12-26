@@ -660,6 +660,7 @@ input[type='checkbox'] { accent-color: var(--brand); }
 /* 画像保存中は端末の標準フォント（埋め込みを省くため） */
 .capturing, .capturing * { font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif !important; }
 
+.sheet-backdrop { display: none; }
 @media (min-width: 1000px) {
   .views, .iv-hero, .sheet-bar, .box-legend, .edit-btn { display: none; }
   /* PCは内訳の下に入力欄も出す */
@@ -743,10 +744,12 @@ input[type='checkbox'] { accent-color: var(--brand); }
   .picker input { height: 42px; }
   .iv-box { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 2px; }
   .iv-tile, .mint-row { scroll-margin: 104px 0 calc(var(--nav-h) + var(--sheet-h) + 8px); }
+  /* シートの外を触ったら閉じるための透明な面。広く開くと外は見出しと表示切替しか残らないので、そこも覆う。下のタブはそのまま押せる */
+  .sheet-backdrop { display: block; position: fixed; z-index: 21; inset: 0 0 var(--nav-h); }
   .col-detail { display: none; }
   .col-detail.active:not(.open) { display: block; }
   .col-detail.active.open {
-    position: fixed; z-index: 15; left: 0; right: 0; bottom: var(--nav-h); max-width: 640px; margin: 0 auto; display: flex; flex-direction: column;
+    position: fixed; z-index: 22; left: 0; right: 0; bottom: var(--nav-h); max-width: 640px; margin: 0 auto; display: flex; flex-direction: column;
     max-height: var(--sheet-h); background: var(--card); border-radius: 20px 20px 0 0; box-shadow: 0 -10px 24px rgba(0, 0, 0, .45);
   }
   .col-detail.active.open.tall { max-height: calc(100dvh - var(--nav-h) - 100px); }
