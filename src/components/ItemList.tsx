@@ -1,18 +1,19 @@
-import { useMemo, useRef, type ReactNode } from 'react';
-import type { IvEntry, SelectSettings } from '../model';
+import { useMemo, type ReactNode } from 'react';
+import type { IvEntry } from '../model';
 import { NATURE_LIST, jaName, pokemonInfo } from '../lib/expect';
-import { adviseMintOnly, adviseSeedOnly, compareMint, compareSeed, isMintCandidate, isSeedCandidate, seedWaitLv, type MintAdvice, type MintCandidate, type SeedAdvice } from '../lib/items';
+import { compareMint, compareSeed, isMintCandidate, isSeedCandidate, seedWaitLv, type MintCandidate, type SeedAdvice } from '../lib/items';
+import type { Judged } from '../lib/judge';
 import type { Evaluation } from '../lib/select';
 import { revealTile } from './DetailPanel';
 import { MINT_LABEL, Row, SEED_LABEL, SeedRows, mintText, seedText } from './ItemAdvice';
-import { ROLE_JA, type Done } from './Judge';
+import { ROLE_JA } from './Judge';
 import { Moon } from './Moon';
 import { SubTags } from './SubTags';
 
 const NATURE_LABEL = Object.fromEntries(NATURE_LIST.map((n) => [n.key, n.label]));
 
 export type Item = 'seed' | 'mint';
-interface BoxRow { entry: IvEntry; done: Done | undefined; ev: Evaluation | null }
+interface BoxRow { entry: IvEntry; judged: Judged | undefined }
 interface Candidate<T> { entry: IvEntry; specialty: Evaluation['specialty']; advice: T }
 export interface Candidates {
   seeds: Candidate<SeedAdvice>[];
@@ -22,29 +23,21 @@ export interface Candidates {
 }
 
 /** ボックスの中で、サブスキルのたね・まっしろミントを使う価値がある個体。おすすめ順 */
-export function useItemCandidates(rows: BoxRow[], sel: SelectSettings): Candidates {
-  // 判定は1匹ずつ終わるので、計算済みの個体は使い回す
-  const cache = useRef(new WeakMap<Done, { sel: SelectSettings; seed: SeedAdvice; mint: MintAdvice }>());
+export function useItemCandidates(rows: BoxRow[]): Candidates {
   return useMemo(() => {
     const out: Candidates = { seeds: [], mints: [], waits: [] };
-    for (const { entry, done, ev } of rows) {
-      if (!done?.heavy || !ev) continue;
-      let hit = cache.current.get(done);
-      if (hit?.sel !== sel) {
-        const args = [done.entry, done.heavy, done.expect, sel] as const;
-        hit = { sel, seed: adviseSeedOnly(...args), mint: adviseMintOnly(...args) };
-        cache.current.set(done, hit);
-      }
-      const { seed, mint } = hit;
-      if (isSeedCandidate(seed)) out.seeds.push({ entry, specialty: ev.specialty, advice: seed });
-      if (seed.verdict === 'wait') out.waits.push({ entry, specialty: ev.specialty, advice: seed });
-      if (isMintCandidate(mint)) out.mints.push({ entry, specialty: ev.specialty, advice: mint });
+    for (const { entry, judged } of rows) {
+      if (!judged) continue;
+      const { seed, mint, ev: { specialty } } = judged;
+      if (isSeedCandidate(seed)) out.seeds.push({ entry, specialty, advice: seed });
+      if (seed.verdict === 'wait') out.waits.push({ entry, specialty, advice: seed });
+      if (isMintCandidate(mint)) out.mints.push({ entry, specialty, advice: mint });
     }
     out.seeds.sort((a, b) => compareSeed(a.advice, b.advice));
     out.waits.sort((a, b) => compareSeed(a.advice, b.advice));
     out.mints.sort((a, b) => compareMint(a.advice, b.advice));
     return out;
-  }, [rows, sel]);
+  }, [rows]);
 }
 
 export function ItemList({ items, item, onItem, boxCount, waiting, currentId, onSelect }: {

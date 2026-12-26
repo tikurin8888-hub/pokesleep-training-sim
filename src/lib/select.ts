@@ -5,9 +5,9 @@ import type { IngredientName } from '../vendor/nitoyon/data/pokemons';
 import Nature from '../vendor/nitoyon/util/Nature';
 import type PokemonIv from '../vendor/nitoyon/util/PokemonIv';
 import type { IngredientType } from '../vendor/nitoyon/util/PokemonIv';
-import SubSkill, { type SubSkillType } from '../vendor/nitoyon/util/SubSkill';
-import SubSkillList from '../vendor/nitoyon/util/SubSkillList';
-import { calcLevel, INGREDIENT_TYPES, SUBSKILL_LEVELS, SUBSKILL_LIST, targetIv, type LevelResult } from './expect';
+import type { SubSkillType } from '../vendor/nitoyon/util/SubSkill';
+import { calcLevel, SUBSKILL_LEVELS, SUBSKILL_LIST, targetIv, type LevelResult } from './expect';
+import { activeSlots, baseSkillLevel, compositions, quickCalc, type Build, type QuickResult } from './quick';
 
 export const MEALS_PER_DAY = 3;
 
@@ -28,30 +28,6 @@ export const lineFor = (ing: string, sel: SelectSettings): PassLine => sel.lines
 /** 合格ラインを食数にそろえる */
 export const lineMeals = (l: PassLine) => (l.unit === 'pct' ? (l.value / 100) * MEALS_PER_DAY : l.value);
 
-// ---------------------------------------------------------------- 個体の組み立て
-
-/** 有効なサブスキルの枠数 */
-const activeSlots = (level: number) => SUBSKILL_LEVELS.filter((lv) => lv <= level).length;
-
-const subList = (names: SubSkillType[]) => {
-  const s = names.map((n) => new SubSkill(n));
-  return new SubSkillList({ lv10: s[0] ?? null, lv25: s[1] ?? null, lv50: s[2] ?? null, lv70: s[3] ?? null, lv80: s[4] ?? null });
-};
-const skillUps = (iv: PokemonIv) => iv.activeSubSkills.reduce((n, s) => n + s.skillLevelUp, 0);
-
-/** サブスキルのスキルLvアップを除いた、種などで上げたぶんまでのスキルLv */
-const baseSkillLevel = (iv: PokemonIv) => Math.max(1, iv.skillLevel - skillUps(iv));
-
-interface Build { nature: string; subSkills: SubSkillType[]; ingredient: IngredientType }
-
-/** 同じポケモン・同じLv・同じリボン・同じだけスキルの種を使った別個体 */
-function variant(iv: PokemonIv, b: Build): PokemonIv {
-  const v = iv.clone({ nature: new Nature(b.nature), subSkills: subList(b.subSkills), ingredient: b.ingredient });
-  return v.clone({ skillLevel: baseSkillLevel(iv) + skillUps(v) });
-}
-
-const compositions = (iv: PokemonIv) => INGREDIENT_TYPES.filter((t) => iv.pokemon.ing3 || !t.includes('C'));
-
 // ---------------------------------------------------------------- 神個体
 
 /** 神個体を探す対象: 食材（名前）・きのみ・スキル回数 */
@@ -62,6 +38,8 @@ export const roleId = (role: Role) => (role.kind === 'ing' ? role.ing : role.kin
 export const roleValue = (r: LevelResult, role: Role): number =>
   role.kind === 'ing' ? r.ingredients.find((x) => x.name === role.ing)?.count ?? 0
     : role.kind === 'berry' ? r.berryEnergy : r.skillCount;
+const quickValue = (r: QuickResult, role: Role): number =>
+  role.kind === 'ing' ? r.counts[r.names.indexOf(role.ing as IngredientName)] ?? 0 : role.kind === 'berry' ? r.berryEnergy : r.skillCount;
 
 const COMMON: SubSkillType[] = ['Helping Speed M', 'Helping Speed S', 'Helping Bonus', 'Energy Recovery Bonus', 'Inventory Up L', 'Inventory Up M'];
 const IDEAL_SUBS: Record<Role['kind'], SubSkillType[]> = {
@@ -86,12 +64,12 @@ function combos<T>(xs: T[], n: number): T[][] {
 export interface Ideal { value: number; nature: string; subSkills: string[]; ingredient: string }
 
 /** 同じポケモン・同じLvで、その役割の値が一番大きくなる個体を探す */
-export function findIdeal(iv: PokemonIv, role: Role, s: ExpectSettings): Ideal {
+export function findIdeal(iv: PokemonIv, role: Role, s: ExpectSettings, calc = quickCalc(iv, s)): Ideal {
   const n = activeSlots(iv.level);
   const natures = IDEAL_NATURES[role.kind];
   let best: Ideal = { value: -1, nature: natures[0], subSkills: [], ingredient: 'AAA' };
   const tryBuild = (b: Build) => {
-    const value = roleValue(calcLevel(variant(iv, b), s), role);
+    const value = quickValue(calc(b), role);
     if (value > best.value) best = { value, ...b };
   };
   // 食材構成はサブスキルとほぼ独立なので、先に決めてからサブスキルと性格を総当たり
@@ -134,44 +112,64 @@ function randomBuild(rand: () => number, hasC: boolean): Build {
   };
 }
 
-/** ランダムな個体の成績。totals・values はどれも大きい順 */
-export interface Pool {
-  totals: number[];
-  /** 役割ごとの数（食材名・berry・skill） */
-  values: Record<string, number[]>;
+/** 比べる相手の個体。どのポケモンでも同じ乱数なので、1回だけ作る */
+const builds = new Map<boolean, Build[]>();
+function randomBuilds(hasC: boolean): Build[] {
+  let list = builds.get(hasC);
+  if (!list) {
+    const rand = rng(20261222);
+    list = Array.from({ length: POOL_SIZE }, () => randomBuild(rand, hasC));
+    builds.set(hasC, list);
+  }
+  return list;
 }
 
-/** ランダムな個体を作って成績を集める。重いので途中で yield して画面を止めない */
-function* randomPool(iv: PokemonIv, s: ExpectSettings): Generator<void, Pool> {
-  const rand = rng(20261222);
+/** ランダムな個体の成績。totals・values はどれも大きい順 */
+export interface Pool {
+  totals: Float64Array;
+  /** 役割ごとの数（食材名と、得意分野の berry か skill） */
+  values: Record<string, Float64Array>;
+}
+
+/** ランダムな個体を作って成績を集める */
+function randomPool(iv: PokemonIv, calc: (b: Build) => QuickResult): Pool {
   const p = iv.pokemon;
-  const roles: Role[] = [{ kind: 'berry' }, { kind: 'skill' }, ...[p.ing1, p.ing2, p.ing3].flatMap((x): Role[] => (x ? [{ kind: 'ing', ing: x.name }] : []))];
-  const totals: number[] = [];
-  const values: Record<string, number[]> = Object.fromEntries(roles.map((r) => [roleId(r), []]));
-  for (let i = 0; i < POOL_SIZE; i++) {
-    const r = calcLevel(variant(iv, randomBuild(rand, !!p.ing3)), s);
-    totals.push(r.total);
-    for (const role of roles) values[roleId(role)].push(roleValue(r, role));
-    if (i % 25 === 24) yield;
-  }
-  const desc = (a: number, b: number) => b - a;
-  Object.values(values).forEach((v) => v.sort(desc));
-  return { totals: totals.sort(desc), values };
+  const specialty = specialtyOf(iv);
+  const roles: Role[] = [...(specialty === 'ing' ? [] : [{ kind: specialty }]), ...[p.ing1, p.ing2, p.ing3].flatMap((x): Role[] => (x ? [{ kind: 'ing', ing: x.name }] : []))];
+  const totals = new Float64Array(POOL_SIZE);
+  const lists = roles.map(() => new Float64Array(POOL_SIZE));
+  randomBuilds(!!p.ing3).forEach((b, i) => {
+    const r = calc(b);
+    totals[i] = r.total;
+    roles.forEach((role, k) => { lists[k][i] = quickValue(r, role); });
+  });
+  const desc = (xs: Float64Array) => xs.sort().reverse();
+  return { totals: desc(totals), values: Object.fromEntries(roles.map((role, k) => [roleId(role), desc(lists[k])])) };
 }
 
 /** 「良い子」とみなす差（今より1割以上） */
 export const BETTER = 1.1;
-/** 今より1割以上良い子が何匹に1匹か。ランダムな個体の中に1匹もいなければ Infinity */
-export function oneIn(sorted: number[], value: number): number {
-  const better = sorted.filter((x) => x > 0 && x >= value * BETTER).length;
+/** 大きい順の列で、先頭から条件に合うものがいくつ続くか */
+function countWhile(sorted: ArrayLike<number>, ok: (x: number) => boolean): number {
+  let lo = 0, hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (ok(sorted[mid])) lo = mid + 1; else hi = mid;
+  }
+  return lo;
+}
+
+/** 今より1割以上良い子が何匹に1匹か。ランダムな個体の中に1匹もいなければ Infinity。sorted は大きい順 */
+export function oneIn(sorted: ArrayLike<number>, value: number): number {
+  const better = countWhile(sorted, (x) => x > 0 && x >= value * BETTER);
   return better > 0 ? sorted.length / better : Infinity;
 }
 
-/** 上位何%か（同じ値は半分ずつ数える） */
-export function topPercent(sorted: number[], value: number): number {
+/** 上位何%か（同じ値は半分ずつ数える）。sorted は大きい順 */
+export function topPercent(sorted: ArrayLike<number>, value: number): number {
   const eps = Math.abs(value) * 1e-9;
-  const above = sorted.filter((x) => x > value + eps).length;
-  const same = sorted.filter((x) => Math.abs(x - value) <= eps).length;
+  const above = countWhile(sorted, (x) => x > value + eps);
+  const same = countWhile(sorted, (x) => x >= value - eps) - above;
   return ((above + same / 2) / sorted.length) * 100;
 }
 
@@ -253,11 +251,10 @@ export function* heavySteps(e: IvEntry, settings: ExpectSettings): Generator<voi
   const specialty = specialtyOf(iv);
   const roles: Role[] = result.ingredients.map((x) => ({ kind: 'ing', ing: x.name }));
   if (specialty !== 'ing') roles.push({ kind: specialty });
-  for (const role of roles) {
-    hit.ideals[roleId(role)] ??= findIdeal(iv, role, s);
-    yield;
-  }
-  hit.pool ??= yield* randomPool(iv, s);
+  let calc: ReturnType<typeof quickCalc> | undefined;
+  for (const role of roles) hit.ideals[roleId(role)] ??= findIdeal(iv, role, s, (calc ??= quickCalc(iv, s)));
+  yield;
+  hit.pool ??= randomPool(iv, (calc ??= quickCalc(iv, s)));
   return { result, specialty, ideals: hit.ideals, pool: hit.pool };
 }
 

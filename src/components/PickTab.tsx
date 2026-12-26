@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { newIvEntry, registerIv, type AppData, type Entry, type IvEntry, type SelectSettings } from '../model';
 import { evolutionTargets, getPokemon } from '../data/evolution';
 import { NATURE_LIST, computeIv, defaultSkillLevel, jaName, pokemonInfo } from '../lib/expect';
-import { evaluate, type Evaluation } from '../lib/select';
+import { useJudged } from '../lib/useJudged';
+import type { Evaluation } from '../lib/select';
 import { RANK_LEVELS, compareEvals, finalForm, groupVerdict, pickGroups, rarestOf, type GroupVerdict, type PickGroup } from '../lib/rank';
 import { MAX_LEVEL } from '../lib/calc';
 import { sendIvToTraining, type ExpMode } from '../lib/compute';
@@ -10,7 +11,7 @@ import { AddRow } from './AddRow';
 import { DetailPanel, revealTile } from './DetailPanel';
 import { Icon } from './Icon';
 import { IvSheet } from './IvSheet';
-import { GRADE, ROLE_JA, TileScore, fOneIn, fTop, godOf, useHeavy } from './Judge';
+import { GRADE, ROLE_JA, TileScore, fOneIn, fTop, godOf } from './Judge';
 import { Moon } from './Moon';
 import { SubTags } from './SubTags';
 
@@ -54,21 +55,20 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
   // ---- 順位: 全員を同じLv・進化後にそろえて比べる
   const groups = useMemo(() => pickGroups(data.ivEntries, lv), [data.ivEntries, lv]);
   const forms = useMemo(() => groups.flatMap((g) => g.forms), [groups]);
-  const heavy = useHeavy(forms, s);
+  const judged = useJudged(forms, s, sel);
   const ranked = useMemo(() => groups.map((g) => {
     const byId = new Map([...g.candidates, ...g.owned].map((e) => [e.id, e]));
     let waiting = 0;
     const rows = g.forms.map((form): RankRow => {
-      const d = heavy.get(form.id);
-      const fresh = !!d && d.entry === form && d.expect === s;
+      const { judged: j, fresh, failed } = judged.get(form.id)!;
       if (!fresh) waiting++;
       const entry = byId.get(form.id)!;
-      return { entry, owned: !entry.candidate, ev: d?.heavy ? evaluate(form, d.heavy, sel) : null, failed: fresh && !d.heavy };
+      return { entry, owned: !entry.candidate, ev: j?.ev ?? null, failed };
     });
     rows.sort((a, b) => (a.ev && b.ev ? compareEvals(a.ev, b.ev) : Number(!a.ev) - Number(!b.ev)));
     const verdict = waiting > 0 ? null : groupVerdict(rows.flatMap((r) => (r.ev ? [{ id: r.entry.id, owned: r.owned, ev: r.ev }] : [])));
     return { group: g, rows, waiting, verdict };
-  }), [groups, heavy, s, sel]);
+  }), [groups, judged]);
 
   // ---- 開いている個体
   const flat = ranked.flatMap((g) => g.rows.filter((r) => !r.owned).map((r) => r.entry));
@@ -76,8 +76,7 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
   const select = (id: string | null) => setIv((es) => es.map((e) => ({ ...e, collapsed: e.id !== id })));
   const result = useMemo(() => (selected ? computeIv(selected, s) : null), [selected, s]);
   const one = useMemo(() => (selected ? [selected] : []), [selected]);
-  const done = useHeavy(one, s).get(selected?.id ?? '');
-  const fresh = !!done && done.entry === selected && done.expect === s;
+  const state = useJudged(one, s, sel).get(selected?.id ?? '');
 
   // ---- 追加
   const make = (iv: IvEntry): IvEntry => ({ ...iv, candidate: true, evolveTo: finalForm(iv.pokemon), targetLv: Math.max(Math.min(lv, MAX_LEVEL), iv.currentLv) });
@@ -160,10 +159,9 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
             initialLv={future ? lv : undefined}
             data={data}
             result={result}
-            ev={done?.heavy ? evaluate(selected, done.heavy, sel) : null}
-            done={done}
-            fresh={fresh}
-            failed={fresh && !done.heavy}
+            judged={state?.judged}
+            fresh={!!state?.fresh}
+            failed={!!state?.failed}
             setSel={setSel}
             expMode={expMode}
             onChange={(p) => patch(selected.id, p)}

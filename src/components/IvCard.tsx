@@ -14,8 +14,11 @@ import { NumberInput } from './NumberInput';
 import { PokemonPicker } from './PokemonPicker';
 import { SubTags } from './SubTags';
 
-export const f0 = (n: number) => Math.round(n).toLocaleString('ja-JP');
-export const f1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+// 表では何百回も使う。toLocaleString は毎回書式を作り直して遅いので、1つを使い回す
+const FORMAT0 = new Intl.NumberFormat('ja-JP');
+const FORMAT1 = new Intl.NumberFormat('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+export const f0 = (n: number) => FORMAT0.format(Math.round(n));
+export const f1 = (n: number) => FORMAT1.format(Math.round(n * 10) / 10);
 
 /** 開いた画面にいつも出す個体の特徴（性格・食材・スキルLv・サブスキル）。lv で開いていないサブスキルは薄くする */
 export function IvTraits({ entry: e, lv }: { entry: IvEntry; lv: number }) {

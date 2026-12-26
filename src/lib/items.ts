@@ -118,14 +118,6 @@ export function adviseItems(e: IvEntry, h: HeavyResult, s: ExpectSettings, sel: 
   return { seed: adviseSeed(e, before, h, s, sel), mint: adviseMint(e, before, h, s, sel) };
 }
 
-/** ミントだけの助言（一覧用） */
-export const adviseMintOnly = (e: IvEntry, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): MintAdvice =>
-  adviseMint(e, evaluate(e, h, sel), h, s, sel);
-
-/** たねだけの助言（一覧用） */
-export const adviseSeedOnly = (e: IvEntry, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): SeedAdvice =>
-  adviseSeed(e, evaluate(e, h, sel), h, s, sel);
-
 export const isSeedCandidate = (a: SeedAdvice) => a.verdict === 'use' || a.verdict === 'maybe';
 
 /** まだ待つ子が、たねを使えるようになるLv（本命が開くLv） */

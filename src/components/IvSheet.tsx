@@ -3,14 +3,14 @@ import { type AppData, type Entry, type IvEntry, type SelectSettings } from '../
 import { MAX_LEVEL, TRIAL_MAX_LEVEL, levelChoices } from '../lib/calc';
 import { candyFamily, fmt, POKEMON_BY_KEY, previewTraining, type ExpMode, type TrainingDraft } from '../lib/compute';
 import { SUBSKILL_JA, SUBSKILL_LEVELS, computeIv, jaName, lastSlotGain, type IvResult, type SlotGain } from '../lib/expect';
-import { adviseItems } from '../lib/items';
-import { evaluate, type Evaluation } from '../lib/select';
+import type { Judged } from '../lib/judge';
+import { useJudged } from '../lib/useJudged';
 import { TYPE_LABEL } from '../data/types';
 import { CandyPlan } from './EntryCard';
 import { Icon } from './Icon';
 import { IvCheckBox, IvInputPane, IvResultPane, IvTraits, f0, f1 } from './IvCard';
 import { ItemAdvice } from './ItemAdvice';
-import { GRADE, JudgeDetail, scoreText, useHeavy, type Done } from './Judge';
+import { GRADE, JudgeDetail, scoreText } from './Judge';
 import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 
@@ -21,11 +21,9 @@ let lastView: View = 'judge';
 interface Props {
   data: AppData;
   result: IvResult;
-  /** 目標Lvでの判定（まだ計算していなければ null） */
-  ev: Evaluation | null;
-  /** ev のもとになった計算（種・ミントの助言に使う） */
-  done: Done | undefined;
-  /** ev が今の入力内容で計算したものか */
+  /** 目標Lvでの判定と、種・ミントの助言（まだ計算していなければ undefined） */
+  judged: Judged | undefined;
+  /** judged が今の入力内容で計算したものか */
   fresh: boolean;
   /** 期待値データがなく判定できない */
   failed: boolean;
@@ -58,7 +56,7 @@ function slotGainText(g: SlotGain, convertible: boolean): string {
 }
 
 /** 1匹の画面: Lvを1か所で変えると、判定・期待値・育成のアメが同時に変わる */
-export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, setSel, onChange, onRemove, onDuplicate, onClose, expMode, onPatchEntry, onSendToTraining, onOpenPlan, onRegister, initialLv }: Props) {
+export function IvSheet({ data, result, judged, fresh, failed, setSel, onChange, onRemove, onDuplicate, onClose, expMode, onPatchEntry, onSendToTraining, onOpenPlan, onRegister, initialLv }: Props) {
   const e = result.entry;
   const [view, setView] = useState<View>(lastView);
   // スマホだけ「入力」と内訳を切り替える（PCは両方出す）。まだサブスキルを入れていない個体は入力から
@@ -81,14 +79,12 @@ export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, set
   const slotGain = useMemo(() => (future ? lastSlotGain(shown, data.expect) : null), [future, shown, data.expect]);
 
   const trialEntries = useMemo(() => (trialLv === null ? [] : [shown]), [trialLv, shown]);
-  const done = useHeavy(trialEntries, data.expect).get(e.id);
-  const trialReady = !!done && done.entry === shown && done.expect === data.expect;
-  const busy = trialLv === null ? !fresh : !trialReady;
-  // 計算が終わるまでは、目標Lvの判定を薄く出しておく
-  const shownEv = trialLv !== null && trialReady && done.heavy ? evaluate(shown, done.heavy, data.select) : ev;
-  // 判定と同じ計算（入力を直した直後は、直す前のもの）から出して、判定と食い違わないようにする
-  const base = trialLv !== null && trialReady && done.heavy ? done : targetDone;
-  const advice = useMemo(() => (base?.heavy ? adviseItems(base.entry, base.heavy, base.expect, data.select) : null), [base, data.select]);
+  const trialState = useJudged(trialEntries, data.expect, data.select).get(e.id);
+  const trialJudged = trialState?.fresh ? trialState.judged : undefined;
+  const busy = trialLv === null ? !fresh : !trialState?.fresh;
+  // 計算が終わるまでは、目標Lvの判定を薄く出しておく。助言も同じ計算から出して、判定と食い違わないようにする
+  const shownJudged = trialLv !== null && trialJudged ? trialJudged : judged;
+  const shownEv = shownJudged?.ev;
 
   const row = useMemo(() => (future ? null : previewTraining(data, e, lv, draft)), [future, data, e, lv, draft]);
   const linkedIdx = data.entries.findIndex((t) => t.fromIv === e.id);
@@ -174,7 +170,7 @@ export function IvSheet({ data, result, ev, done: targetDone, fresh, failed, set
         {view === 'judge' && (failed
           ? <p className="muted">このポケモンの期待値データがまだないため、判定できません。</p>
           : shownEv ? <JudgeDetail ev={shownEv} busy={busy} sel={data.select} setSel={setSel}
-              items={advice && <ItemAdvice advice={advice} specialty={shownEv.specialty} currentLv={e.currentLv} />} /> : <p className="muted">計算中…</p>)}
+              items={shownJudged && <ItemAdvice advice={shownJudged} specialty={shownEv.specialty} currentLv={e.currentLv} />} /> : <p className="muted">計算中…</p>)}
         {view === 'expect' && <IvResultPane result={shownResult} trial={trialLv !== null} />}
         {view === 'candy' && (
           <>
