@@ -483,6 +483,7 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .mint-row .v-use { color: var(--ok); }
 .wait-head { margin: 20px 4px 4px; font-size: 1rem; }
 .wait-head small { color: var(--muted); font-weight: normal; }
+.mint-row .v-wait { color: var(--near); }
 .mint-row .v-maybe { color: var(--mini); }
 .rank-note { margin: 4px 4px 12px; }
 .decide-row { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin-top: 10px; }
