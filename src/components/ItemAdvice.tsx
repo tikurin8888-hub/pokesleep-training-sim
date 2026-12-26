@@ -1,7 +1,8 @@
 import { SUBSKILL_SHORT } from '../data/expectLabels';
-import { MIN_CANDY_SAVED, MIN_GAIN, type Change, type MintAdvice, type Saved, type SeedAdvice, type SeedOption } from '../lib/items';
+import { MIN_CANDY_SAVED, MIN_GAIN, type Change, type IngChange, type MintAdvice, type Saved, type SeedAdvice, type SeedOption } from '../lib/items';
 import { fmt } from '../lib/compute';
 import type { Evaluation } from '../lib/select';
+import { IngIcon, f1 } from './IvCard';
 import { GRADE, ROLE_JA } from './Judge';
 
 export const SEED_LABEL: Record<SeedAdvice['verdict'], string> = { use: '使う価値あり', maybe: '候補', wait: 'まだ待つ', hold: '温存', none: '使えない' };
@@ -52,23 +53,37 @@ export function mintText(m: MintAdvice, role: string): string {
 const shards = (n: number) => (n >= 10000 ? `${Math.round(n / 10000)}万` : fmt(n));
 const change = (n: number, f: (x: number) => string) => (n > 0 ? `−${f(n)}` : `+${f(-n)}`);
 
-export function Row({ label, sub, c, role, saved }: { saved?: Saved; label: string; sub?: string; c: Change; role: string }) {
+export function Row({ label, sub, c, role, saved, ings }: { saved?: Saved; ings?: IngChange[]; label: string; sub?: string; c: Change; role: string }) {
   return (
     <li>
       <span>{label}{sub && <small>{sub}</small>}</span>
       <span>{role} <b>{signed(c.role)}</b></span>
       <span>総合 <b>{signed(c.total)}</b></span>
       <span>{c.before === c.after ? `${GRADE[c.after].short}のまま` : <>{GRADE[c.before].short}→<b>{GRADE[c.after].short}</b></>}</span>
+      {!!ings?.length && (
+        <span className="item-ings">
+          {ings.map((x) => {
+            // 画面の数字どうしの差と合うよう、丸めてから引く
+            const diff = (Math.round(x.after * 10) - Math.round(x.before * 10)) / 10;
+            return <span key={x.name}><IngIcon name={x.name} label={x.label} emoji={x.icon} />{f1(x.before)} → <b>{f1(x.after)}個</b><small>{diff < 0 ? '−' : '+'}{f1(Math.abs(diff))}</small></span>;
+          })}
+        </span>
+      )}
       {!!saved?.candy && <span className="item-saved">通常アメ <b>{change(saved.candy, fmt)}個</b>・かけら <b>{change(saved.shards, shards)}</b><small>今からLv{saved.to}まで</small></span>}
     </li>
   );
 }
 
-export function SeedRows({ options, currentLv, role }: { options: SeedOption[]; currentLv: number; role: string }) {
+/** 上がるサブスキルごとの変化。食材とくいの子は、食材の数も出す */
+export function SeedRows({ seed: { now, later, lv }, currentLv, role }: { seed: SeedAdvice; currentLv: number; role: string }) {
+  const options = [...now, ...later];
   return (
-    <ul className="item-changes">
-      {options.map((o) => <Row key={o.slot} label={`${short(o.from)} → ${short(o.to)}`} sub={o.openLv > currentLv ? `Lv${o.openLv}で開く` : undefined} c={o} role={role} />)}
-    </ul>
+    <>
+      <ul className="item-changes">
+        {options.map((o) => <Row key={o.slot} label={`${short(o.from)} → ${short(o.to)}`} sub={o.openLv > currentLv ? `Lv${o.openLv}で開く` : undefined} c={o} role={role} ings={o.ings} />)}
+      </ul>
+      {options.some((o) => o.ings.length > 0) && <p className="note item-ings-note">食材の数は、Lv{lv}のときの1日分です。</p>}
+    </>
   );
 }
 
@@ -84,7 +99,7 @@ export function ItemAdvice({ advice: { seed, mint }, specialty, currentLv }: {
       <div className="item-advice">
         <div className="item-advice-head">サブスキルのたね <b className={'v-' + seed.verdict}>{SEED_LABEL[seed.verdict]}</b></div>
         <p>{seedText(seed, currentLv)}</p>
-        {options.length > 0 && <SeedRows options={options} currentLv={currentLv} role={role} />}
+        {options.length > 0 && <SeedRows seed={seed} currentLv={currentLv} role={role} />}
         {options.some((o) => o.to === 'Skill Level Up M') && <p className="note">スキルLvは、メインスキルのたねでも上げられます。</p>}
       </div>
       <div className="item-advice">

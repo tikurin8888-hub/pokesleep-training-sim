@@ -45,7 +45,14 @@ export interface Change {
   fit: Fit;
 }
 
-export interface SeedOption extends Change { slot: number; openLv: number; from: string; to: string }
+/** 1日に集まる食材の数。使う前→使った後 */
+export interface IngChange { name: string; label: string; icon: string; before: number; after: number }
+
+export interface SeedOption extends Change {
+  slot: number; openLv: number; from: string; to: string;
+  /** 食材とくいの子だけ。それ以外は空 */
+  ings: IngChange[];
+}
 
 export type SeedAdvice = {
   /** use: 使う価値あり / maybe: 条件つき / wait: 本命が開くまで待つ / hold: 温存 / none: 上げられるものがない */
@@ -54,6 +61,8 @@ export type SeedAdvice = {
   now: SeedOption[];
   /** まだ開いていないが、見ているLvまでに開いて候補に加わるもの */
   later: SeedOption[];
+  /** 計算したLv（目標Lv） */
+  lv: number;
 };
 
 export interface Saved { candy: number; shards: number; /** 計算したLv（目標Lv。上限より上は上限まで） */ to: number }
@@ -91,14 +100,14 @@ function roleGain(before: Evaluation, after: LevelResult): number {
   return pct(count(after), count(b));
 }
 
-function compare(before: Evaluation, e: IvEntry, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): Change {
+function compare(before: Evaluation, e: IvEntry, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): Change & { result: LevelResult } {
   const result = calcLevel(targetIv(e), withRecipe(s));
   const ev = evaluate(e, { ...h, result }, sel);
   const role = roleGain(before, result);
   const total = pct(result.total, before.result.total);
   const enough = Math.max(role, total) >= MIN_GAIN;
   return {
-    role, total, before: before.grade, after: ev.grade,
+    result, role, total, before: before.grade, after: ev.grade,
     fit: !enough || ev.grade === 'go' ? 'poor' : ev.grade === 'stop' ? 'best' : 'fair',
   };
 }
@@ -119,9 +128,16 @@ export const adviseSeedOnly = (e: IvEntry, h: HeavyResult, s: ExpectSettings, se
 
 export const isSeedCandidate = (a: SeedAdvice) => a.verdict === 'use' || a.verdict === 'maybe';
 
-/** 今たねを使ったときの、見込みの伸び(%)。どれが上がるかはランダムなので、はずれも入れて平均する */
-export const seedGain = (a: SeedAdvice) =>
-  (a.now.length > 0 ? a.now.reduce((t, o) => t + (o.fit === 'poor' ? 0 : Math.max(o.role, o.total)), 0) / a.now.length : 0);
+/** まだ待つ子が、たねを使えるようになるLv（本命が開くLv） */
+export const seedWaitLv = (a: SeedAdvice): number | null =>
+  (a.verdict === 'wait' ? a.later.find((o) => o.fit !== 'poor')?.openLv ?? null : null);
+
+/** たねを使ったときの、見込みの伸び(%)。まだ待つ子は本命が開いたとき。どれが上がるかはランダムなので、はずれも入れて平均する */
+export function seedGain(a: SeedAdvice): number {
+  const lv = seedWaitLv(a);
+  const pool = lv === null ? a.now : [...a.now, ...a.later.filter((o) => o.openLv <= lv)];
+  return pool.length > 0 ? pool.reduce((t, o) => t + (o.fit === 'poor' ? 0 : Math.max(o.role, o.total)), 0) / pool.length : 0;
+}
 
 /** 候補の並び: 使う価値あり→候補。同じなら見込みの伸びが大きい順 */
 export const compareSeed = (a: SeedAdvice, b: SeedAdvice) =>
@@ -137,9 +153,15 @@ export function compareMint(a: MintCandidate, b: MintCandidate): number {
   return group(a) - group(b) || gain(b) - gain(a);
 }
 
+const ingChanges = (before: LevelResult, after: LevelResult): IngChange[] =>
+  before.ingredients.map(({ name, label, icon, count }) => ({ name, label, icon, before: count, after: after.ingredients.find((x) => x.name === name)?.count ?? 0 }));
+
 function adviseSeed(e: IvEntry, before: Evaluation, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): SeedAdvice {
   const options = seedSlots(e.subSkills)
-    .map((o): SeedOption => ({ ...o, openLv: SUBSKILL_LEVELS[o.slot], ...compare(before, applySeed(e, o.slot, o.to), h, s, sel) }));
+    .map((o): SeedOption => {
+      const { result, ...change } = compare(before, applySeed(e, o.slot, o.to), h, s, sel);
+      return { ...o, openLv: SUBSKILL_LEVELS[o.slot], ...change, ings: before.specialty === 'ing' ? ingChanges(before.result, result) : [] };
+    });
   const now = options.filter((o) => o.openLv <= e.currentLv);
   const later = options.filter((o) => o.openLv > e.currentLv && o.openLv <= e.targetLv);
   const good = (o: SeedOption) => o.fit !== 'poor';
@@ -147,7 +169,7 @@ function adviseSeed(e: IvEntry, before: Evaluation, h: HeavyResult, s: ExpectSet
     : now.some(good) ? 'maybe'
       : later.some(good) ? 'wait'
         : now.length + later.length > 0 ? 'hold' : 'none';
-  return { verdict, now, later };
+  return { verdict, now, later, lv: before.result.level };
 }
 
 /** 今のLvから目標Lvまでを、性格の補正なしで育てると減るアメとかけら */
@@ -162,7 +184,7 @@ function savedByMint(e: IvEntry): Saved {
 
 function adviseMint(e: IvEntry, before: Evaluation, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): MintAdvice {
   if (new NatureData(e.nature || NEUTRAL).isNeautral) return { verdict: 'none' };
-  const c = compare(before, { ...e, nature: NEUTRAL }, h, s, sel);
+  const { result: _, ...c } = compare(before, { ...e, nature: NEUTRAL }, h, s, sel);
   const suits = c.role < ROLE_LOSS;
   const saved = savedByMint(e);
   const base = { ...c, suits, exp: expNatureOf(e.nature), saved };

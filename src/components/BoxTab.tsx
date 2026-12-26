@@ -243,7 +243,7 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }:
           </section>
         </div>
         <DetailPanel open={!!selected} active={view === 'list' || view === 'mint'} label="選んだ個体の詳細" hint="ポケモンを選ぶと、ここに判定・期待値・アメと入力欄が出ます。"
-          items={(view === 'mint' ? (item === 'seed' ? items.seeds : items.mints) : rows).map(({ entry }) => ({ id: entry.id, name: jaName(entry.pokemon) }))} currentId={selected?.entry.id ?? null} onSelect={select}>
+          items={(view === 'mint' ? (item === 'seed' ? [...items.seeds, ...items.waits] : items.mints) : rows).map(({ entry }) => ({ id: entry.id, name: jaName(entry.pokemon) }))} currentId={selected?.entry.id ?? null} onSelect={select}>
           {selected && (
             <IvSheet
               key={selected.entry.id}

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { defaultExpectSettings, defaultSelectSettings, newIvEntry, type IvEntry } from '../model';
-import { adviseItems, applySeed, compareMint, compareSeed, isMintCandidate, isSeedCandidate, seedGain, seedSlots } from './items';
+import { adviseItems, applySeed, compareMint, compareSeed, isMintCandidate, isSeedCandidate, seedGain, seedSlots, seedWaitLv } from './items';
 import { heavySteps } from './select';
 
 const mk = (pokemon: string, currentLv: number, nature: string, subs: string[], x: Partial<IvEntry> = {}) =>
@@ -35,6 +35,23 @@ describe('サブスキルのたね', () => {
   });
 });
 
+describe('たねを使う前後の食材', () => {
+  test('食材とくいは、目標Lvの1日の数を食材ごとに出す。代表の食材の伸び(%)と合う', () => {
+    const { now, lv } = run(mk('Venusaur', 60, 'Quiet', ['Ingredient Finder S', 'Helping Speed M', 'Inventory Up S'], { ingredient: 'ABC' })).seed;
+    expect(lv).toBe(60);
+    const hit = now.find((o) => o.from === 'Ingredient Finder S')!;
+    expect(hit.ings).toHaveLength(3);
+    // 所持数からあふれる分があるので、伸びは食材ごとに少し違う
+    const gains = hit.ings.map((x) => (x.after / x.before - 1) * 100);
+    expect(Math.min(...gains)).toBeGreaterThan(5);
+    expect(Math.min(...gains.map((g) => Math.abs(g - hit.role)))).toBeCloseTo(0, 5);
+  });
+  test('きのみ・スキルとくいには出さない', () => {
+    const { now } = run(mk('Raichu', 60, 'Adamant', ['Helping Speed S'])).seed;
+    expect(now.map((o) => o.ings)).toEqual([[]]);
+  });
+});
+
 describe('たね候補の一覧', () => {
   test('使う価値あり→候補の順。温存・まだ待つ・使えない子は出さない', () => {
     const subs = ['Ingredient Finder S', 'Helping Speed M', 'Inventory Up S'];
@@ -47,6 +64,15 @@ describe('たね候補の一覧', () => {
     // はずれ（所持数アップ）も入れた平均なので、確実に上がる子より見込みは小さい
     const hit = list[1].now.find((o) => o.from === 'Ingredient Finder S')!;
     expect(seedGain(list[1])).toBeLessThan(Math.max(hit.role, hit.total));
+  });
+  test('まだ待つ子は、本命が開くLvと、そのときの見込みの伸びを出す', () => {
+    // 本命（食材S）はLv25。Lv25で確実に上がる子は、先に所持数Sも開いている子より見込みが大きい
+    const sure = run(mk('Venusaur', 18, 'Quiet', ['Berry Finding S', 'Ingredient Finder S', 'Inventory Up L'])).seed;
+    const mixed = run(mk('Venusaur', 18, 'Quiet', ['Inventory Up S', 'Ingredient Finder S', 'Helping Speed M'])).seed;
+    expect([sure, mixed].map((a) => [a.verdict, seedWaitLv(a)])).toEqual([['wait', 25], ['wait', 25]]);
+    expect([mixed, sure].sort(compareSeed)).toEqual([sure, mixed]);
+    expect(seedGain(mixed)).toBeGreaterThan(0);
+    expect(seedWaitLv(run(mk('Venusaur', 25, 'Quiet', ['Berry Finding S', 'Ingredient Finder S', 'Inventory Up L'])).seed)).toBeNull();
   });
 });
 
