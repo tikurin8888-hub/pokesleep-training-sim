@@ -35,6 +35,23 @@ describe('サブスキルのたね', () => {
   });
 });
 
+describe('たねを使う前後の食材', () => {
+  test('食材とくいは、目標Lvの1日の数を食材ごとに出す。代表の食材の伸び(%)と合う', () => {
+    const { now, lv } = run(mk('Venusaur', 60, 'Quiet', ['Ingredient Finder S', 'Helping Speed M', 'Inventory Up S'], { ingredient: 'ABC' })).seed;
+    expect(lv).toBe(60);
+    const hit = now.find((o) => o.from === 'Ingredient Finder S')!;
+    expect(hit.ings).toHaveLength(3);
+    // 所持数からあふれる分があるので、伸びは食材ごとに少し違う
+    const gains = hit.ings.map((x) => (x.after / x.before - 1) * 100);
+    expect(Math.min(...gains)).toBeGreaterThan(5);
+    expect(Math.min(...gains.map((g) => Math.abs(g - hit.role)))).toBeCloseTo(0, 5);
+  });
+  test('きのみ・スキルとくいには出さない', () => {
+    const { now } = run(mk('Raichu', 60, 'Adamant', ['Helping Speed S'])).seed;
+    expect(now.map((o) => o.ings)).toEqual([[]]);
+  });
+});
+
 describe('たね候補の一覧', () => {
   test('使う価値あり→候補の順。温存・まだ待つ・使えない子は出さない', () => {
     const subs = ['Ingredient Finder S', 'Helping Speed M', 'Inventory Up S'];

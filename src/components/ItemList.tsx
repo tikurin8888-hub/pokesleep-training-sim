@@ -89,7 +89,7 @@ export function ItemList({ items, item, onItem, boxCount, waiting, currentId, on
           ? items.seeds.map(({ entry: e, specialty, advice }, i) => row(e, i, <SubTags subSkills={e.subSkills} lv={e.currentLv} />, advice.verdict, SEED_LABEL[advice.verdict], (
             <>
               <p>{seedText(advice, e.currentLv)}</p>
-              <SeedRows options={[...advice.now, ...advice.later]} currentLv={e.currentLv} role={ROLE_JA[specialty]} />
+              <SeedRows seed={advice} currentLv={e.currentLv} role={ROLE_JA[specialty]} />
             </>
           )))
           : items.mints.map(({ entry: e, specialty, advice }, i) => row(e, i, <small className="muted">{NATURE_LABEL[e.nature] ?? e.nature}</small>, advice.verdict, advice.forCandy ? 'アメ節約' : MINT_LABEL[advice.verdict], (
