@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { defaultExpectSettings, defaultSelectSettings, newIvEntry, type IvEntry } from '../model';
-import { adviseItems, applySeed, compareMint, isMintCandidate, seedSlots } from './items';
+import { adviseItems, applySeed, compareMint, compareSeed, isMintCandidate, isSeedCandidate, seedGain, seedSlots } from './items';
 import { heavySteps } from './select';
 
 const mk = (pokemon: string, currentLv: number, nature: string, subs: string[], x: Partial<IvEntry> = {}) =>
@@ -32,6 +32,21 @@ describe('サブスキルのたね', () => {
   });
   test('使っても続行のままの個体には温存', () => {
     expect(run(mk('Venusaur', 60, 'Adamant', ['Sleep EXP Bonus', 'Skill Trigger S', 'Inventory Up S'])).seed.verdict).toBe('hold');
+  });
+});
+
+describe('たね候補の一覧', () => {
+  test('使う価値あり→候補の順。温存・まだ待つ・使えない子は出さない', () => {
+    const subs = ['Ingredient Finder S', 'Helping Speed M', 'Inventory Up S'];
+    const list = [
+      mk('Venusaur', 60, 'Quiet', subs), mk('Venusaur', 10, 'Quiet', subs),
+      mk('Venusaur', 10, 'Quiet', ['Inventory Up S', 'Ingredient Finder S', 'Helping Speed M']),
+      mk('Venusaur', 60, 'Adamant', ['Sleep EXP Bonus', 'Skill Trigger S', 'Inventory Up S']), mk('Venusaur', 60, 'Quiet', []),
+    ].map((e) => run(e).seed).filter(isSeedCandidate).sort(compareSeed);
+    expect(list.map((a) => a.verdict)).toEqual(['use', 'maybe']);
+    // はずれ（所持数アップ）も入れた平均なので、確実に上がる子より見込みは小さい
+    const hit = list[1].now.find((o) => o.from === 'Ingredient Finder S')!;
+    expect(seedGain(list[1])).toBeLessThan(Math.max(hit.role, hit.total));
   });
 });
 

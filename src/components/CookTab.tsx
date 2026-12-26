@@ -4,12 +4,14 @@ import { DISHES, type Dish } from '../data/recipes';
 import { INGREDIENT_JA, INGREDIENT_SHORT } from '../data/expectLabels';
 import { jaName, pokemonInfo } from '../lib/expect';
 import { INGREDIENTS, PARTY_SIZE, cookOnce, findParty, membersOf, needsOf, type Party, type Phase } from '../lib/party';
+import { prepPlan, togglePrep } from '../lib/prep';
 import { MAX_STOCK } from '../lib/screenshot';
 import type { PokemonType } from '../data/types';
 import { DishTiles, Ing, toggled } from './DishTiles';
 import { Icon } from './Icon';
 import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
+import { PrepResult } from './PrepResult';
 import { StockShot } from './StockShot';
 
 const byKey = new Map(DISHES.map((d) => [d.key, d]));
@@ -43,6 +45,8 @@ export function CookTab({ data, update, act, onOpenBox }: Props) {
   const byId = useMemo(() => new Map(box.map((e) => [e.id, e])), [box]);
   const members = useMemo(() => membersOf(box, data.expect, plan.level), [box, data.expect, plan.level]);
   const needs = useMemo(() => needsOf(plan), [plan]);
+  const [mode, setMode] = useState<'cook' | 'prep'>('cook');
+  const prep = useMemo(() => prepPlan(plan), [plan]);
   // ＋−を続けて押す間も止まらないよう、編成の計算は手が止まってから行う
   const [later, setLater] = useState(plan);
   useEffect(() => {
@@ -56,7 +60,6 @@ export function CookTab({ data, update, act, onOpenBox }: Props) {
 
   const fixed = plan.fixed.filter((id) => byId.has(id));
   const excluded = plan.excluded.filter((id) => byId.has(id));
-  const others = INGREDIENTS.filter((x) => !needs.some((n) => n.ing === x));
   const held = Object.values(plan.stock).reduce((a, x) => a + x, 0);
   const lacking = needs.some((n) => n.short > 0);
 
@@ -76,88 +79,129 @@ export function CookTab({ data, update, act, onOpenBox }: Props) {
     </div>
   );
 
-  return (
-    <main className="cook-layout">
-      <div className="cook-col">
-        <Step no={1} title="作りたい料理を選ぶ" />
-        <div className="card">
-          {dishes.length > 0 && (
-            <ul className="cook-dishes">
-              {dishes.map(({ key, meals }) => {
-                const d = byKey.get(key)!;
-                return (
-                  <li key={key}>
-                    <b>{d.name}</b>
-                    <NumberInput value={meals} min={1} max={99} onChange={(v) => setMeals(key, v ?? 1)} /><span>食</span>
-                    <button type="button" className="btn ghost small" aria-label={`${d.name}を1食作った`} onClick={() => cooked(d)}>作った</button>
-                    <button type="button" className="icon" aria-label={`${d.name}を外す`} onClick={() => toggleDish(key)}><Icon name="close" /></button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {dishes.length > 0 && <p className="note">ゲームで1食作るたびに「作った」を押すと、手持ちの食材と残りの食数が減ります。</p>}
-          <DishTiles dishes={dishes} stock={plan.stock} onToggle={toggleDish} />
-        </div>
-
-        <Step no={2} title="手持ちの食材を入れる">{held > 0 && <small>合計 {held}{plan.bagLimit != null && `/${plan.bagLimit}`}</small>}</Step>
-        <div className="card">
-          <p className="note cook-how">ゲームの「バッグ → 食材」の画面をスクショして入れます。入れると、足りない分だけを計算します。</p>
-          <StockShot stock={plan.stock} onChange={(fn) => update((d) => ({ ...d, cook: { ...d.cook, stock: fn(d.cook.stock) } }))} onLimit={(bagLimit) => set({ bagLimit })} />
-          {held > 0 && needs.length > 0 && <div className="stock-grid">{needs.map((n) => stockInput(n.ing, n.short > 0 ? `あと${n.short}` : '足りる'))}</div>}
-          <details>
-            <summary>{held > 0 && needs.length > 0 ? 'ほかの食材とバッグの上限' : '手で入れる・直す'}</summary>
-            <NumberInput className="bag-limit" label="バッグの上限（スクショから自動で入ります）" value={plan.bagLimit} min={1} max={MAX_STOCK} step={10} allowEmpty placeholder="例: 800" onChange={(v) => set({ bagLimit: v })} />
-            <div className="stock-grid">{(held > 0 ? others : INGREDIENTS).map((x) => stockInput(x))}</div>
-          </details>
-        </div>
+  const stockCard = (list: { ing: string; note: string }[]) => (
+    <>
+      <Step no={2} title="手持ちの食材を入れる">{held > 0 && <small>合計 {held}{plan.bagLimit != null && `/${plan.bagLimit}`}</small>}</Step>
+      <div className="card">
+        <p className="note cook-how">ゲームの「バッグ → 食材」の画面をスクショして入れます。入れると、足りない分だけを計算します。</p>
+        <StockShot stock={plan.stock} onChange={(fn) => update((d) => ({ ...d, cook: { ...d.cook, stock: fn(d.cook.stock) } }))} onLimit={(bagLimit) => set({ bagLimit })} />
+        {held > 0 && list.length > 0 && <div className="stock-grid">{list.map((x) => stockInput(x.ing, x.note))}</div>}
+        <details>
+          <summary>{held > 0 && list.length > 0 ? 'ほかの食材とバッグの上限' : '手で入れる・直す'}</summary>
+          <NumberInput className="bag-limit" label="バッグの上限（スクショから自動で入ります）" value={plan.bagLimit} min={1} max={MAX_STOCK} step={10} allowEmpty placeholder="例: 800" onChange={(v) => set({ bagLimit: v })} />
+          <div className="stock-grid">{(held > 0 ? INGREDIENTS.filter((x) => !list.some((n) => n.ing === x)) : INGREDIENTS).map((x) => stockInput(x))}</div>
+        </details>
       </div>
+    </>
+  );
 
-      <div className="cook-col">
-        <Step no={3} title={!party || !lacking ? 'おすすめの編成を見る' : party.phases.length > 1 ? 'この順に編成を入れ替える' : 'この編成で集める'} />
-        {box.length === 0 ? (
-          <div className="card box-hint">
-            <p>ボックスに登録したポケモンの中から選びます。先にポケモンを登録してください。</p>
-            <button type="button" className="btn" onClick={() => onOpenBox()}>ボックスを開く</button>
-          </div>
-        ) : dishes.length === 0 ? (
-          <div className="card box-hint"><p className="muted">1で料理を選ぶと、足りない食材を一番早く集められるポケモンがここに出ます。</p></div>
-        ) : !lacking ? (
-          <div className="card box-hint"><p className="ok">手持ちの食材だけで、全部作れます。</p></div>
-        ) : party ? (
-          <div className={busy ? 'trial-busy' : ''}>
-            <PartyView party={party} stock={later.stock} noStock={held === 0} someExcluded={excluded.length > 0} byId={byId} level={plan.level} fixed={fixed}
-              onFix={(id) => set({ fixed: fixed.includes(id) ? fixed.filter((x) => x !== id) : [...fixed, id] })}
-              onExclude={(id) => set({ excluded: [...excluded, id] })} />
-          </div>
-        ) : (
-          <div className="card box-hint"><p className="warn">候補の子がいません。下の「条件を変える」で「使わない」にした子を戻してください。</p></div>
-        )}
-        {box.length > 0 && dishes.length > 0 && (
-          <details className="card cook-more" open={!party && lacking && !busy}>
-            <summary>条件を変える{fixed.length + excluded.length > 0 && `（必ず入れる${fixed.length}・使わない${excluded.length}）`}</summary>
-            <div className="seg small">
-              <button type="button" className={plan.level === 'current' ? 'on' : ''} aria-pressed={plan.level === 'current'} onClick={() => set({ level: 'current' })}>今のLvで計算</button>
-              <button type="button" className={plan.level === 'target' ? 'on' : ''} aria-pressed={plan.level === 'target'} onClick={() => set({ level: 'target' })}>育てた後（目標Lv）</button>
+  const modes = (
+    <div className="cook-mode">
+      <div className="seg small">
+        <button type="button" className={mode === 'cook' ? 'on' : ''} aria-pressed={mode === 'cook'} onClick={() => setMode('cook')}>料理から編成を探す</button>
+        <button type="button" className={mode === 'prep' ? 'on' : ''} aria-pressed={mode === 'prep'} onClick={() => setMode('prep')}>来週の備蓄</button>
+      </div>
+    </div>
+  );
+
+  if (mode === 'prep') {
+    return (
+      <>
+        {modes}
+        <main className="cook-layout">
+          <div className="cook-col">
+            <Step no={1} title="来週作りたい料理を選ぶ" />
+            <div className="card">
+              <p className="note cook-how">来週がどの種類でも困らないように、カレー・サラダ・デザートから1つずつ選びます。</p>
+              <DishTiles dishes={prep.dishes.map((d) => ({ key: d.key, meals: 1 }))} stock={plan.stock}
+                onToggle={(key) => set({ prep: { ...plan.prep, dishes: togglePrep(prep.dishes.map((d) => d.key), key) } })} />
             </div>
-            <label className="check cook-gap"><input type="checkbox" checked={plan.rotate} onChange={(ev) => set({ rotate: ev.target.checked })} />途中でポケモンを入れ替えてもよい</label>
-            <label className="sel cook-gap">
-              <span className="num-label">必ず入れる子（{fixed.length}/{PARTY_SIZE - 1}）</span>
-              <select value="" disabled={fixed.length >= PARTY_SIZE - 1} onChange={(ev) => { const id = ev.target.value; if (id) set({ fixed: [...fixed, id], excluded: excluded.filter((x) => x !== id) }); }}>
-                <option value="">ヒーラーなどを選ぶ</option>
-                {[...box].sort((a, b) => b.currentLv - a.currentLv).filter((e) => !fixed.includes(e.id)).map((e) => <option key={e.id} value={e.id}>{jaName(e.pokemon)} Lv{e.currentLv}{e.memo ? `・${e.memo}` : ''}</option>)}
-              </select>
-            </label>
-            <Chips title="必ず入れる" ids={fixed} byId={byId} onRemove={(id) => set({ fixed: fixed.filter((x) => x !== id) })} />
-            <Chips title="使わない" ids={excluded} byId={byId} onRemove={(id) => set({ excluded: excluded.filter((x) => x !== id) })} />
-            <p className="note cook-gap">
-              集まる数は、おてつだいで集める1日の期待値です。げんき回復とおてつだいボーナスの効果は含みます。睡眠時間やフィールドは「設定」タブの値です。
-              食材ゲットなどメインスキルで集まる食材は、日によって差が大きいので数えません。鍋の大きさも入れていません。バッグの上限は、1日3食、作れる料理から作る前提で見ています。
-            </p>
-          </details>
-        )}
-      </div>
-    </main>
+            {stockCard(prep.rows.map((r) => ({ ing: r.ing, note: r.have < r.keep ? `あと${r.keep - r.have}` : '足りる' })))}
+          </div>
+          <div className="cook-col">
+            <Step no={3} title="残す数を見る" />
+            <PrepResult prep={prep} plan={plan} onMeals={(meals) => set({ prep: { dishes: plan.prep.dishes, meals } })} onLimit={(bagLimit) => set({ bagLimit })} />
+          </div>
+        </main>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {modes}
+      <main className="cook-layout">
+        <div className="cook-col">
+          <Step no={1} title="作りたい料理を選ぶ" />
+          <div className="card">
+            {dishes.length > 0 && (
+              <ul className="cook-dishes">
+                {dishes.map(({ key, meals }) => {
+                  const d = byKey.get(key)!;
+                  return (
+                    <li key={key}>
+                      <b>{d.name}</b>
+                      <NumberInput value={meals} min={1} max={99} onChange={(v) => setMeals(key, v ?? 1)} /><span>食</span>
+                      <button type="button" className="btn ghost small" aria-label={`${d.name}を1食作った`} onClick={() => cooked(d)}>作った</button>
+                      <button type="button" className="icon" aria-label={`${d.name}を外す`} onClick={() => toggleDish(key)}><Icon name="close" /></button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {dishes.length > 0 && <p className="note">ゲームで1食作るたびに「作った」を押すと、手持ちの食材と残りの食数が減ります。</p>}
+            <DishTiles dishes={dishes} stock={plan.stock} onToggle={toggleDish} />
+          </div>
+
+          {stockCard(needs.map((n) => ({ ing: n.ing, note: n.short > 0 ? `あと${n.short}` : '足りる' })))}
+        </div>
+
+        <div className="cook-col">
+          <Step no={3} title={!party || !lacking ? 'おすすめの編成を見る' : party.phases.length > 1 ? 'この順に編成を入れ替える' : 'この編成で集める'} />
+          {box.length === 0 ? (
+            <div className="card box-hint">
+              <p>ボックスに登録したポケモンの中から選びます。先にポケモンを登録してください。</p>
+              <button type="button" className="btn" onClick={() => onOpenBox()}>ボックスを開く</button>
+            </div>
+          ) : dishes.length === 0 ? (
+            <div className="card box-hint"><p className="muted">1で料理を選ぶと、足りない食材を一番早く集められるポケモンがここに出ます。</p></div>
+          ) : !lacking ? (
+            <div className="card box-hint"><p className="ok">手持ちの食材だけで、全部作れます。</p></div>
+          ) : party ? (
+            <div className={busy ? 'trial-busy' : ''}>
+              <PartyView party={party} stock={later.stock} noStock={held === 0} someExcluded={excluded.length > 0} byId={byId} level={plan.level} fixed={fixed}
+                onFix={(id) => set({ fixed: fixed.includes(id) ? fixed.filter((x) => x !== id) : [...fixed, id] })}
+                onExclude={(id) => set({ excluded: [...excluded, id] })} />
+            </div>
+          ) : (
+            <div className="card box-hint"><p className="warn">候補の子がいません。下の「条件を変える」で「使わない」にした子を戻してください。</p></div>
+          )}
+          {box.length > 0 && dishes.length > 0 && (
+            <details className="card cook-more" open={!party && lacking && !busy}>
+              <summary>条件を変える{fixed.length + excluded.length > 0 && `（必ず入れる${fixed.length}・使わない${excluded.length}）`}</summary>
+              <div className="seg small">
+                <button type="button" className={plan.level === 'current' ? 'on' : ''} aria-pressed={plan.level === 'current'} onClick={() => set({ level: 'current' })}>今のLvで計算</button>
+                <button type="button" className={plan.level === 'target' ? 'on' : ''} aria-pressed={plan.level === 'target'} onClick={() => set({ level: 'target' })}>育てた後（目標Lv）</button>
+              </div>
+              <label className="check cook-gap"><input type="checkbox" checked={plan.rotate} onChange={(ev) => set({ rotate: ev.target.checked })} />途中でポケモンを入れ替えてもよい</label>
+              <label className="sel cook-gap">
+                <span className="num-label">必ず入れる子（{fixed.length}/{PARTY_SIZE - 1}）</span>
+                <select value="" disabled={fixed.length >= PARTY_SIZE - 1} onChange={(ev) => { const id = ev.target.value; if (id) set({ fixed: [...fixed, id], excluded: excluded.filter((x) => x !== id) }); }}>
+                  <option value="">ヒーラーなどを選ぶ</option>
+                  {[...box].sort((a, b) => b.currentLv - a.currentLv).filter((e) => !fixed.includes(e.id)).map((e) => <option key={e.id} value={e.id}>{jaName(e.pokemon)} Lv{e.currentLv}{e.memo ? `・${e.memo}` : ''}</option>)}
+                </select>
+              </label>
+              <Chips title="必ず入れる" ids={fixed} byId={byId} onRemove={(id) => set({ fixed: fixed.filter((x) => x !== id) })} />
+              <Chips title="使わない" ids={excluded} byId={byId} onRemove={(id) => set({ excluded: excluded.filter((x) => x !== id) })} />
+              <p className="note cook-gap">
+                集まる数は、おてつだいで集める1日の期待値です。げんき回復とおてつだいボーナスの効果は含みます。睡眠時間やフィールドは「設定」タブの値です。
+                食材ゲットなどメインスキルで集まる食材は、日によって差が大きいので数えません。鍋の大きさも入れていません。バッグの上限は、1日3食、作れる料理から作る前提で見ています。
+              </p>
+            </details>
+          )}
+        </div>
+      </main>
+    </>
   );
 }
 

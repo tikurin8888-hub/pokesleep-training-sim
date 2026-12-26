@@ -113,6 +113,20 @@ export function adviseItems(e: IvEntry, h: HeavyResult, s: ExpectSettings, sel: 
 export const adviseMintOnly = (e: IvEntry, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): MintAdvice =>
   adviseMint(e, evaluate(e, h, sel), h, s, sel);
 
+/** たねだけの助言（一覧用） */
+export const adviseSeedOnly = (e: IvEntry, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): SeedAdvice =>
+  adviseSeed(e, evaluate(e, h, sel), h, s, sel);
+
+export const isSeedCandidate = (a: SeedAdvice) => a.verdict === 'use' || a.verdict === 'maybe';
+
+/** 今たねを使ったときの、見込みの伸び(%)。どれが上がるかはランダムなので、はずれも入れて平均する */
+export const seedGain = (a: SeedAdvice) =>
+  (a.now.length > 0 ? a.now.reduce((t, o) => t + (o.fit === 'poor' ? 0 : Math.max(o.role, o.total)), 0) / a.now.length : 0);
+
+/** 候補の並び: 使う価値あり→候補。同じなら見込みの伸びが大きい順 */
+export const compareSeed = (a: SeedAdvice, b: SeedAdvice) =>
+  Number(a.verdict !== 'use') - Number(b.verdict !== 'use') || seedGain(b) - seedGain(a);
+
 export type MintCandidate = Exclude<MintAdvice, { verdict: 'none' }>;
 export const isMintCandidate = (m: MintAdvice): m is MintCandidate => m.verdict === 'use' || m.verdict === 'maybe';
 
