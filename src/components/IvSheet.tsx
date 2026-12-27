@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
-import { type AppData, type Entry, type IvEntry, type SelectSettings } from '../model';
+import { type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
 import { MAX_LEVEL, TRIAL_MAX_LEVEL, levelChoices } from '../lib/calc';
 import { candyFamily, fmt, POKEMON_BY_KEY, previewTraining, type ExpMode, type TrainingDraft } from '../lib/compute';
-import { SUBSKILL_JA, SUBSKILL_LEVELS, computeIv, jaName, lastSlotGain, type IvResult, type SlotGain } from '../lib/expect';
+import { SUBSKILL_JA, SUBSKILL_LEVELS, computeIv, jaName, lastSlotGain, type IvResult, type LevelResult, type SlotGain } from '../lib/expect';
 import type { Judged } from '../lib/judge';
 import { useJudged } from '../lib/useJudged';
 import { TYPE_LABEL } from '../data/types';
@@ -10,13 +10,15 @@ import { CandyPlan } from './EntryCard';
 import { Icon } from './Icon';
 import { IvCheckBox, IvInputPane, IvResultPane, IvTraits, f0, f1 } from './IvCard';
 import { ItemAdvice } from './ItemAdvice';
-import { GRADE, JudgeDetail, scoreText } from './Judge';
+import { GRADE, JudgeDetail, ROLE_JA, scoreText } from './Judge';
 import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 
 type View = 'judge' | 'expect' | 'candy';
 /** 最後に見ていた内訳。隣のポケモンへ移っても同じ内訳のままにする */
 let lastView: View = 'judge';
+/** キャンチケのON・OFFも、隣のポケモンへ移っても同じままにする（保存はしない） */
+let lastTicket = false;
 
 interface Props {
   data: AppData;
@@ -55,6 +57,21 @@ function slotGainText(g: SlotGain, convertible: boolean): string {
   return parts.join('・') || '1日の期待値は変わりません';
 }
 
+/** キャンチケOFF→ONの変化。得意分野の数と、総合 */
+function TicketGain({ off, on, specialty }: { off: LevelResult; on: LevelResult; specialty: string }) {
+  const pct = (a: number, b: number) => (a > 0 ? `+${f1((b / a - 1) * 100)}%` : '');
+  const [label, a, b, text]: [string, number, number, (n: number) => string] =
+    specialty === '食材' ? ['食材', off.ingCount, on.ingCount, (n) => `${f1(n)}個`]
+      : specialty === 'スキル' ? ['スキル', off.skillCount, on.skillCount, (n) => `${f1(n)}回`]
+        : ['きのみ', off.berryEnergy, on.berryEnergy, f0];
+  return (
+    <dl className="ticket-gain">
+      <div><dt>総合</dt><dd>{f0(off.total)} → <b>{f0(on.total)}</b> <em>{pct(off.total, on.total)}</em></dd></div>
+      <div><dt>{label}</dt><dd>{text(a)} → <b>{text(b)}</b> <em>{pct(a, b)}</em></dd></div>
+    </dl>
+  );
+}
+
 /** 1匹の画面: Lvを1か所で変えると、判定・期待値・育成のアメが同時に変わる */
 export function IvSheet({ data, result, judged, fresh, failed, setSel, onChange, onRemove, onDuplicate, onClose, expMode, onPatchEntry, onSendToTraining, onOpenPlan, onRegister, initialLv }: Props) {
   const e = result.entry;
@@ -67,6 +84,9 @@ export function IvSheet({ data, result, judged, fresh, failed, setSel, onChange,
   const resumeLv = useRef<number | null>(initialLv ?? null);
   const [otherLv, setOtherLv] = useState(false);
   const [draft, setDraft] = useState<TrainingDraft>({});
+  const [ticket, setTicket] = useState(lastTicket);
+  /** この画面の計算に使う前提。キャンチケONは、ここで見るときだけの条件 */
+  const expect = useMemo<ExpectSettings>(() => (ticket ? { ...data.expect, campTicket: true } : data.expect), [ticket, data.expect]);
 
   const trialLv = trial !== null && trial !== e.targetLv ? trial : null;
   const lv = trialLv ?? e.targetLv;
@@ -74,16 +94,19 @@ export function IvSheet({ data, result, judged, fresh, failed, setSel, onChange,
   const future = lv > MAX_LEVEL;
   const choices = levelChoices(e.currentLv, e.targetLv);
   const shown = useMemo<IvEntry>(() => (trialLv === null ? e : { ...e, targetLv: trialLv }), [e, trialLv]);
-  const shownResult = useMemo(() => (trialLv === null ? result : computeIv(shown, data.expect)), [trialLv, result, shown, data.expect]);
+  const plainResult = useMemo(() => (trialLv === null ? result : computeIv(shown, data.expect)), [trialLv, result, shown, data.expect]);
+  const shownResult = useMemo(() => (ticket ? computeIv(shown, expect) : plainResult), [ticket, shown, expect, plainResult]);
 
-  const slotGain = useMemo(() => (future ? lastSlotGain(shown, data.expect) : null), [future, shown, data.expect]);
+  const slotGain = useMemo(() => (future ? lastSlotGain(shown, expect) : null), [future, shown, expect]);
 
-  const trialEntries = useMemo(() => (trialLv === null ? [] : [shown]), [trialLv, shown]);
-  const trialState = useJudged(trialEntries, data.expect, data.select).get(e.id);
+  /** 保存してある目標Lv・前提とは違う条件で見ている（判定を別に計算する） */
+  const other = trialLv !== null || ticket;
+  const trialEntries = useMemo(() => (other ? [shown] : []), [other, shown]);
+  const trialState = useJudged(trialEntries, expect, data.select).get(e.id);
   const trialJudged = trialState?.fresh ? trialState.judged : undefined;
-  const busy = trialLv === null ? !fresh : !trialState?.fresh;
+  const busy = other ? !trialState?.fresh : !fresh;
   // 計算が終わるまでは、目標Lvの判定を薄く出しておく。助言も同じ計算から出して、判定と食い違わないようにする
-  const shownJudged = trialLv !== null && trialJudged ? trialJudged : judged;
+  const shownJudged = other && trialJudged ? trialJudged : judged;
   const shownEv = shownJudged?.ev;
 
   const row = useMemo(() => (future ? null : previewTraining(data, e, lv, draft)), [future, data, e, lv, draft]);
@@ -157,6 +180,15 @@ export function IvSheet({ data, result, judged, fresh, failed, setSel, onChange,
             </div>
           )}
         </div>
+        {!failed && (
+          <div className={'ticket' + (ticket ? ' on' : '')}>
+            <button type="button" role="switch" aria-checked={ticket} onClick={() => { lastTicket = !ticket; setTicket(!ticket); }}>
+              <span className="ticket-name">キャンチケ<small>おてつだいの速さ・所持数 1.2倍</small></span>
+              <span className="ticket-state">{ticket ? 'ON' : 'OFF'}</span>
+            </button>
+            {ticket && plainResult.target && shownResult.target && <TicketGain off={plainResult.target} on={shownResult.target} specialty={shownEv ? ROLE_JA[shownEv.specialty] : result.specialty} />}
+          </div>
+        )}
         <div className="three" role="group" aria-label="内訳の切り替え">
           {values.map((x) => (
             <button key={x.key} type="button" className={'v-' + x.key} aria-pressed={view === x.key && !editing} data-view-on={view === x.key} onClick={() => choose(x.key)}>

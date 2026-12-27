@@ -121,7 +121,7 @@ export interface LevelResult {
   level: number;
   skillLevel: number;
   helpCount: number;
-  /** おてつだい時間（秒。ゲームの個体画面と同じく自分のおてボのみ反映） */
+  /** おてつだい時間（秒。ゲームの個体画面と同じく自分のおてボのみ反映。キャンチケONならその分も） */
   helpSeconds: number;
   /** 最大所持数 */
   carryLimit: number;
@@ -184,6 +184,11 @@ function berryBurstTeamFor(iv: PokemonIv, favorites: PokemonType[]) {
   return { auto: false, species: members.filter((m) => m.type === own).length, members };
 }
 
+/** いいキャンプチケットの倍率（おてつだいの速さ・最大所持数） */
+const CAMP_TICKET = 1.2;
+/** チケット込みの最大所持数。端数は nitoyon の計算と同じく切り上げ */
+export const ticketCarry = (carry: number, on: boolean | undefined) => Math.ceil(carry * (on ? CAMP_TICKET : 1));
+
 /** 編成によって変わる前提（個体の期待値では「設定」タブの値を使う） */
 export interface TeamContext {
   /** 他メンバーのおてつだいボーナス数 */
@@ -230,6 +235,7 @@ export function strengthParam(iv: PokemonIv, s: ExpectSettings, ctx?: TeamContex
     e4eEnergy: ctx?.e4eEnergy ?? s.e4eEnergy ?? 18,
     recoveryBonusCount: Math.max(0, Math.min(4, ctx?.recoveryBonusCount ?? 0)) as 0 | 1 | 2 | 3 | 4,
     sleepScore,
+    isGoodCampTicketSet: !!s.campTicket,
     tapFrequencyAwake: s.tapMinutes > 0 ? s.tapMinutes : 180,
     tapFrequencyAsleep: NoTap,
     // 料理換算: OFF なら食材そのもののエナジーのみ
@@ -265,8 +271,8 @@ export function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
     level: iv.level,
     skillLevel: iv.skillLevel,
     helpCount: r.total.all,
-    helpSeconds: Math.floor(iv.frequencyWithHelpingBonus(iv.hasHelpingBonusInActiveSubSkills ? 1 : 0)),
-    carryLimit: iv.carryLimit,
+    helpSeconds: Math.floor(iv.frequencyWithHelpingBonus(iv.hasHelpingBonusInActiveSubSkills ? 1 : 0) / (s.campTicket ? CAMP_TICKET : 1)),
+    carryLimit: ticketCarry(iv.carryLimit, s.campTicket),
     berryCount: r.berryCount,
     berryEnergy: r.berryTotalStrength,
     ingredients,

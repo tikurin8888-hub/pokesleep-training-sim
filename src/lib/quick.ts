@@ -16,7 +16,7 @@ import { ingredientStrength } from '../vendor/nitoyon/util/PokemonRp';
 import PokemonStrength, { getRecipeUsageRate } from '../vendor/nitoyon/util/PokemonStrength';
 import SubSkill, { type SubSkillType } from '../vendor/nitoyon/util/SubSkill';
 import SubSkillList from '../vendor/nitoyon/util/SubSkillList';
-import { INGREDIENT_TYPES, SUBSKILL_LEVELS, isSkillConvertible, strengthParam } from './expect';
+import { INGREDIENT_TYPES, SUBSKILL_LEVELS, isSkillConvertible, strengthParam, ticketCarry } from './expect';
 
 export interface Build { nature: string; subSkills: SubSkillType[]; ingredient: IngredientType }
 
@@ -181,9 +181,9 @@ export function quickCalc(iv: PokemonIv, s: ExpectSettings): (b: Build) => Quick
 
   const berryStrength = getBerryStrength(type, iv.level, param.fieldBonus, own.berryStrengthBonus, false, type === 'psychic' ? param.berryZone.psychic : 0);
   const ingRateStrength = getRecipeUsageRate(param, param.recipeUsage.help) * (1 + param.fieldBonus / 100) * bonus.dish;
-  const carryOf = (v: PokemonIv) => Math.ceil((v.carryLimit + bonus.carryLimitAdd) * (bonus.carryLimitMul ?? 1));
+  const carryOf = (v: PokemonIv) => ticketCarry((v.carryLimit + bonus.carryLimitAdd) * (bonus.carryLimitMul ?? 1), s.campTicket);
   const plain = variant(iv, { nature: 'Serious', subSkills: [], ingredient: iv.ingredient });
-  const maxCarry = Math.ceil((plain.carryLimit + 6 * (BAG - 1) + bonus.carryLimitAdd) * (bonus.carryLimitMul ?? 1));
+  const maxCarry = ticketCarry((plain.carryLimit + 6 * (BAG - 1) + bonus.carryLimitAdd) * (bonus.carryLimitMul ?? 1), s.campTicket);
 
   const natures = new Map<string, { speed: number; energy: number; ing: number; skill: number }>();
   const freqs: number[] = [];
@@ -228,7 +228,7 @@ export function quickCalc(iv: PokemonIv, s: ExpectSettings): (b: Build) => Quick
     const energyKey = nature.energy * 2 + sum.energy;
     const freqKey = (nature.speed * SUM + sum.speed) * 2 + sum.bonus;
     const helpKey = freqKey * 6 + energyKey;
-    const freq = (freqs[freqKey] ??= real().getBaseFrequency(param.helpBonusCount + sum.bonus, false, mainBerry, nonFavorite, param.fieldIndex));
+    const freq = (freqs[freqKey] ??= real().getBaseFrequency(param.helpBonusCount + sum.bonus, param.isGoodCampTicketSet, mainBerry, nonFavorite, param.fieldIndex));
     const taps = (helps[helpKey] ??= (() => {
       if (freq <= 0) return [];
       const eff = (energies[energyKey] ??= new Energy(real()).calculate(param, bonus).efficiencies);
