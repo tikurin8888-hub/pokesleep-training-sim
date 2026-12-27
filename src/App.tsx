@@ -14,7 +14,6 @@ import { Moon } from './components/Moon';
 import { InventoryPanel } from './components/InventoryPanel';
 import { NumberInput } from './components/NumberInput';
 import { QuickInput } from './components/QuickInput';
-import { PokemonPicker } from './components/PokemonPicker';
 import { SummaryTable } from './components/SummaryTable';
 import { MAX_LEVEL, METHOD_INFO } from './lib/calc';
 import { loadResults } from './lib/results';
@@ -145,16 +144,6 @@ export default function App() {
     const sync = changed?.fromIv && ('currentLv' in patch || 'targetLv' in patch || 'pokemon' in patch);
     return { ...d, entries, ivEntries: sync ? syncIvFromEntry(d.ivEntries, changed) : d.ivEntries };
   });
-  /** 新しいポケモンを入れる（設定により先頭か末尾）。ほかはたたむ */
-  const insertNew = (es: Entry[], e: Entry): Entry[] => {
-    const rest = es.map((x) => ({ ...x, collapsed: true }));
-    return data.settings.addToTop ? [e, ...rest] : [...rest, e];
-  };
-  /** 新しく入れるポケモンに、同じ系統の手持ちアメを引き継ぐ */
-  const withFamilyCandy = (es: Entry[], e: Entry): Entry => {
-    const same = es.find((x) => candyFamily(x.pokemon) === candyFamily(e.pokemon));
-    return same ? { ...e, ownCandy: same.ownCandy } : e;
-  };
   const move = (i: number, dir: -1 | 1) => setEntries((es) => {
     const j = i + dir;
     if (j < 0 || j >= es.length) return es;
@@ -310,17 +299,6 @@ export default function App() {
             <div className="col-main">
               <section className={'view-list train-list' + (view === 'list' ? ' active' : '')}>
                 <h2 className="list-title">育成リスト <small>輪は集まっているアメの割合。番号が小さいほど万能アメを優先して使う</small></h2>
-                <div className="bulk add-row">
-                  <PokemonPicker onPick={(key) => setEntries((es) => insertNew(es, withFamilyCandy(es, newEntry(key))))} />
-                  {boxCount > 0 && (
-                    <button type="button" aria-label="ボックスから取り込む" title="ボックスから取り込む" aria-expanded={showIvImport} onClick={toggleIvImport}>
-                      <Icon name="import" /><span className="long">ボックスから取り込む{showIvImport ? ' ▲' : ' ▼'}</span>
-                    </button>
-                  )}
-                </div>
-                {showIvImport && (
-                  <BoxImport data={data} onImport={(ids) => { update((d) => sendIvsToTraining(d, ids)); setShowIvImport(false); }} />
-                )}
                 {data.entries.length > 0 && (
                   <div className="bulk bulk-on">
                     <span>まとめてON:</span>
@@ -331,10 +309,14 @@ export default function App() {
                     <button type="button" onClick={() => bulk('none')}>全部OFF</button>
                   </div>
                 )}
-                {computed.rows.length > 0 && (
+                {(computed.rows.length > 0 || boxCount > 0) && (
                   <div className="list-tools">
-                    <button type="button" className={'btn' + (quick ? '' : ' ghost')} aria-expanded={quick} onClick={toggleQuick}><Icon name={quick ? 'check' : 'edit'} />{quick ? '入力を終える' : 'アメとEXPをまとめて入力'}</button>
+                    {boxCount > 0 && <button type="button" className={'btn' + (showIvImport ? '' : ' ghost')} aria-expanded={showIvImport} onClick={toggleIvImport}><Icon name="import" />ボックスから取り込む</button>}
+                    {computed.rows.length > 0 && <button type="button" className={'btn' + (quick ? '' : ' ghost')} aria-expanded={quick} onClick={toggleQuick}><Icon name={quick ? 'check' : 'edit'} />{quick ? '入力を終える' : 'アメとEXPをまとめて入力'}</button>}
                   </div>
+                )}
+                {showIvImport && boxCount > 0 && (
+                  <BoxImport data={data} onImport={(ids) => { update((d) => sendIvsToTraining(d, ids)); setShowIvImport(false); }} />
                 )}
                 {quick && computed.rows.length > 0 && <QuickInput rows={computed.rows} ivEntries={data.ivEntries} onChange={patchEntry} />}
                 {!quick && computed.rows.length > 0 && (
@@ -362,7 +344,9 @@ export default function App() {
                 )}
                 <label className="check add-top"><input type="checkbox" checked={!!s.addToTop} onChange={(ev) => setSettings({ addToTop: ev.target.checked })} />追加したポケモンを一番上（優先順位1位）に入れる</label>
                 {data.entries.length > 0 && <p className="note box-legend">輪は集まっているアメの割合。番号が小さいほど万能アメを優先して使います</p>}
-                {data.entries.length === 0 && <p className="muted">上の欄にポケモン名を入れて追加してください（ひらがなでもOK）。</p>}
+                {data.entries.length === 0 && (
+                  <p className="muted">{boxCount > 0 ? '「ボックスから取り込む」で、育てるポケモンを選んでください。' : <>育てるポケモンは、「厳選」でボックスに登録してから入れます。<button type="button" className="link" onClick={() => goTab('pick')}>厳選を開く</button></>}</p>
+                )}
               </section>
             </div>
 
@@ -472,7 +456,7 @@ export default function App() {
 
       {tab === 'box' && (
         <Suspense fallback={<p className="muted center">読み込み中…</p>}>
-          <BoxTab data={data} update={update} act={act} expMode={expMode} onPatchEntry={patchEntry} onOpenPlan={() => { goTab('plan'); setView('list'); }} />
+          <BoxTab data={data} update={update} act={act} expMode={expMode} onPatchEntry={patchEntry} onOpenPlan={() => { goTab('plan'); setView('list'); }} onOpenPick={() => goTab('pick')} />
         </Suspense>
       )}
 
