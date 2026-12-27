@@ -30,17 +30,18 @@ const lineText = (l: PassLine) => (l.unit === 'pct' ? `${l.value}%（${f1(lineMe
 /** 役割での神個体比（食材得意は主な食材、ほかは得意分野） */
 export const godOf = (ev: Evaluation) => (ev.main && ev.specialty === 'ing' ? ev.main.god : ev.roleGod ?? 0);
 
-/** 判定の短い数字（食材得意は食数、ほかは役割と神個体比） */
-export const scoreText = (ev: Evaluation) => (ev.main && ev.specialty === 'ing' ? `${fMeals(ev.main.meals)}食分` : `${ROLE_JA[ev.specialty]}${fPct(godOf(ev))}`);
+/** 判定の短い数字（食材得意は食数、スキル得意は1日の回数、きのみ得意は神個体比） */
+export const scoreText = (ev: Evaluation) => (ev.main && ev.specialty === 'ing' ? `${fMeals(ev.main.meals)}食分`
+  : ev.specialty === 'skill' ? `スキル${f1(ev.roleNow)}回` : `${ROLE_JA[ev.specialty]}${fPct(godOf(ev))}`);
 
-/** タイルに出す数字（食材得意は食数、ほかは役割と神個体比） */
+/** タイルに出す数字。食材得意は食材のアイコンも付ける */
 export function TileScore({ ev }: { ev: Evaluation }) {
   const { main } = ev;
   return (
     <span className="t-total">
       {main && ev.specialty === 'ing'
         ? <><IngIcon name={main.name} label={main.label} emoji={main.icon} />{fMeals(main.meals)}食分</>
-        : <>{ROLE_JA[ev.specialty]}{fPct(godOf(ev))}</>}
+        : scoreText(ev)}
     </span>
   );
 }

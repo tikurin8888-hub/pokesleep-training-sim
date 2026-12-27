@@ -432,16 +432,12 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .ticket-name small { margin-left: 8px; font-weight: 400; font-size: .75rem; color: var(--muted); }
 .ticket-state { flex: none; min-width: 52px; padding: 3px 0; border-radius: 999px; background: #4a6471; color: #fff; font-family: var(--num-font); font-weight: 700; font-size: .8125rem; text-align: center; }
 .ticket.on .ticket-state { background: var(--brand); color: var(--on-brand); }
-.ticket-gain { margin: 0; padding: 0 10px 8px; font-size: .8125rem; }
-.ticket-gain div { display: flex; gap: 8px; }
-.ticket-gain dt { flex: none; width: 3.5em; color: var(--muted); }
-.ticket-gain dd { margin: 0; font-family: var(--num-font); }
-.ticket-gain em { font-style: normal; color: var(--ok, #8fdcc4); }
-.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0 10px; }
+.three { display: grid; grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr)); gap: 6px; margin: 8px 0 10px; }
 .three button { border: 2px solid transparent; border-radius: 12px; background: var(--cell); color: var(--ink); padding: 7px 2px; min-height: 58px; line-height: 1.35; }
 .three small { display: block; font-size: .75rem; color: var(--c); }
 .three b { font-family: var(--num-font); font-size: 1rem; white-space: nowrap; letter-spacing: -.02em; }
 .three .v-judge { --c: #f2d27c; }
+.three .v-judge b { font-size: .9375rem; }
 .three .v-expect { --c: #93c8ff; }
 .three .v-candy { --c: #8fdcc4; }
 .three button[aria-pressed='true'] { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, var(--card)); }
