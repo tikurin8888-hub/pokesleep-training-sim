@@ -9,7 +9,7 @@ import { lookalikes } from '../lib/rank';
 import { ivResultOf, judgeKey, settingsKey } from '../lib/judge';
 import { gradeRank, type Grade } from '../lib/select';
 import { useJudged } from '../lib/useJudged';
-import { sendIvToTraining, type ExpMode } from '../lib/compute';
+import { byLevel, sendIvToTraining, type ExpMode } from '../lib/compute';
 import { saveNodeAsPng } from '../lib/saveImage';
 import { AddRow } from './AddRow';
 import { CompareTable } from './CompareTable';
@@ -39,7 +39,6 @@ const SORT_LABEL: Record<ExpectSettings['sortBy'], string> = {
 };
 // 個体を直したら、そこから取り込んだ育成リストの1匹にも反映する項目
 const SYNC_KEYS: (keyof IvEntry)[] = ['pokemon', 'currentLv', 'targetLv', 'nature', 'evolveTo'];
-const dexOf = (key: string) => POKEMON.find((x) => x.key === key)?.id ?? 9999;
 
 /** 登録した個体の一覧。1匹を開くと、判定・期待値・育成のアメをまとめて見られる */
 export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }: Props) {
@@ -70,7 +69,7 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }:
       return { entry, result, ...state, ev: state.judged?.ev ?? null };
     });
     // Lv順はゲームのボックスと同じ（現在Lvの高い順→図鑑番号順→登録順）。評価順は判定→総合の順位
-    list.sort((a, b) => b.entry.currentLv - a.entry.currentLv || dexOf(a.entry.pokemon) - dexOf(b.entry.pokemon));
+    list.sort((a, b) => byLevel(a.entry, b.entry));
     if (sel.sortBy === 'grade') {
       const rank = (r: (typeof list)[number]) => (r.ev ? gradeRank(r.ev.grade) : 9);
       list.sort((a, b) => rank(a) - rank(b) || (a.ev?.topPct ?? 100) - (b.ev?.topPct ?? 100));
