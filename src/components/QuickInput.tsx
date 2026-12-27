@@ -1,12 +1,14 @@
 import { useState, type KeyboardEvent } from 'react';
-import type { Entry } from '../model';
+import type { Entry, IvEntry } from '../model';
 import { MAX_LEVEL, expBetween } from '../lib/calc';
-import { candyFamily, fmt, type Row } from '../lib/compute';
+import { candyFamily, fmt, inBoxOrder, type Row } from '../lib/compute';
 import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 
 interface Props {
   rows: Row[];
+  /** ボックスの個体。並びをボックスに合わせるために使う */
+  ivEntries: IvEntry[];
   onChange: (id: string, patch: Partial<Entry>) => void;
 }
 
@@ -17,10 +19,10 @@ const focusNext = (ev: KeyboardEvent<HTMLElement>) => {
   all[all.indexOf(ev.target as HTMLInputElement) + 1]?.focus();
 };
 
-/** 1匹ずつ開かずに、今のLv・次のLvまでの残りEXP・手持ちアメを表で続けて入れる。ゲームのボックスと見比べやすいよう、Lvの高い順に並べる */
-export function QuickInput({ rows, onChange }: Props) {
+/** 1匹ずつ開かずに、今のLv・次のLvまでの残りEXP・手持ちアメを表で続けて入れる。ゲームのボックスと見比べやすいよう、ボックスの「Lv順」と同じ並びにする */
+export function QuickInput({ rows, ivEntries, onChange }: Props) {
   // Lvを直しても入力中の行が動かないよう、開いたときの並びを保つ
-  const [order] = useState(() => new Map([...rows].sort((a, b) => b.entry.currentLv - a.entry.currentLv).map((r, i) => [r.entry.id, i])));
+  const [order] = useState(() => new Map(inBoxOrder(rows.map((r) => r.entry), ivEntries).map((e, i) => [e.id, i])));
   const at = (r: Row) => order.get(r.entry.id) ?? order.size;
   const sorted = [...rows].sort((a, b) => at(a) - at(b));
   const families = new Map<string, number>();

@@ -6,6 +6,19 @@ import { addExp, allocate, calcCandy, napDays, sleepDays, type Allocation, type 
 
 export const POKEMON_BY_KEY = new Map(POKEMON.map((p) => [p.key, p]));
 
+/** ボックスの「Lv順」の並び: Lvの高い順、同じLvなら図鑑番号順 */
+export const byLevel = (a: Pick<Entry, 'pokemon' | 'currentLv'>, b: Pick<Entry, 'pokemon' | 'currentLv'>) => {
+  const dex = (key: string) => POKEMON_BY_KEY.get(key)?.id ?? 9999;
+  return b.currentLv - a.currentLv || dex(a.pokemon) - dex(b.pokemon);
+};
+
+/** 育成リストを、ボックスの「Lv順」と同じ並びにする。種類もLvも同じ子はボックスの登録順、ボックスにいない子はその後ろ */
+export function inBoxOrder(entries: Entry[], ivs: IvEntry[]): Entry[] {
+  const at = new Map(ivs.map((iv, i) => [iv.id, i]));
+  const pos = (e: Entry) => (e.fromIv ? at.get(e.fromIv) : undefined) ?? ivs.length;
+  return [...entries].sort((a, b) => byLevel(a, b) || pos(a) - pos(b));
+}
+
 /** アメを共有する進化系統（ヨーギラス・サナギラス・バンギラスは同じ） */
 export const candyFamily = (key: string) => {
   const p = POKEMON_BY_KEY.get(key);

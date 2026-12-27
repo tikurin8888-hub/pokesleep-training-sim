@@ -336,7 +336,7 @@ export default function App() {
                     <button type="button" className={'btn' + (quick ? '' : ' ghost')} aria-expanded={quick} onClick={toggleQuick}><Icon name={quick ? 'check' : 'edit'} />{quick ? '入力を終える' : 'アメとEXPをまとめて入力'}</button>
                   </div>
                 )}
-                {quick && computed.rows.length > 0 && <QuickInput rows={computed.rows} onChange={patchEntry} />}
+                {quick && computed.rows.length > 0 && <QuickInput rows={computed.rows} ivEntries={data.ivEntries} onChange={patchEntry} />}
                 {!quick && computed.rows.length > 0 && (
                   <div className="iv-box" role="listbox" aria-label="育成ボックス（並び順=優先順位）">
                     {computed.rows.map((row, i) => {
