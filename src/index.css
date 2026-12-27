@@ -694,8 +694,6 @@ input[type='checkbox'] { accent-color: var(--brand); }
   .train-list > * { flex: 1 1 100%; margin: 0; }
   .train-list > .list-title { order: -2; flex: 1 1 500px; margin-left: 4px; }
   .train-list > .add-top { order: -1; flex: none; }
-  .train-list > .add-row { flex: 1 1 380px; flex-wrap: nowrap; }
-  .train-list > .add-row > button { flex: none; }
   .train-list > .bulk-on { flex: 0 1 auto; }
   .train-list .bulk-on button { padding: 4px 10px; }
   .train-list .iv-box { gap: 2px 4px; }
@@ -872,6 +870,8 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .quick-shared { display: block; font-size: .65rem; color: var(--muted); text-align: center; }
 .quick .note { margin-top: 8px; }
 @media (min-width: 1000px) { .list-tools .btn { flex: none; } }
+/* スマホでは2つのボタンを1行に収める（入らない幅なら折り返す） */
+@media (max-width: 999px) { .list-tools { gap: 6px; } .list-tools .btn { gap: 4px; padding: 6px 8px; font-size: .78rem; letter-spacing: -.03em; white-space: nowrap; } }
 /* スマホは、名前の下に3つの欄を並べる */
 @media (max-width: 599px) {
   .quick-row { grid-template-columns: minmax(0, 6fr) minmax(0, 7fr) minmax(0, 7fr); gap: 6px; align-items: start; padding: 8px 0; }

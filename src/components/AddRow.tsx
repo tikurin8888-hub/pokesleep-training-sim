@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { newIvEntry, type IvEntry } from '../model';
 import { explainError, readScreenshot, toIvEntry } from '../lib/screenshot';
 import { PokemonPicker } from './PokemonPicker';
@@ -8,12 +8,10 @@ interface Props {
   onPick: (key: string) => void;
   /** 読み取れた1匹。total は一度に選んだ枚数 */
   onShot: (iv: IvEntry, total: number) => void;
-  onShotsDone?: () => void;
-  children?: ReactNode;
 }
 
 /** ポケモンを名前かスクショ（写真を選ぶ・コピーした画像を貼り付ける）で追加する欄 */
-export function AddRow({ onPick, onShot, onShotsDone, children }: Props) {
+export function AddRow({ onPick, onShot }: Props) {
   const [reading, setReading] = useState<Reading | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const readFiles = async (files: File[]) => {
@@ -38,7 +36,6 @@ export function AddRow({ onPick, onShot, onShotsDone, children }: Props) {
     }
     setErrors(errs);
     setReading(null);
-    onShotsDone?.();
   };
 
   return (
@@ -47,7 +44,6 @@ export function AddRow({ onPick, onShot, onShotsDone, children }: Props) {
         <PokemonPicker onPick={onPick} />
         <ShotButtons reading={reading} label="スクショから追加（複数可）" text={<>スクショ<span className="long">から追加（複数可）</span></>}
           onFiles={readFiles} onError={(m) => setErrors(m ? [m] : [])} />
-        {children}
       </div>
       {errors.length > 0 && (
         <div className="card warn-box">
