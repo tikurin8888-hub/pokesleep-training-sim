@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useViewScroll } from './lib/useViewScroll';
-import { boxOf, newEntry, syncIvFromEntry, type Act, type AppData, type Entry, type Method, type Settings } from './model';
-import { boostLeft, candyFamily, compute, EXP_MODE_LABEL, fmt, sendIvsToTraining, type ExpMode } from './lib/compute';
+import { boxOf, newEntry, syncIvFromEntry, type Act, type AppData, type Entry, type ListOrder, type Method, type Settings } from './model';
+import { boostLeft, candyFamily, compute, EXP_MODE_LABEL, fmt, LIST_ORDER_LABEL, listRows, sendIvsToTraining, type ExpMode } from './lib/compute';
 import { addLocalBackup, cloudAvailable, loadLocal, loadSyncMeta, saveCloud, saveLocal, signIn, signOutCloud, storeSyncMeta, watchCloud, watchUser, type CloudUser } from './lib/storage';
 import { createSync, sameContent, type SyncState } from './lib/sync';
 import { DataTab } from './components/DataTab';
@@ -13,6 +13,7 @@ import { Icon, type IconName } from './components/Icon';
 import { Moon } from './components/Moon';
 import { InventoryPanel } from './components/InventoryPanel';
 import { NumberInput } from './components/NumberInput';
+import { QuickInput } from './components/QuickInput';
 import { PokemonPicker } from './components/PokemonPicker';
 import { SummaryTable } from './components/SummaryTable';
 import { MAX_LEVEL, METHOD_INFO } from './lib/calc';
@@ -60,6 +61,7 @@ export default function App() {
   const [expMode, setExpMode] = useState<ExpMode>('sleep');
   const [showOff, setShowOff] = useState(true); // 表でオフにした行をその場で戻せるよう、最初から出しておく
   const [showIvImport, setShowIvImport] = useState(false);
+  const [quick, setQuick] = useState(false);
   const [user, setUser] = useState<CloudUser | null>(null);
   const [sync, setSync] = useState<SyncState>('local');
   const [syncError, setSyncError] = useState('');
@@ -127,6 +129,8 @@ export default function App() {
   const computed = useMemo(() => compute(data), [data]);
   const gains = useGains(data);
   const gainOn = computed.rows.flatMap((r) => (r.entry.enabled ? gains.get(r.entry.id) ?? [] : []));
+  const listOrder = data.settings.listOrder ?? 'priority';
+  const listed = useMemo(() => listRows(computed.rows, listOrder), [computed, listOrder]);
   const boxCount = boxOf(data.ivEntries).length;
   const pickCount = data.ivEntries.length - boxCount;
 
@@ -182,6 +186,11 @@ export default function App() {
     // 開いた詳細シートがスマホで一覧に重なるので、先に閉じる
     if (!showIvImport && selectedIdx >= 0) selectEntry(null);
     setShowIvImport(!showIvImport);
+  };
+
+  const toggleQuick = () => {
+    if (!quick && selectedIdx >= 0) selectEntry(null);
+    setQuick(!quick);
   };
 
   // ---- タブの切り替え: 開いているポケモンを、移った先でも開いておく
@@ -325,8 +334,19 @@ export default function App() {
                   </div>
                 )}
                 {computed.rows.length > 0 && (
-                  <div className="iv-box" role="listbox" aria-label="育成ボックス（並び順=優先順位）">
-                    {computed.rows.map((row, i) => {
+                  <div className="list-tools">
+                    <div className="seg small" role="group" aria-label="並び順">
+                      {(Object.keys(LIST_ORDER_LABEL) as ListOrder[]).map((o) => (
+                        <button key={o} type="button" className={listOrder === o ? 'on' : ''} aria-pressed={listOrder === o} onClick={() => setSettings({ listOrder: o })}>{LIST_ORDER_LABEL[o]}</button>
+                      ))}
+                    </div>
+                    <button type="button" className={'btn' + (quick ? '' : ' ghost')} aria-expanded={quick} onClick={toggleQuick}><Icon name={quick ? 'check' : 'edit'} />{quick ? '入力を終える' : 'アメとEXPをまとめて入力'}</button>
+                  </div>
+                )}
+                {quick && computed.rows.length > 0 && <QuickInput key={listOrder} rows={listed.map((x) => x.row)} onChange={patchEntry} />}
+                {!quick && computed.rows.length > 0 && (
+                  <div className="iv-box" role="listbox" aria-label={`育成ボックス（${LIST_ORDER_LABEL[listOrder]}。番号は優先順位）`}>
+                    {listed.map(({ row, rank: i }) => {
                       const e = row.entry;
                       const on = i === selectedIdx;
                       const short = row.alloc?.shortageAfter ?? row.candy.shortage;
@@ -423,7 +443,7 @@ export default function App() {
               </section>
             </div>
             <DetailPanel open={selectedIdx >= 0} active={view === 'list'} label="選んだポケモンの詳細" hint="ポケモンを選ぶと、ここに詳細と入力欄が出ます。"
-              items={computed.rows.map((r) => ({ id: r.entry.id, name: r.pokemon?.name ?? r.entry.pokemon }))} currentId={computed.rows[selectedIdx]?.entry.id ?? null} onSelect={selectEntry}>
+              items={listed.map(({ row: r }) => ({ id: r.entry.id, name: r.pokemon?.name ?? r.entry.pokemon }))} currentId={computed.rows[selectedIdx]?.entry.id ?? null} onSelect={selectEntry}>
             {selectedIdx >= 0 && ((row, i) => (
               <EntryCard
                 key={row.entry.id}

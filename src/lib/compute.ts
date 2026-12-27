@@ -1,6 +1,6 @@
 import { POKEMON } from '../data/pokemon';
 import type { PokemonData } from '../data/types';
-import { entryFromIv, syncIvFromEntry, type AppData, type Entry, type Inventory, type IvEntry, type Settings } from '../model';
+import { entryFromIv, syncIvFromEntry, type AppData, type Entry, type Inventory, type IvEntry, type ListOrder, type Settings } from '../model';
 import { defaultEvolutionTarget, evolutionPath, type EvoStep } from '../data/evolution';
 import { addExp, allocate, calcCandy, napDays, sleepDays, type Allocation, type CandyResult, type SleepResult } from './calc';
 
@@ -110,6 +110,16 @@ export function compute(data: AppData): Computed {
     boostCandy: sum((r) => (r.entry.method === 'boost' ? r.candy.levelCandy : 0)),
   };
   return { rows, totals, remaining };
+}
+
+export const LIST_ORDER_LABEL: Record<ListOrder, string> = { priority: '優先順', lvDesc: 'Lv高い順', lvAsc: 'Lv低い順' };
+
+/** 育成リストを見せる順に並べる。rank は優先順位（0始まり）で、並べ替えても変わらない。同じLvは優先順 */
+export function listRows(rows: Row[], order: ListOrder = 'priority'): { row: Row; rank: number }[] {
+  const list = rows.map((row, rank) => ({ row, rank }));
+  if (order === 'priority') return list;
+  const dir = order === 'lvDesc' ? -1 : 1;
+  return list.sort((a, b) => dir * (a.row.entry.currentLv - b.row.entry.currentLv) || a.rank - b.rank);
 }
 
 export function expModeText(r: Row, mode: ExpMode): string {
