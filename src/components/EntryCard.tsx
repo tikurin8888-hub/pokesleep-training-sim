@@ -11,6 +11,8 @@ import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 
 const TrainedForm = lazy(() => import('./TrainedForm').then((m) => ({ default: m.TrainedForm })));
+// 期待値のデータは大きいので、必要になってから読み込む
+const IvTraits = lazy(() => import('./IvCard').then((m) => ({ default: m.IvTraits })));
 
 interface Props {
   data: AppData;
@@ -159,6 +161,8 @@ export function CandyPlan({ row, expMode, incenseOnGsd, napTickets, onChange, fa
 export function EntryCard({ data, onTrained, row, boostLeft, gain, index, count, expMode, incenseOnGsd, napTickets, onChange, onMove, onMoveTo, onRemove, onDuplicate, familyNames, onOpenBox }: Props) {
   const { entry: e, pokemon: p } = row;
   const typeName = p ? TYPE_LABEL[p.type] : '';
+  /** つながっているボックスの個体 */
+  const iv = e.fromIv ? data.ivEntries.find((x) => x.id === e.fromIv) : undefined;
   const [trained, setTrained] = useState(false);
 
   return (
@@ -175,6 +179,7 @@ export function EntryCard({ data, onTrained, row, boostLeft, gain, index, count,
         </label>
         <button type="button" className="icon" onClick={() => onChange({ collapsed: true })} aria-label="閉じる" title="閉じる"><Icon name="close" /></button>
       </div>
+      {iv && <Suspense fallback={<div className="iv-traits muted">読み込み中…</div>}><IvTraits entry={iv} lv={e.targetLv} /></Suspense>}
       <div className="entry-order">
         <label className="muted small-note">優先順位{' '}
           <select className="order-select" value={index} onChange={(ev) => onMoveTo(Number(ev.target.value))}>
