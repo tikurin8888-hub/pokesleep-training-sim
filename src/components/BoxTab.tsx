@@ -1,17 +1,14 @@
 import { useMemo, useRef, useState } from 'react';
 import { useViewScroll } from '../lib/useViewScroll';
-import { boxOf, ivSnapshot, newIvEntry, syncEntriesFromIv, type Act, type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
-import { POKEMON } from '../data/pokemon';
-import { defaultEvolutionTarget, getPokemon } from '../data/evolution';
+import { boxOf, newIvEntry, syncEntriesFromIv, type Act, type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
 import { TYPE_COLOR } from '../data/types';
-import { FIELDS, defaultSkillLevel, favoriteBerries, jaName, pokemonInfo, sortValue } from '../lib/expect';
+import { FIELDS, favoriteBerries, jaName, pokemonInfo, sortValue } from '../lib/expect';
 import { lookalikes } from '../lib/rank';
 import { ivResultOf, judgeKey, settingsKey } from '../lib/judge';
 import { gradeRank, type Grade } from '../lib/select';
 import { useJudged } from '../lib/useJudged';
 import { byLevel, sendIvToTraining, type ExpMode } from '../lib/compute';
 import { saveNodeAsPng } from '../lib/saveImage';
-import { AddRow } from './AddRow';
 import { CompareTable } from './CompareTable';
 import { DetailPanel, revealTile } from './DetailPanel';
 import { Icon } from './Icon';
@@ -30,6 +27,7 @@ interface Props {
   /** 育成リストの1匹を直す（手持ちアメの共通化や個体への反映は App 側で行う） */
   onPatchEntry: (id: string, p: Partial<Entry>) => void;
   onOpenPlan: () => void;
+  onOpenPick: () => void;
 }
 
 type View = 'list' | 'mint' | 'compare' | 'swap';
@@ -41,9 +39,8 @@ const SORT_LABEL: Record<ExpectSettings['sortBy'], string> = {
 const SYNC_KEYS: (keyof IvEntry)[] = ['pokemon', 'currentLv', 'targetLv', 'nature', 'evolveTo'];
 
 /** 登録した個体の一覧。1匹を開くと、判定・期待値・育成のアメをまとめて見られる */
-export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }: Props) {
+export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan, onOpenPick }: Props) {
   const [view, setView] = useViewScroll<View>('list');
-  const [showImport, setShowImport] = useState(false);
   const s = data.expect;
   const sel = data.select;
 
@@ -90,21 +87,6 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }:
     return s.sortBy === 'none' ? shown : shown.sort((a, b) => sortValue(b, s) - sortValue(a, s));
   }, [results, s]);
 
-  const add = (key: string) =>
-    setIv((es) => [...es.map((e) => ({ ...e, collapsed: true })), newIvEntry(key, { skillLevel: defaultSkillLevel(key) })]);
-
-  const importFromTraining = (ids: string[]) => {
-    const src = data.entries.filter((e) => ids.includes(e.id));
-    const made = src.map((t) => ({ t, iv: newIvEntry(t.pokemon, { skillLevel: defaultSkillLevel(t.pokemon), currentLv: t.currentLv, targetLv: Math.max(t.targetLv, t.currentLv), memo: t.memo, evolveTo: t.evolve ? (t.evolveTo ?? (getPokemon(t.pokemon) ? defaultEvolutionTarget(getPokemon(t.pokemon)!) : null)) : null, collapsed: src.length > 1 }) }));
-    update((d) => ({
-      ...d,
-      ivEntries: [...d.ivEntries.map((e) => ({ ...e, collapsed: true })), ...made.map((m) => m.iv)],
-      // 取り込んだ育成リストの1匹と個体を紐付け、以後のLv変更などを双方に反映する
-      entries: d.entries.map((e) => { const m = made.find((x) => x.t.id === e.id); return m && !e.fromIv ? { ...e, fromIv: m.iv.id } : e; }),
-    }));
-    setShowImport(false);
-  };
-
   const tableRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const saveImage = async () => {
@@ -128,34 +110,6 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }:
         <div className="col-main">
           <section className={'view-list' + (view === 'list' ? ' active' : '')}>
             <h2 className="list-title">ボックス <small>目標Lv（進化させるなら進化後）で判定。輪の長さは神個体比</small></h2>
-            <AddRow onPick={add} onShotsDone={() => setView('list')}
-              onShot={(iv) => setIv((es) => [...es.map((e) => ({ ...e, collapsed: true })), { ...iv, base: ivSnapshot(iv) }])}>
-              <button type="button" aria-label="育成リストから取り込む" title="育成リストから取り込む" aria-expanded={showImport} onClick={() => setShowImport((v) => !v)}><Icon name="import" /><span className="long">育成リストから取り込む{showImport ? ' ▲' : ' ▼'}</span></button>
-            </AddRow>
-            {showImport && (
-              <div className="card import-list">
-                {data.entries.length === 0 ? <p className="muted">育成リストにポケモンがいません。</p> : (
-                  <>
-                    <p className="note">ポケモン・現在Lv・目標Lv・メモをコピーします。性格・サブスキル・スキルLvはコピー後に入力してください。</p>
-                    <ul>
-                      {data.entries.map((t) => {
-                        const p = POKEMON.find((x) => x.key === t.pokemon);
-                        const already = box.some((e) => e.pokemon === t.pokemon && e.currentLv === t.currentLv);
-                        return (
-                          <li key={t.id}>
-                            {p && <span className="type-dot" style={{ background: TYPE_COLOR[p.type] }} />}
-                            <span className="grow">{p?.name ?? t.pokemon} <small className="muted">Lv{t.currentLv}→{t.targetLv}{t.memo ? `・${t.memo}` : ''}</small></span>
-                            {already && <small className="muted">取り込み済み</small>}
-                            <button type="button" className="btn" onClick={() => importFromTraining([t.id])}>取り込む</button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    <button type="button" className="link" onClick={() => importFromTraining(data.entries.map((e) => e.id))}>全部取り込む</button>
-                  </>
-                )}
-              </div>
-            )}
             {rows.length > 0 && (
               <>
                 <div className="pick-tools">
@@ -192,7 +146,7 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan }:
                 </ul>
               </>
             )}
-            {rows.length === 0 && <p className="muted">捕まえた子は「厳選」で見比べて、良い子だけここに登録します。もう育てている子は、上の欄から直接入れられます。</p>}
+            {rows.length === 0 && <p className="muted">捕まえた子は「厳選」で見比べて、良い子だけここに登録します。もう育てている子も、「厳選」で入れて「登録」を押してください。<button type="button" className="link" onClick={onOpenPick}>厳選を開く</button></p>}
           </section>
           <section className={'view-mint' + (view === 'mint' ? ' active' : '')}>
             <h2>たね・ミント候補 <small>使うおすすめ順</small></h2>
