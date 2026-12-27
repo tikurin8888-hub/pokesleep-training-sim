@@ -23,8 +23,8 @@
   --num-font: 'Barlow', 'Zen Kaku Gothic New', 'Hiragino Sans', sans-serif;
   --nav-h: calc(58px + env(safe-area-inset-bottom));
   --sheet-h: 42dvh;
-  /* 広く開いたシートの高さ。見出しと表示切替(100px)の下に、アイコン1行分(140px)のリストを残す */
-  --tall-h: max(var(--sheet-h), calc(100dvh - var(--nav-h) - 240px));
+  /* 広く開いたシートの高さ。見出しと表示切替(100px)の下に、アイコンと名前だけ(90px)を残す */
+  --tall-h: max(var(--sheet-h), calc(100dvh - var(--nav-h) - 190px));
   font-family: 'Zen Kaku Gothic New', 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif;
   color: var(--ink);
   background: var(--bg);
@@ -746,7 +746,8 @@ input[type='checkbox'] { accent-color: var(--brand); }
   .result-tools .seg button { padding: 2px 3px; font-size: .75rem; letter-spacing: -.05em; flex: 1 1 auto; white-space: nowrap; }
   .picker input { height: 42px; }
   .iv-box { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 2px; }
-  .iv-tile, .mint-row { scroll-margin: 104px 0 calc(var(--nav-h) + var(--tall-h) + 4px); }
+  .iv-tile, .mint-row { scroll-margin-top: 104px; }
+  .rank-main { scroll-margin-top: 58px; }
   /* シートの外を触ったら閉じるための透明な面。広く開くと外は見出しと表示切替しか残らないので、そこも覆う。下のタブはそのまま押せる */
   .sheet-backdrop { display: block; position: fixed; z-index: 21; inset: 0 0 var(--nav-h); }
   .col-detail { display: none; }
