@@ -13,6 +13,7 @@ import { Icon, type IconName } from './components/Icon';
 import { Moon } from './components/Moon';
 import { InventoryPanel } from './components/InventoryPanel';
 import { NumberInput } from './components/NumberInput';
+import { QuickInput } from './components/QuickInput';
 import { PokemonPicker } from './components/PokemonPicker';
 import { SummaryTable } from './components/SummaryTable';
 import { MAX_LEVEL, METHOD_INFO } from './lib/calc';
@@ -60,6 +61,7 @@ export default function App() {
   const [expMode, setExpMode] = useState<ExpMode>('sleep');
   const [showOff, setShowOff] = useState(true); // 表でオフにした行をその場で戻せるよう、最初から出しておく
   const [showIvImport, setShowIvImport] = useState(false);
+  const [quick, setQuick] = useState(false);
   const [user, setUser] = useState<CloudUser | null>(null);
   const [sync, setSync] = useState<SyncState>('local');
   const [syncError, setSyncError] = useState('');
@@ -182,6 +184,11 @@ export default function App() {
     // 開いた詳細シートがスマホで一覧に重なるので、先に閉じる
     if (!showIvImport && selectedIdx >= 0) selectEntry(null);
     setShowIvImport(!showIvImport);
+  };
+
+  const toggleQuick = () => {
+    if (!quick && selectedIdx >= 0) selectEntry(null);
+    setQuick(!quick);
   };
 
   // ---- タブの切り替え: 開いているポケモンを、移った先でも開いておく
@@ -325,6 +332,12 @@ export default function App() {
                   </div>
                 )}
                 {computed.rows.length > 0 && (
+                  <div className="list-tools">
+                    <button type="button" className={'btn' + (quick ? '' : ' ghost')} aria-expanded={quick} onClick={toggleQuick}><Icon name={quick ? 'check' : 'edit'} />{quick ? '入力を終える' : 'アメとEXPをまとめて入力'}</button>
+                  </div>
+                )}
+                {quick && computed.rows.length > 0 && <QuickInput rows={computed.rows} onChange={patchEntry} />}
+                {!quick && computed.rows.length > 0 && (
                   <div className="iv-box" role="listbox" aria-label="育成ボックス（並び順=優先順位）">
                     {computed.rows.map((row, i) => {
                       const e = row.entry;

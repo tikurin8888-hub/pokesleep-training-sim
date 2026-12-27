@@ -12,11 +12,15 @@ interface Props {
   /** 空欄のとき、上下ボタンを始める値（省略時は min） */
   from?: number;
   label?: string;
+  /** 見出しを別の場所に出すときの、読み上げ用の名前 */
+  ariaLabel?: string;
+  /** 上下ボタンを出さない（表に並べるとき） */
+  plain?: boolean;
   className?: string;
 }
 
 /** 手入力＋上下ボタンの数値入力 */
-export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, allowEmpty, placeholder, from = min, label, className }: Props) {
+export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, allowEmpty, placeholder, from = min, label, ariaLabel, plain, className }: Props) {
   const [text, setText] = useState(value == null ? '' : String(value));
   useEffect(() => {
     setText(value == null ? '' : String(value));
@@ -26,12 +30,13 @@ export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, 
   const commit = (t: string) => {
     const z = t.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[^0-9-]/g, '');
     if (z === '') {
-      if (allowEmpty) onChange(null);
+      if (allowEmpty) { if (value != null) onChange(null); }
       else setText(value == null ? '' : String(value));
       return;
     }
     const n = clamp(parseInt(z, 10));
-    onChange(n);
+    // 欄を通り過ぎただけなら変更にしない（現在Lvの欄は、変更すると残りEXPを消すため）
+    if (n !== value) onChange(n);
     setText(String(n));
   };
   const bump = (d: number) => {
@@ -43,10 +48,12 @@ export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, 
     <div className={'num ' + (className ?? '')}>
       {label && <span className="num-label">{label}</span>}
       <div className="num-box">
-        <button type="button" className="num-btn" aria-label="減らす" onClick={() => bump(-step)}>−</button>
+        {!plain && <button type="button" className="num-btn" aria-label="減らす" onClick={() => bump(-step)}>−</button>}
         <input
           type="text"
           inputMode="numeric"
+          aria-label={ariaLabel ?? label}
+          enterKeyHint={plain ? 'next' : undefined}
           value={text}
           placeholder={placeholder}
           onChange={(e) => setText(e.target.value)}
@@ -58,7 +65,7 @@ export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, 
           }}
           onFocus={(e) => e.target.select()}
         />
-        <button type="button" className="num-btn" aria-label="増やす" onClick={() => bump(step)}>＋</button>
+        {!plain && <button type="button" className="num-btn" aria-label="増やす" onClick={() => bump(step)}>＋</button>}
       </div>
     </div>
   );
