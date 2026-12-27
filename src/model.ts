@@ -131,6 +131,8 @@ export interface ExpectSettings {
   e4eCount: number;
   /** 1回あたりの回復量 */
   e4eEnergy: number;
+  /** いいキャンプチケットを使っている（おてつだいの速さと最大所持数が1.2倍）。1匹の画面で試すときだけ付け、保存はしない */
+  campTicket?: boolean;
   /** 並べ替え */
   sortBy: 'none' | 'total' | 'berry' | 'ing' | 'skill';
   /** 並べ替えに使うレベル */

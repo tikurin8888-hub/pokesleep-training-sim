@@ -425,6 +425,18 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .future-note b { color: var(--ink); }
 .trial-busy { opacity: .45; }
 .sheet-top { background: var(--card); }
+.ticket { margin-top: 8px; border-radius: 10px; background: var(--cell); }
+.ticket.on { box-shadow: inset 0 0 0 2px var(--brand); }
+.ticket button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 4px 10px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.ticket-name { font-weight: 700; font-size: .875rem; }
+.ticket-name small { margin-left: 8px; font-weight: 400; font-size: .75rem; color: var(--muted); }
+.ticket-state { flex: none; min-width: 52px; padding: 3px 0; border-radius: 999px; background: #4a6471; color: #fff; font-family: var(--num-font); font-weight: 700; font-size: .8125rem; text-align: center; }
+.ticket.on .ticket-state { background: var(--brand); color: var(--on-brand); }
+.ticket-gain { margin: 0; padding: 0 10px 8px; font-size: .8125rem; }
+.ticket-gain div { display: flex; gap: 8px; }
+.ticket-gain dt { flex: none; width: 3.5em; color: var(--muted); }
+.ticket-gain dd { margin: 0; font-family: var(--num-font); }
+.ticket-gain em { font-style: normal; color: var(--ok, #8fdcc4); }
 .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0 10px; }
 .three button { border: 2px solid transparent; border-radius: 12px; background: var(--cell); color: var(--ink); padding: 7px 2px; min-height: 58px; line-height: 1.35; }
 .three small { display: block; font-size: .75rem; color: var(--c); }
@@ -767,7 +779,7 @@ input[type='checkbox'] { accent-color: var(--brand); }
   .grip span { width: 40px; height: 4px; border-radius: 2px; background: var(--field-line); }
   .detail-body { overflow: auto; overscroll-behavior: contain; }
   .detail-body > .card { padding: 0 16px 14px; border-radius: 0; }
-  .sheet-input, .iv-sheet.editing :is(.trial, .sheet-view) { display: none; }
+  .sheet-input, .iv-sheet.editing :is(.trial, .ticket, .sheet-view) { display: none; }
   .iv-sheet.editing .sheet-input { display: block; }
   .iv-sheet.editing .iv-traits { display: none; }
   .col-detail.tall .sheet-top { position: sticky; top: 0; z-index: 2; padding-bottom: 2px; }

@@ -15,6 +15,8 @@ const SETTINGS: [string, ExpectSettings][] = [
   ['初期値', base],
   ['フィールド指定なし・料理換算なし', { ...base, fieldIndex: -1, useRecipe: false }],
   ['げんき回復あり・短い睡眠・こまめにタップ', { ...base, fieldIndex: 3, fieldBonus: 55, sleepHours: 6.3, tapMinutes: 45, e4eCount: 3, helpBonusCount: 2 }],
+  ['キャンチケON', { ...base, campTicket: true }],
+  ['キャンチケON・1日1回だけタップ', { ...base, campTicket: true, tapMinutes: 1440, sleepHours: 0 }],
   ['1日1回だけタップ', { ...base, tapMinutes: 1440, sleepHours: 0 }],
   ...(['berry', 'ing', 'skill'] as const).flatMap((expertEffect): [string, ExpectSettings][] => [7, 8].map((fieldIndex) => [`EX${fieldIndex}・${expertEffect}`, { ...base, fieldIndex, expertEffect, favoriteType: ['water', 'grass', 'psychic'] }])),
 ];

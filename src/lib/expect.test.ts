@@ -189,3 +189,14 @@ describe('Lv80（予測）', () => {
     expect(lastSlotGain(at(null), s)).toBeNull();
   });
 });
+
+describe('いいキャンプチケット', () => {
+  const at = (campTicket: boolean) => computeIv(newIvEntry('Blissey', { currentLv: 60, targetLv: 60 }), { ...defaultExpectSettings(), campTicket }).target!;
+  test('おてつだいの回数と最大所持数が1.2倍になる', () => {
+    const off = at(false), on = at(true);
+    expect(on.helpCount / off.helpCount).toBeCloseTo(1.2, 1);
+    expect(on.carryLimit).toBe(Math.ceil(off.carryLimit * 1.2));
+    expect(Math.abs(on.helpSeconds - off.helpSeconds / 1.2)).toBeLessThanOrEqual(1);
+    expect(on.total).toBeGreaterThan(off.total);
+  });
+});
