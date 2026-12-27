@@ -227,7 +227,7 @@ function GroupCard({ group, rows, waiting, verdict, openId, onOpen, onAdd, onReg
   const sameRole = new Set(evs.map((ev) => (ev.specialty === 'ing' ? ev.main?.name : ev.specialty))).size === 1;
   const roleVal = (ev: Evaluation) => (ev.specialty === 'ing' ? ev.main?.meals ?? 0 : godOf(ev));
   const topRole = evs.length > 1 && sameRole ? Math.max(...evs.map(roleVal)) : Infinity;
-  const topTotal = evs.length > 1 ? Math.max(...evs.map((ev) => ev.result.total)) : Infinity;
+  const topTotal = evs.length > 1 ? Math.max(...evs.map((ev) => ev.power)) : Infinity;
   const missing = rows.some((r) => !r.owned && r.ev?.missingSubs);
   const unchecked = rows.some((r) => !r.owned && r.entry.check);
 
@@ -271,7 +271,7 @@ function GroupCard({ group, rows, waiting, verdict, openId, onOpen, onAdd, onReg
               {ev ? (
                 <span className="rank-score">
                   <span className={roleVal(ev) === topRole ? 'best' : ''} title={roleVal(ev) === topRole ? `${ROLE_JA[ev.specialty]}がいちばん多い` : undefined}><TileScore ev={ev} /></span>
-                  <small className={ev.result.total === topTotal ? 'best' : ''} title={ev.result.total === topTotal ? '総合力がいちばん高い' : undefined}>総合 上位{fTop(ev.topPct)}</small>
+                  <small className={ev.power === topTotal ? 'best' : ''} title={ev.power === topTotal ? '総合力がいちばん高い' : undefined}>総合 上位{fTop(ev.topPct)}</small>
                 </span>
               ) : <span className="rank-score"><small>{failed ? 'データなし' : '計算中…'}</small></span>}
             </button>

@@ -3,7 +3,7 @@ import { defaultExpectSettings, defaultSelectSettings, newIvEntry, type IvEntry 
 import { DISHES } from '../data/recipes';
 import { INGREDIENT_JA } from '../data/expectLabels';
 import { INGREDIENT_TYPES, calcLevel, targetIv } from './expect';
-import { dishFor, evaluate, findIdeal, heavySteps, lineMeals, oneIn, topPercent } from './select';
+import { dishFor, evaluate, findIdeal, heavySteps, lineMeals, mateGain, oneIn, topPercent } from './select';
 
 const run = (e: IvEntry, sel = defaultSelectSettings(), s = defaultExpectSettings()) => {
   const g = heavySteps(e, s);
@@ -103,6 +103,26 @@ describe('判定', () => {
     expect(r.roleOneIn).toBeLessThan(30);
     expect(r.totalOneIn!).toBeGreaterThan(150);
     expect(r.grade).toBe('stop');
+  });
+  test('おてつだいボーナスは、仲間4匹が速くなる分も総合力に入り、役割には入らない', () => {
+    const mk = (sub: string, p = {}) => run(newIvEntry('Venusaur', { ...lv60, subSkills: [sub, null, null, null, null], ...p }));
+    const bonus = mk('Helping Bonus'), speed = mk('Helping Speed S');
+    expect(bonus.result.total).toBeLessThan(speed.result.total);
+    expect(bonus.power).toBeCloseTo(bonus.result.total + bonus.teamGain);
+    expect(bonus.topPct).toBeLessThan(speed.topPct);
+    expect(bonus.roleOneIn).toBeLessThanOrEqual(speed.roleOneIn);
+    expect(speed.teamGain).toBe(0);
+    // まだ開いていない枠の分は入れない
+    expect(mk('Sleep EXP Bonus', { subSkills: [null, null, null, 'Helping Bonus', null] }).teamGain).toBe(0);
+  });
+  test('仲間4匹が速くなる分は、ほかにおてつだいボーナスがいるほど少し大きい', () => {
+    const s = { ...defaultExpectSettings(), useRecipe: true };
+    const g = [0, 1, 2, 3, 4].map((helpBonusCount) => mateGain(60, { ...s, helpBonusCount }));
+    // 4匹の合計の 1/0.95 - 1 = 5.3% ほど
+    const sum = 4 * calcLevel(targetIv(newIvEntry('Venusaur', lv60)), s).total;
+    expect(g[0] / sum).toBeGreaterThan(0.03);
+    expect(g[0] / sum).toBeLessThan(0.08);
+    for (let i = 1; i < 5; i++) { expect(g[i]).toBeGreaterThan(g[i - 1]); expect(g[i]).toBeLessThan(g[0] * 1.5); }
   });
   test('1割以上良い子が何匹に1匹か', () => {
     expect(oneIn([12, 11, 10, 9], 10)).toBe(2);

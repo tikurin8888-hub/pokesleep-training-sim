@@ -97,7 +97,7 @@ const CLOSE = 0.03;
 export function isClose(a: Evaluation, b: Evaluation): boolean {
   const near = (x: number, y: number) => Math.abs(x - y) <= Math.max(x, y) * CLOSE;
   const x = roleOf(a), y = roleOf(b);
-  return a.grade === b.grade && x.key === y.key && near(x.value, y.value) && near(a.result.total, b.result.total);
+  return a.grade === b.grade && x.key === y.key && near(x.value, y.value) && near(a.power, b.power);
 }
 
 export interface Ranked { id: string; owned: boolean; ev: Evaluation }
@@ -132,7 +132,7 @@ export function groupVerdict(ranked: Ranked[]): GroupVerdict | null {
   // もう一方のものさしで比べる。役割は、違う食材どうしでも比べられるよう「会いにくさ」と神個体比で見る
   const better = (a: Evaluation, b: Evaluation) => (by === 'total'
     ? (a.roleOneIn === b.roleOneIn ? godOf(b) - godOf(a) : b.roleOneIn - a.roleOneIn)
-    : b.result.total - a.result.total);
+    : b.power - a.power);
   const other = [...news].sort((a, b) => better(a.ev, b.ev))[0];
   return {
     kind, best, rank, beatsOwned, by,
