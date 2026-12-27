@@ -856,10 +856,8 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .prep-now li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
 @media (min-width: 900px) { .cook-mode { max-width: 1200px; margin: 0 auto; padding: 14px 24px 0; } }
 
-/* ---- 育成リストの並び順と、まとめて入力 */
+/* ---- アメとEXPをまとめて入力 */
 .list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
-.list-tools .seg { flex: 1 1 240px; max-width: 360px; }
-.list-tools .seg button { white-space: nowrap; }
 .list-tools .btn { flex: 1 0 auto; }
 .quick { max-width: 640px; padding: 6px 12px 12px; }
 .quick-row { display: grid; grid-template-columns: minmax(0, 1fr) 50px 70px 74px; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); scroll-margin: 110px 0; }

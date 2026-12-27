@@ -34,9 +34,6 @@ export interface Inventory {
   type: Partial<Record<PokemonType, { S: number; M: number; L: number }>>;
 }
 
-/** 育成リストの見た目の並び: 優先順 / 今のLvが高い順 / 低い順 */
-export type ListOrder = 'priority' | 'lvDesc' | 'lvAsc';
-
 export interface Settings {
   useUniversal: boolean;
   useTypeCandy: boolean;
@@ -49,8 +46,6 @@ export interface Settings {
   napTickets: number;
   /** 新しく追加したポケモンをリストの一番上（優先順位1位）に入れる */
   addToTop?: boolean;
-  /** 育成リストの見た目の並び。優先順位（entries の順）は変えない。未設定なら優先順 */
-  listOrder?: ListOrder;
   /** 今回のアメブで使えるアメの上限（2日間なら2日分の合計）。未設定なら残りを出さない */
   boostLimit?: number | null;
   /** 今回のアメブで、もう使ったアメ */
