@@ -41,12 +41,12 @@ export function QuickInput({ rows, onChange }: Props) {
               <Moon type={p?.type} size={30} />
               <span><b>{name}</b><small className={short > 0 ? 'warn' : 'ok'}>{short > 0 ? `あと${fmt(short)}` : '足りる'}</small>{e.memo && <small className="muted">{e.memo}</small>}</span>
             </div>
-            <NumberInput plain ariaLabel={`${name}の今のLv`} value={e.currentLv} min={1} max={MAX_LEVEL - 1}
+            <NumberInput inTable ariaLabel={`${name}の今のLv`} value={e.currentLv} min={1} max={MAX_LEVEL - 1}
               onChange={(v) => onChange(e.id, { currentLv: v ?? 1, targetLv: Math.max(e.targetLv, (v ?? 1) + 1), expToNext: null })} />
-            <NumberInput plain ariaLabel={`${name}の次のLvまでの残りEXP`} value={e.expToNext} min={1} max={full || 99999} allowEmpty placeholder={String(full)}
+            <NumberInput inTable ariaLabel={`${name}の次のLvまでの残りEXP`} value={e.expToNext} min={1} max={full || 99999} from={full || undefined} allowEmpty placeholder={String(full)}
               onChange={(v) => onChange(e.id, { expToNext: v })} />
             <div>
-              <NumberInput plain ariaLabel={`${name}の手持ちアメ`} value={e.ownCandy} max={99999} onChange={(v) => onChange(e.id, { ownCandy: v ?? 0 })} />
+              <NumberInput inTable ariaLabel={`${name}の手持ちアメ`} value={e.ownCandy} max={99999} onChange={(v) => onChange(e.id, { ownCandy: v ?? 0 })} />
               {shared && <small className="quick-shared">系統で共通</small>}
             </div>
           </div>

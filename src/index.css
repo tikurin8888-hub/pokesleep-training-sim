@@ -860,7 +860,7 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px; }
 .list-tools .btn { flex: 1 0 auto; }
 .quick { max-width: 640px; padding: 6px 12px 12px; }
-.quick-row { display: grid; grid-template-columns: minmax(0, 1fr) 50px 70px 74px; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line); scroll-margin: 110px 0; }
+.quick-row { display: grid; grid-template-columns: minmax(0, 1fr) 116px 126px 132px; align-items: center; gap: 6px 8px; padding: 6px 0; border-top: 1px solid var(--line); scroll-margin: 110px 0; }
 .quick-row.off { opacity: .65; }
 .quick-head { border-top: 0; padding: 2px 0; font-size: .7rem; color: var(--muted); text-align: center; white-space: nowrap; }
 .quick-head > :first-child { text-align: left; }
@@ -872,4 +872,13 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .quick-shared { display: block; font-size: .65rem; color: var(--muted); text-align: center; }
 .quick .note { margin-top: 8px; }
 @media (min-width: 1000px) { .list-tools .btn { flex: none; } }
-@media (max-width: 379px) { .quick-name .moon { display: none; } }
+/* スマホは、名前の下に3つの欄を並べる */
+@media (max-width: 599px) {
+  .quick-row { grid-template-columns: minmax(0, 6fr) minmax(0, 7fr) minmax(0, 7fr); gap: 6px; align-items: start; padding: 8px 0; }
+  .quick-name { grid-column: 1 / -1; }
+  .quick-name > span:last-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .quick-name .moon { zoom: .8; }
+  .quick-head > :first-child { display: none; }
+  .quick .num-btn { width: 32px; }
+  .quick .num-box input { padding: 6px 0; }
+}

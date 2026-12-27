@@ -14,13 +14,13 @@ interface Props {
   label?: string;
   /** 見出しを別の場所に出すときの、読み上げ用の名前 */
   ariaLabel?: string;
-  /** 上下ボタンを出さない（表に並べるとき） */
-  plain?: boolean;
+  /** 決定キーで次の欄へ進む表の中で使う（キーボードの決定キーの表示を「次へ」にする） */
+  inTable?: boolean;
   className?: string;
 }
 
 /** 手入力＋上下ボタンの数値入力 */
-export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, allowEmpty, placeholder, from = min, label, ariaLabel, plain, className }: Props) {
+export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, allowEmpty, placeholder, from = min, label, ariaLabel, inTable, className }: Props) {
   const [text, setText] = useState(value == null ? '' : String(value));
   useEffect(() => {
     setText(value == null ? '' : String(value));
@@ -48,12 +48,12 @@ export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, 
     <div className={'num ' + (className ?? '')}>
       {label && <span className="num-label">{label}</span>}
       <div className="num-box">
-        {!plain && <button type="button" className="num-btn" aria-label="減らす" onClick={() => bump(-step)}>−</button>}
+        <button type="button" className="num-btn" aria-label={ariaLabel ? `${ariaLabel}を減らす` : '減らす'} onClick={() => bump(-step)}>−</button>
         <input
           type="text"
           inputMode="numeric"
           aria-label={ariaLabel ?? label}
-          enterKeyHint={plain ? 'next' : undefined}
+          enterKeyHint={inTable ? 'next' : undefined}
           value={text}
           placeholder={placeholder}
           onChange={(e) => setText(e.target.value)}
@@ -65,7 +65,7 @@ export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, 
           }}
           onFocus={(e) => e.target.select()}
         />
-        {!plain && <button type="button" className="num-btn" aria-label="増やす" onClick={() => bump(step)}>＋</button>}
+        <button type="button" className="num-btn" aria-label={ariaLabel ? `${ariaLabel}を増やす` : '増やす'} onClick={() => bump(step)}>＋</button>
       </div>
     </div>
   );
