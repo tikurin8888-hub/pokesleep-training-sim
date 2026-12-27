@@ -882,3 +882,16 @@ input[type='checkbox'] { accent-color: var(--brand); }
   .quick .num-btn { width: 32px; }
   .quick .num-box input { padding: 6px 0; }
 }
+
+/* ---- 育成リストの並べ替え */
+.train-box .iv-tile { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.train-box.dragging, .train-box.dragging .iv-tile { cursor: grabbing; }
+.train-box .iv-tile.held { opacity: .3; border: 2px dashed var(--brand); }
+.drag-ghost { position: fixed; z-index: 30; top: 0; left: 0; pointer-events: none; }
+.drag-ghost .iv-tile { background: var(--hi); border-color: var(--brand); box-shadow: 0 8px 22px rgba(0, 0, 0, .55); transform: scale(1.1); }
+.drag-hint { margin: 4px 2px 0; }
+.drag-hint .for-touch { display: none; }
+@media (pointer: coarse) {
+  .drag-hint .for-touch { display: inline; }
+  .drag-hint .for-mouse { display: none; }
+}

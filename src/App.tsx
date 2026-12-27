@@ -8,16 +8,17 @@ import { DataTab } from './components/DataTab';
 import { BoostLimit } from './components/BoostLimit';
 import { BoxImport } from './components/BoxImport';
 import { EntryCard } from './components/EntryCard';
-import { DetailPanel, revealTile } from './components/DetailPanel';
+import { DetailPanel } from './components/DetailPanel';
 import { Icon, type IconName } from './components/Icon';
-import { Moon } from './components/Moon';
 import { InventoryPanel } from './components/InventoryPanel';
 import { NumberInput } from './components/NumberInput';
 import { QuickInput } from './components/QuickInput';
 import { PokemonPicker } from './components/PokemonPicker';
+import { TrainBox } from './components/TrainBox';
 import { SummaryTable } from './components/SummaryTable';
 import { MAX_LEVEL, METHOD_INFO } from './lib/calc';
 import { loadResults } from './lib/results';
+import { moveItem } from './lib/reorder';
 import { saveNodeAsPng } from './lib/saveImage';
 import { gainText, useGains } from './lib/useGains';
 
@@ -155,20 +156,7 @@ export default function App() {
     const same = es.find((x) => candyFamily(x.pokemon) === candyFamily(e.pokemon));
     return same ? { ...e, ownCandy: same.ownCandy } : e;
   };
-  const move = (i: number, dir: -1 | 1) => setEntries((es) => {
-    const j = i + dir;
-    if (j < 0 || j >= es.length) return es;
-    const c = [...es];
-    [c[i], c[j]] = [c[j], c[i]];
-    return c;
-  });
-  const moveTo = (i: number, to: number) => setEntries((es) => {
-    if (to < 0 || to >= es.length || to === i) return es;
-    const c = [...es];
-    const [x] = c.splice(i, 1);
-    c.splice(to, 0, x);
-    return c;
-  });
+  const moveTo = (i: number, to: number) => setEntries((es) => moveItem(es, i, to));
   const setSettings = (patch: Partial<Settings>) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
   const bulk = (m: Method | 'all' | 'none') =>
     setEntries((es) => es.map((e) => ({ ...e, enabled: m === 'all' ? true : m === 'none' ? false : e.method === m })));
@@ -338,27 +326,9 @@ export default function App() {
                 )}
                 {quick && computed.rows.length > 0 && <QuickInput rows={computed.rows} ivEntries={data.ivEntries} onChange={patchEntry} />}
                 {!quick && computed.rows.length > 0 && (
-                  <div className="iv-box" role="listbox" aria-label="育成ボックス（並び順=優先順位）">
-                    {computed.rows.map((row, i) => {
-                      const e = row.entry;
-                      const on = i === selectedIdx;
-                      const short = row.alloc?.shortageAfter ?? row.candy.shortage;
-                      const evo = row.evo.length > 0 ? row.evo[row.evo.length - 1].to.name : null;
-                      return (
-                        <button key={e.id} type="button" role="option" aria-selected={on}
-                          className={'iv-tile' + (on ? ' on' : '') + (e.enabled ? '' : ' off')}
-                          title={`${i + 1}位 ${row.pokemon?.name ?? e.pokemon}${evo ? `→${evo}` : ''} Lv${e.currentLv}→${e.targetLv}${e.enabled ? '' : '（OFF）'}${e.memo ? `・${e.memo}` : ''}`}
-                          onClick={(ev) => { selectEntry(on ? null : e.id); if (!on) revealTile(ev.currentTarget); }}>
-                          <span className="t-lv">{e.currentLv}→{e.targetLv}</span>
-                          <Moon type={row.pokemon?.type} ratio={row.candy.candy > 0 ? 1 - short / row.candy.candy : 1} badge={i + 1} />
-                          <span className="t-name">{row.pokemon?.name ?? e.pokemon}</span>
-                          <span className={'t-method m-' + e.method}>{METHOD_INFO[e.method].short}{e.enabled ? '' : '・OFF'}</span>
-                          <span className={'t-short' + (short > 0 ? ' warn' : ' ok')}>{short > 0 ? `あと${fmt(short)}` : '足りる'}</span>
-                          {e.memo && <span className="t-memo">{e.memo}</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <TrainBox rows={computed.rows} selectedId={computed.rows[selectedIdx]?.entry.id ?? null} onSelect={selectEntry}
+                    onReorder={(id, to) => act((d) => ({ ...d, entries: moveItem(d.entries, d.entries.findIndex((e) => e.id === id), to) }),
+                      `${computed.rows.find((r) => r.entry.id === id)?.pokemon?.name ?? 'ポケモン'}を優先順位${to + 1}位にしました`)} />
                 )}
                 <label className="check add-top"><input type="checkbox" checked={!!s.addToTop} onChange={(ev) => setSettings({ addToTop: ev.target.checked })} />追加したポケモンを一番上（優先順位1位）に入れる</label>
                 {data.entries.length > 0 && <p className="note box-legend">輪は集まっているアメの割合。番号が小さいほど万能アメを優先して使います</p>}
@@ -453,7 +423,7 @@ export default function App() {
                 napTickets={s.napTickets}
                 onChange={(p) => patchEntry(row.entry.id, p)}
                 onOpenBox={data.ivEntries.some((iv) => iv.id === row.entry.fromIv) ? () => goTab('box') : undefined}
-                onMove={(d) => move(i, d)}
+                onMove={(d) => moveTo(i, i + d)}
                 onMoveTo={(to) => moveTo(i, to)}
                 onRemove={() => act((d) => ({ ...d, entries: d.entries.filter((e) => e.id !== row.entry.id) }), `${row.pokemon?.name ?? row.entry.pokemon}を育成リストから削除しました`)}
                 onDuplicate={() => setEntries((es) => [...es.slice(0, i + 1).map((e) => ({ ...e, collapsed: true })), { ...row.entry, id: newEntry(row.entry.pokemon).id, collapsed: false }, ...es.slice(i + 1)])}
