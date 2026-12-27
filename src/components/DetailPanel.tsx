@@ -12,6 +12,8 @@ type Props = {
 
 /** つまみをこの距離以上動かしたらスワイプとみなす（px） */
 const SWIPE = 30;
+/** シートの外で指をこの距離以上動かしたらスクロールとみなす（px） */
+const SCROLL = 8;
 
 /** 最後のシートの高さ。タブを移って同じポケモンを開いたままにするとき、高さも引き継ぐ */
 let lastTall = false;
@@ -19,7 +21,7 @@ let lastTall = false;
 /**
  * 選んだポケモンの詳細。PCでは右側の列、スマホでは下から出るシートになる。
  * スマホでは選ぶと広く開き、つまみを押すか下へスワイプすると低くなってリストが見える。
- * シートの外を触ると閉じる（下のタブだけはそのまま切り替わる）。別のポケモンへは前後ボタンで移る。
+ * シートの外を触るか、外でスクロールすると閉じる（下のタブだけはそのまま切り替わる）。別のポケモンへは前後ボタンで移る。
  */
 export function DetailPanel({ open, active, label, hint, items, currentId, onSelect, startTall = false, children }: Props) {
   const [tall, setTall] = useState(startTall || lastTall);
@@ -58,6 +60,15 @@ export function DetailPanel({ open, active, label, hint, items, currentId, onSel
     else if (tall) setTall(false);
     else onSelect(null);
   };
+  // 開いた直後の自動スクロールや、シートの中のスクロールでは閉じないよう、ページの scroll ではなく外側での指の動きを見る
+  const outsideY = useRef<number | null>(null);
+  const outsideMove = (y: number) => {
+    if (outsideY.current === null || Math.abs(y - outsideY.current) < SCROLL) return;
+    outsideY.current = null;
+    // 入力途中の数字を確定してから閉じる
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    onSelect(null);
+  };
   const toggle = () => {
     if (swiped.current) swiped.current = false;
     else setTall((v) => !v);
@@ -65,7 +76,10 @@ export function DetailPanel({ open, active, label, hint, items, currentId, onSel
 
   return (
     <>
-    {open && active && <div className="sheet-backdrop" aria-hidden="true" onClick={() => onSelect(null)} />}
+    {open && active && (
+      <div className="sheet-backdrop" aria-hidden="true" onClick={() => onSelect(null)} onWheel={() => onSelect(null)}
+        onTouchStart={(e) => { outsideY.current = e.touches[0].clientY; }} onTouchMove={(e) => outsideMove(e.touches[0].clientY)} />
+    )}
     <aside ref={panelRef} className={'col-detail' + (open ? ' open' : '') + (active ? ' active' : '') + (tall ? ' tall' : '')} aria-label={label}>
       {open ? (
         <>
