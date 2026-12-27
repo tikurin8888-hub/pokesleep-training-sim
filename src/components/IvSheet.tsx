@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
 import { MAX_LEVEL, TRIAL_MAX_LEVEL, levelChoices } from '../lib/calc';
 import { candyFamily, fmt, POKEMON_BY_KEY, previewTraining, type ExpMode, type TrainingDraft } from '../lib/compute';
-import { SUBSKILL_JA, SUBSKILL_LEVELS, computeIv, jaName, lastSlotGain, type IvResult, type LevelResult, type SlotGain } from '../lib/expect';
+import { SUBSKILL_JA, SUBSKILL_LEVELS, computeIv, jaName, lastSlotGain, type IvResult, type SlotGain } from '../lib/expect';
 import type { Judged } from '../lib/judge';
 import { useJudged } from '../lib/useJudged';
 import { TYPE_LABEL } from '../data/types';
@@ -10,7 +10,7 @@ import { CandyPlan } from './EntryCard';
 import { Icon } from './Icon';
 import { IvCheckBox, IvInputPane, IvResultPane, IvTraits, f0, f1 } from './IvCard';
 import { ItemAdvice } from './ItemAdvice';
-import { GRADE, JudgeDetail, ROLE_JA, scoreText } from './Judge';
+import { GRADE, JudgeDetail, scoreText } from './Judge';
 import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 
@@ -57,21 +57,6 @@ function slotGainText(g: SlotGain, convertible: boolean): string {
   return parts.join('・') || '1日の期待値は変わりません';
 }
 
-/** キャンチケOFF→ONの変化。得意分野の数と、総合 */
-function TicketGain({ off, on, specialty }: { off: LevelResult; on: LevelResult; specialty: string }) {
-  const pct = (a: number, b: number) => (a > 0 ? `+${f1((b / a - 1) * 100)}%` : '');
-  const [label, a, b, text]: [string, number, number, (n: number) => string] =
-    specialty === '食材' ? ['食材', off.ingCount, on.ingCount, (n) => `${f1(n)}個`]
-      : specialty === 'スキル' ? ['スキル', off.skillCount, on.skillCount, (n) => `${f1(n)}回`]
-        : ['きのみ', off.berryEnergy, on.berryEnergy, f0];
-  return (
-    <dl className="ticket-gain">
-      <div><dt>総合</dt><dd>{f0(off.total)} → <b>{f0(on.total)}</b> <em>{pct(off.total, on.total)}</em></dd></div>
-      <div><dt>{label}</dt><dd>{text(a)} → <b>{text(b)}</b> <em>{pct(a, b)}</em></dd></div>
-    </dl>
-  );
-}
-
 /** 1匹の画面: Lvを1か所で変えると、判定・期待値・育成のアメが同時に変わる */
 export function IvSheet({ data, result, judged, fresh, failed, setSel, onChange, onRemove, onDuplicate, onClose, expMode, onPatchEntry, onSendToTraining, onOpenPlan, onRegister, initialLv }: Props) {
   const e = result.entry;
@@ -94,8 +79,7 @@ export function IvSheet({ data, result, judged, fresh, failed, setSel, onChange,
   const future = lv > MAX_LEVEL;
   const choices = levelChoices(e.currentLv, e.targetLv);
   const shown = useMemo<IvEntry>(() => (trialLv === null ? e : { ...e, targetLv: trialLv }), [e, trialLv]);
-  const plainResult = useMemo(() => (trialLv === null ? result : computeIv(shown, data.expect)), [trialLv, result, shown, data.expect]);
-  const shownResult = useMemo(() => (ticket ? computeIv(shown, expect) : plainResult), [ticket, shown, expect, plainResult]);
+  const shownResult = useMemo(() => (trialLv === null && !ticket ? result : computeIv(shown, expect)), [trialLv, ticket, result, shown, expect]);
 
   const slotGain = useMemo(() => (future ? lastSlotGain(shown, expect) : null), [future, shown, expect]);
 
@@ -186,7 +170,6 @@ export function IvSheet({ data, result, judged, fresh, failed, setSel, onChange,
               <span className="ticket-name">キャンチケ<small>おてつだいの速さ・所持数 1.2倍</small></span>
               <span className="ticket-state">{ticket ? 'ON' : 'OFF'}</span>
             </button>
-            {ticket && plainResult.target && shownResult.target && <TicketGain off={plainResult.target} on={shownResult.target} specialty={shownEv ? ROLE_JA[shownEv.specialty] : result.specialty} />}
           </div>
         )}
         <div className="three" role="group" aria-label="内訳の切り替え">
