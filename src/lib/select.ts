@@ -1,12 +1,14 @@
 // 厳選タブの評価: 料理何食分か・神個体比・総合力（同じポケモンのランダムな個体の中での順位）
-import type { ExpectSettings, IvEntry, PassLine, SelectSettings } from '../model';
+import { newIvEntry, type ExpectSettings, type IvEntry, type PassLine, type SelectSettings } from '../model';
+import { evolutionTargets } from '../data/evolution';
+import { POKEMON } from '../data/pokemon';
 import { DISHES, type Dish } from '../data/recipes';
 import type { IngredientName } from '../vendor/nitoyon/data/pokemons';
 import Nature from '../vendor/nitoyon/util/Nature';
 import type PokemonIv from '../vendor/nitoyon/util/PokemonIv';
 import type { IngredientType } from '../vendor/nitoyon/util/PokemonIv';
 import type { SubSkillType } from '../vendor/nitoyon/util/SubSkill';
-import { calcLevel, SUBSKILL_LEVELS, SUBSKILL_LIST, targetIv, type LevelResult } from './expect';
+import { buildIv, calcLevel, pokemonInfo, SUBSKILL_LEVELS, SUBSKILL_LIST, targetIv, type LevelResult } from './expect';
 import { activeSlots, baseSkillLevel, compositions, quickCalc, type Build, type QuickResult } from './quick';
 
 export const MEALS_PER_DAY = 3;
@@ -124,6 +126,40 @@ function randomBuilds(hasC: boolean): Build[] {
   return list;
 }
 
+// ---------------------------------------------------------------- おてつだいボーナスのチームへの効果
+
+const HELPING_BONUS: SubSkillType = 'Helping Bonus';
+const MATES = 4;
+/** 標準的な仲間を作るための、これ以上進化しないポケモン全員 */
+let grown: string[] | null = null;
+const mateGains = new Map<string, number>();
+
+/**
+ * チームのおてつだいボーナスが1つ増えたとき、ほかの4匹の総合が合わせてどれだけ増えるか。
+ * 仲間は決まっていないので、同じLv・補正なしの、これ以上進化しないポケモン全員の平均を4匹分とする。
+ */
+export function mateGain(level: number, s: ExpectSettings): number {
+  const key = JSON.stringify([level, { ...s, sortBy: '', sortLevel: '' }]);
+  let gain = mateGains.get(key);
+  if (gain === undefined) {
+    grown ??= POKEMON.filter((p) => pokemonInfo(p.key) && evolutionTargets(p).length === 0).map((p) => p.key);
+    // 設定の「他メンバーのおてつだいボーナス数」は、この仲間たちが持っている分。
+    // 仲間から見た「他メンバー」の数にするため、1つ以上なら仲間自身も持っていることにする
+    const has = Math.min(MATES, s.helpBonusCount);
+    const subSkills = [has > 0 ? HELPING_BONUS : null, null, null, null, null];
+    const others = Math.max(0, has - 1);
+    const sum = grown.reduce((a, p) => {
+      const iv = buildIv(newIvEntry(p, { currentLv: level, targetLv: level, subSkills }));
+      const at = (helpBonusCount: number) => calcLevel(iv, { ...s, helpBonusCount }).total;
+      return a + at(others + 1) - at(others);
+    }, 0);
+    gain = (sum / grown.length) * MATES;
+    if (mateGains.size > 200) mateGains.clear();
+    mateGains.set(key, gain);
+  }
+  return gain;
+}
+
 /** ランダムな個体の成績。totals・values はどれも大きい順 */
 export interface Pool {
   totals: Float64Array;
@@ -132,15 +168,16 @@ export interface Pool {
 }
 
 /** ランダムな個体を作って成績を集める */
-function randomPool(iv: PokemonIv, calc: (b: Build) => QuickResult): Pool {
+function randomPool(iv: PokemonIv, calc: (b: Build) => QuickResult, teamGain: number): Pool {
   const p = iv.pokemon;
   const specialty = specialtyOf(iv);
   const roles: Role[] = [...(specialty === 'ing' ? [] : [{ kind: specialty }]), ...[p.ing1, p.ing2, p.ing3].flatMap((x): Role[] => (x ? [{ kind: 'ing', ing: x.name }] : []))];
+  const slots = activeSlots(iv.level);
   const totals = new Float64Array(POOL_SIZE);
   const lists = roles.map(() => new Float64Array(POOL_SIZE));
   randomBuilds(!!p.ing3).forEach((b, i) => {
     const r = calc(b);
-    totals[i] = r.total;
+    totals[i] = r.total + (b.subSkills.indexOf(HELPING_BONUS) >= 0 && b.subSkills.indexOf(HELPING_BONUS) < slots ? teamGain : 0);
     roles.forEach((role, k) => { lists[k][i] = quickValue(r, role); });
   });
   const desc = (xs: Float64Array) => xs.sort().reverse();
@@ -214,6 +251,10 @@ export interface Evaluation {
   /** 総合力が1割以上高い子は何匹に1匹か。スキルを換算できないスキル得意は比べられないので null */
   totalOneIn: number | null;
   topPct: number;
+  /** 総合力。この個体の総合に、teamGain を足したもの */
+  power: number;
+  /** おてつだいボーナスで仲間4匹が速くなる分。持っていないか、まだ開いていなければ 0 */
+  teamGain: number;
   /** ランダムな個体の真ん中・上位10%の総合 */
   median: number;
   top10: number;
@@ -223,7 +264,7 @@ export interface Evaluation {
 }
 
 /** 重い計算（神個体・ランダム個体）だけの結果。料理や合格ラインを変えても計算し直さない */
-export interface HeavyResult { result: LevelResult; specialty: Role['kind']; ideals: Record<string, Ideal>; pool: Pool }
+export interface HeavyResult { result: LevelResult; specialty: Role['kind']; ideals: Record<string, Ideal>; pool: Pool; /** おてつだいボーナスを持っていれば総合に足す分 */ teamGain: number }
 
 /** 厳選では食材を料理に使う前提で総合を出す */
 export const withRecipe = (s: ExpectSettings): ExpectSettings => ({ ...s, useRecipe: true });
@@ -254,8 +295,9 @@ export function* heavySteps(e: IvEntry, settings: ExpectSettings): Generator<voi
   let calc: ReturnType<typeof quickCalc> | undefined;
   for (const role of roles) hit.ideals[roleId(role)] ??= findIdeal(iv, role, s, (calc ??= quickCalc(iv, s)));
   yield;
-  hit.pool ??= randomPool(iv, (calc ??= quickCalc(iv, s)));
-  return { result, specialty, ideals: hit.ideals, pool: hit.pool };
+  const teamGain = mateGain(iv.level, s);
+  hit.pool ??= randomPool(iv, (calc ??= quickCalc(iv, s)), teamGain);
+  return { result, specialty, ideals: hit.ideals, pool: hit.pool, teamGain };
 }
 
 const GRADE_ORDER: Grade[] = ['stop', 'settle', 'go'];
@@ -288,10 +330,12 @@ export function evaluate(e: IvEntry, h: HeavyResult, sel: SelectSettings): Evalu
   const roleIdeal = role ? h.ideals[role.kind] : null;
   const roleNow = role ? roleValue(result, role) : 0;
   const roleGod = roleIdeal ? ratio(roleNow, roleIdeal) : null;
-  const topPct = topPercent(h.pool.totals, result.total);
+  const teamGain = targetIv(e).hasHelpingBonusInActiveSubSkills ? h.teamGain : 0;
+  const power = result.total + teamGain;
+  const topPct = topPercent(h.pool.totals, power);
 
   const roleOneIn = role ? oneIn(h.pool.values[role.kind], roleNow) : Math.max(0, ...ings.map((x) => x.oneIn));
-  const totalOneIn = specialty === 'skill' && !result.convertible ? null : oneIn(h.pool.totals, result.total);
+  const totalOneIn = specialty === 'skill' && !result.convertible ? null : oneIn(h.pool.totals, power);
 
   // 役割と総合のうち、これより良い子に会いにくいほうで決める（どちらかが飛び抜けていれば残す価値がある）。
   // 続行になる子でも、料理が足りているか総合が上位なら妥協に上げる
@@ -299,7 +343,7 @@ export function evaluate(e: IvEntry, h: HeavyResult, sel: SelectSettings): Evalu
   const enough = (specialty === 'ing' && !!main?.passed) || topPct <= sel.topPct;
   const grade: Grade = rarest > sel.stopBeyond ? 'stop' : rarest > sel.goWithin || enough ? 'settle' : 'go';
   return {
-    result, specialty, ings, main, roleGod, roleIdeal, roleNow, roleOneIn, totalOneIn, topPct,
+    result, specialty, ings, main, roleGod, roleIdeal, roleNow, roleOneIn, totalOneIn, topPct, power, teamGain,
     median: h.pool.totals[Math.floor(h.pool.totals.length / 2)], top10: h.pool.totals[Math.floor(h.pool.totals.length / 10)],
     grade,
     missingSubs: SUBSKILL_LEVELS.some((lv, i) => lv <= result.level && !e.subSkills[i]),

@@ -117,12 +117,12 @@ export function JudgeDetail({ ev, busy, sel, setSel, items }: { ev: Evaluation; 
 
       <h3>総合力 <small>きのみ・食材・スキルのエナジー合計</small></h3>
       <dl className="pick-dl">
-        <div><dt>この個体</dt><dd>{f0(r.total)}</dd></div>
+        <div><dt>この個体</dt><dd>{f0(ev.power)}</dd></div>
         <div><dt>真ん中の個体</dt><dd>{f0(ev.median)}</dd></div>
         <div><dt>上位10%の個体</dt><dd>{f0(ev.top10)}</dd></div>
         <div><dt>順位</dt><dd><b>上位{fTop(ev.topPct)}</b></dd></div>
       </dl>
-      <p className="note">内訳：きのみ {f0(r.berryEnergy)}・食材 {f0(r.ingEnergy)}・{r.convertible ? `スキル ${f0(r.skillEnergy)}` : `スキル（${r.skillLabel}）はエナジーに換算できないため含みません。補助役としての価値は別に見てください`}</p>
+      <p className="note">内訳：きのみ {f0(r.berryEnergy)}・食材 {f0(r.ingEnergy)}・{r.convertible ? `スキル ${f0(r.skillEnergy)}` : `スキル（${r.skillLabel}）はエナジーに換算できないため含みません。補助役としての価値は別に見てください`}{ev.teamGain > 0 && `・おてつだいボーナスで仲間4匹が速くなる分 ${f0(ev.teamGain)}`}</p>
       {reference && ings}
     </div>
   );
@@ -229,6 +229,9 @@ export function JudgeSettings({ sel, setSel, used, expect }: { sel: SelectSettin
         <p className="note">
           フィールドは{FIELDS.find((f) => f.index === expect.fieldIndex)?.name}{favs.length ? `（${favs.map((t) => TYPE_LABEL[t]).join('・')}）` : ''}、ボーナス{expect.fieldBonus}%、睡眠{expect.sleepHours}時間です。上の「期待値の前提」の設定を使います。
           総合力だけは、料理換算の設定がOFFでも食材を料理に使う前提で計算します（レシピLv{expect.recipeLevel}・ボーナス{expect.recipeBonus}%・使用率{expect.recipeUsage}%）。
+        </p>
+        <p className="note">
+          おてつだいボーナスを持つ子は、仲間4匹が速くなる分も総合力に足します（比べる相手も同じ）。仲間は、同じLvの進化しきったポケモン全員の平均4匹分とします。役割の数と神個体比には足しません。実際の仲間で比べるときは、ボックスの「入れ替え」を使ってください。
         </p>
         <p className="note">
           神個体は、同じポケモン・同じLvで、その役割の数が一番多くなる性格・サブスキル・食材構成の個体です。
