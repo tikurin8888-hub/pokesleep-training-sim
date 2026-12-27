@@ -34,14 +34,14 @@ export const godOf = (ev: Evaluation) => (ev.main && ev.specialty === 'ing' ? ev
 export const scoreText = (ev: Evaluation) => (ev.main && ev.specialty === 'ing' ? `${fMeals(ev.main.meals)}食分`
   : ev.specialty === 'skill' ? `スキル${f1(ev.roleNow)}回` : `${ROLE_JA[ev.specialty]}${fPct(godOf(ev))}`);
 
-/** タイルに出す数字（食材得意は食数、ほかは役割と神個体比） */
+/** タイルに出す数字。食材得意は食材のアイコンも付ける */
 export function TileScore({ ev }: { ev: Evaluation }) {
   const { main } = ev;
   return (
     <span className="t-total">
       {main && ev.specialty === 'ing'
         ? <><IngIcon name={main.name} label={main.label} emoji={main.icon} />{fMeals(main.meals)}食分</>
-        : <>{ROLE_JA[ev.specialty]}{fPct(godOf(ev))}</>}
+        : scoreText(ev)}
     </span>
   );
 }
