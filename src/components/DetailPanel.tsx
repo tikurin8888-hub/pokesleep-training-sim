@@ -101,8 +101,9 @@ export function DetailPanel({ open, active, label, hint, items, currentId, onSel
   );
 }
 
-/** タップしたタイルが、下から出るシートに隠れない位置まで動かす */
+/** タップしたタイルが、下から出るシートに隠れない位置まで動かす。シートの上は1行分もないので、タイルの上端を見出しの下にそろえる */
 export function revealTile(el: HTMLElement) {
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  setTimeout(() => el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'nearest' }), 50);
+  const sheet = window.matchMedia('(max-width: 999px)').matches;
+  setTimeout(() => el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: sheet ? 'start' : 'nearest' }), 50);
 }
