@@ -1,4 +1,5 @@
 import type { PokemonType } from './data/types';
+import type { BonusEffects, TargetPokemon } from './vendor/nitoyon/data/events';
 
 export type Nature = 'up' | 'none' | 'down';
 /** 通常アメ / ミニアメブースト / アメブースト */
@@ -103,6 +104,9 @@ export interface IvEntry {
   evolveTo?: string | null;
 }
 
+/** イベントのバフ。target が空なら全員が対象 */
+export interface WeekEvent { target: Partial<TargetPokemon>; effects: Partial<BonusEffects> }
+
 /** 個体期待値タブの共通設定 */
 export interface ExpectSettings {
   /** フィールド番号（0:ワカクサ本島 … 8:シアンの砂浜EX） */
@@ -133,6 +137,8 @@ export interface ExpectSettings {
   e4eEnergy: number;
   /** いいキャンプチケットを使っている（おてつだいの速さと最大所持数が1.2倍）。1匹の画面で試すときだけ付け、保存はしない */
   campTicket?: boolean;
+  /** イベントのバフ。編成の計算をするときだけ付け、保存はしない */
+  event?: WeekEvent;
   /** 並べ替え */
   sortBy: 'none' | 'total' | 'berry' | 'ing' | 'skill';
   /** 並べ替えに使うレベル */
@@ -223,6 +229,21 @@ export interface SwapPlan {
 
 export const defaultSwapPlan = (): SwapPlan => ({ now: null, next: null, mates: [], level: 'current' });
 
+/** 編成で使うイベントのバフの選び方。mode 以外は「自分で選ぶ」のときの値 */
+export interface EventPlan {
+  /** auto: 開催中のイベントを使う */
+  mode: 'auto' | 'manual' | 'off';
+  /** 'all'、とくい（'Skills' など）、またはタイプ */
+  target: string;
+  skillTrigger: number;
+  skillLevel: number;
+  ingredient: number;
+  berry: number;
+  dish: number;
+}
+
+export const defaultEventPlan = (): EventPlan => ({ mode: 'auto', target: 'all', skillTrigger: 1.25, skillLevel: 0, ingredient: 0, berry: 0, dish: 1 });
+
 /** 今週のおすすめ編成: 好きなきのみに合わせて、1日のエナジーが高い5匹を探す */
 export interface BestPlan {
   /** 作る料理（CookPlan.dishes）の1日3食分の食材がそろうことを、エナジーより優先する */
@@ -232,9 +253,11 @@ export interface BestPlan {
   excluded: string[];
   /** 今のLvで計算するか、目標Lv（進化後）で計算するか */
   level: 'current' | 'target';
+  /** イベントのバフ。入れ替え比較でも使う */
+  event: EventPlan;
 }
 
-export const defaultBestPlan = (): BestPlan => ({ cook: true, fixed: [], excluded: [], level: 'current' });
+export const defaultBestPlan = (): BestPlan => ({ cook: true, fixed: [], excluded: [], level: 'current', event: defaultEventPlan() });
 
 export const newIvEntry = (pokemon: string, from?: Partial<IvEntry>): IvEntry => ({
   id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36),

@@ -8,6 +8,7 @@ import { getResult, hash, setResult } from '../lib/results';
 import { DISHES } from '../data/recipes';
 import { INGREDIENT_JA, INGREDIENT_SHORT } from '../data/expectLabels';
 import { DishTiles, Ing, toggled } from './DishTiles';
+import { EventInput, useTeamSettings } from './EventInput';
 import { Icon } from './Icon';
 import { f0, f1 } from './IvCard';
 import { Moon } from './Moon';
@@ -51,7 +52,7 @@ const optionText = (e: IvEntry) => `${jaName(e.pokemon)} Lv${e.currentLv}${e.mem
 
 /** 好きなきのみと作る料理を選ぶと、食材がそろう中で1日のエナジーが一番高い5匹をボックスから出す */
 function BestView({ data, box, update, setS, active, onCompare }: Props & { onCompare: (p: Partial<SwapPlan>) => void }) {
-  const s = data.expect;
+  const { s, active: event } = useTeamSettings(data);
   const plan = data.best;
   const set = (p: Partial<BestPlan>) => update((d) => ({ ...d, best: { ...d.best, ...p } }));
   const byId = useMemo(() => new Map(box.map((e) => [e.id, e])), [box]);
@@ -63,7 +64,7 @@ function BestView({ data, box, update, setS, active, onCompare }: Props & { onCo
   const noDish = plan.cook && dishes.length === 0;
 
   // 中身が同じなら、前に探した編成をそのまま出す
-  const key = useMemo(() => 'team|' + hash(JSON.stringify([box.map((e) => [e.id, ivSnapshot(e)]), plan, { ...s, sortBy: '', sortLevel: '' }, needs])), [box, plan, s, needs]);
+  const key = useMemo(() => 'team|' + hash(JSON.stringify([box.map((e) => [e.id, ivSnapshot(e)]), { ...plan, event: undefined }, { ...s, sortBy: '', sortLevel: '' }, needs])), [box, plan, s, needs]);
   const wide = useSyncExternalStore(watchWide, () => window.matchMedia(WIDE).matches);
   const shown = active || wide;
   const live = useRef({ box, plan, s, needs });
@@ -139,6 +140,7 @@ function BestView({ data, box, update, setS, active, onCompare }: Props & { onCo
         )}
         <div className="settings team-field"><FieldInputs s={s} setS={setS} /></div>
         <p className="note">「設定」タブと同じ値です。ここで変えると、ほかの画面の期待値も変わります。</p>
+        <EventInput plan={plan.event} active={event} onChange={(p) => set({ event: { ...plan.event, ...p } })} />
         <div className="seg small swap-gap">
           <button type="button" className={plan.level === 'current' ? 'on' : ''} aria-pressed={plan.level === 'current'} onClick={() => set({ level: 'current' })}>今のLvで計算</button>
           <button type="button" className={plan.level === 'target' ? 'on' : ''} aria-pressed={plan.level === 'target'} onClick={() => set({ level: 'target' })}>育てた後（目標Lv）</button>

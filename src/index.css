@@ -895,3 +895,8 @@ input[type='checkbox'] { accent-color: var(--brand); }
   .drag-hint .for-touch { display: inline; }
   .drag-hint .for-mouse { display: none; }
 }
+
+/* ---- イベントのバフ */
+.event-input { margin: 12px 0; }
+.event-input .seg { margin: 4px 0; }
+.event-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; margin-top: 8px; }

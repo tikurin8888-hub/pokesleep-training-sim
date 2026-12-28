@@ -5,6 +5,7 @@ import { TYPE_LABEL } from '../data/types';
 import { favoriteBerries, isSkillConvertible, jaName, pokemonInfo } from '../lib/expect';
 import { MATES, compareSwap, isFutureLv, planOf, putSlot, slotsOf, swapMembers, type SwapResult } from '../lib/swap';
 import { f0, f1 } from './IvCard';
+import { EventInput, useTeamSettings } from './EventInput';
 import { FieldInputs } from './SettingsTab';
 import { Slots, SwapPicker } from './SwapPicker';
 
@@ -20,7 +21,8 @@ const signed = (n: number) => (Math.round(n) > 0 ? '+' : Math.round(n) < 0 ? '�
 /** 残り4匹を同じにして2匹を入れ替え、何Lvまで育てればチームが強くなるかを出す */
 export function SwapView({ data, box, update, setS }: Props) {
   const plan = data.swap;
-  const s = data.expect;
+  const { s, active } = useTeamSettings(data);
+  const event = data.best.event;
   const set = (p: Partial<SwapPlan>) => update((d) => ({ ...d, swap: { ...d.swap, ...p } }));
   const favs = favoriteBerries(s);
   const members = useMemo(() => swapMembers(box, plan), [box, plan]);
@@ -67,6 +69,7 @@ export function SwapView({ data, box, update, setS }: Props) {
             <FieldInputs s={s} setS={setS} />
           </div>
           <p className="note">「設定」タブと同じ値です。ここで変えると、ほかの画面の期待値も変わります。</p>
+          <EventInput plan={event} active={active} onChange={(p) => update((d) => ({ ...d, best: { ...d.best, event: { ...d.best.event, ...p } } }))} />
           <span className="num-label swap-gap">今使っている子と、いっしょに使う子のLv</span>
           <div className="seg small">
             <button type="button" className={plan.level === 'current' ? 'on' : ''} aria-pressed={plan.level === 'current'} onClick={() => set({ level: 'current' })}>今のLv</button>

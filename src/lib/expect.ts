@@ -11,6 +11,7 @@ import { getMaxSkillLevel, type MainSkillName } from '../vendor/nitoyon/util/Mai
 import Nature from '../vendor/nitoyon/util/Nature';
 import PokemonIv, { type IngredientType } from '../vendor/nitoyon/util/PokemonIv';
 import PokemonStrength, { isSkillStrengthZero } from '../vendor/nitoyon/util/PokemonStrength';
+import { fillBonusEffects } from '../vendor/nitoyon/data/events';
 import { createStrengthParameter } from '../vendor/nitoyon/util/StrengthParameter';
 import SubSkill, { type SubSkillType } from '../vendor/nitoyon/util/SubSkill';
 import SubSkillList from '../vendor/nitoyon/util/SubSkillList';
@@ -236,6 +237,7 @@ export function strengthParam(iv: PokemonIv, s: ExpectSettings, ctx?: TeamContex
     recoveryBonusCount: Math.max(0, Math.min(4, ctx?.recoveryBonusCount ?? 0)) as 0 | 1 | 2 | 3 | 4,
     sleepScore,
     isGoodCampTicketSet: !!s.campTicket,
+    ...(s.event ? { event: 'custom', customEventBonus: { target: s.event.target, effects: fillBonusEffects(s.event.effects) } } : {}),
     tapFrequencyAwake: s.tapMinutes > 0 ? s.tapMinutes : 180,
     tapFrequencyAsleep: NoTap,
     // 料理換算: OFF なら食材そのもののエナジーのみ
@@ -255,6 +257,9 @@ export function strengthParam(iv: PokemonIv, s: ExpectSettings, ctx?: TeamContex
 /** nitoyon の計算結果そのもの */
 export const strengthOf = (iv: PokemonIv, s: ExpectSettings, ctx?: TeamContext) =>
   new PokemonStrength(iv, strengthParam(iv, s, ctx)).calculate();
+
+/** イベントやEXのスキルLvアップを足した、実際のメインスキルLv */
+export const skillLevelOf = (iv: PokemonIv, s: ExpectSettings) => new PokemonStrength(iv, strengthParam(iv, s)).getSkillLevel();
 
 export function calcLevel(iv: PokemonIv, s: ExpectSettings): LevelResult {
   const r = strengthOf(iv, s);

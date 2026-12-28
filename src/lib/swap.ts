@@ -3,19 +3,26 @@ import type { ExpectSettings, IvEntry, SwapPlan } from '../model';
 import { MAX_LEVEL, TRIAL_MAX_LEVEL, levelChoices } from './calc';
 import { getSkillValue } from '../vendor/nitoyon/util/MainSkill';
 import type PokemonIv from '../vendor/nitoyon/util/PokemonIv';
-import { buildIv, isSkillConvertible, maxSkillLevel, pokemonInfo, strengthOf, targetIv } from './expect';
+import { buildIv, isSkillConvertible, maxSkillLevel, pokemonInfo, skillLevelOf, strengthOf, targetIv } from './expect';
 import { HEALS, MAX_HEAL, PARTY_SIZE } from './party';
 
 export const MATES = PARTY_SIZE - 1;
 
+interface Heal { each: number; self: number }
+const healCache = new WeakMap<PokemonIv, { s: ExpectSettings; heal: Heal }>();
 /** スキル1回で回復するげんき。each: チームの1匹ずつが平均して、self: 自分だけ */
-function healOf(iv: PokemonIv): { each: number; self: number } {
+function healOf(iv: PokemonIv, s: ExpectSettings): Heal {
+  // 編成探しでは同じ個体を何度も見るので、前と同じ条件なら覚えた値を使う
+  const known = healCache.get(iv);
+  if (known?.s === s) return known.heal;
   const skill = iv.pokemon.skill;
-  const value = () => getSkillValue(skill, iv.skillLevel);
-  return {
+  const value = () => getSkillValue(skill, skillLevelOf(iv, s));
+  const heal = {
     each: skill.startsWith('Energy for Everyone S') ? value() : skill.startsWith('Energizing Cheer S') ? value() / PARTY_SIZE : 0,
     self: skill.startsWith('Charge Energy S') ? value() : 0,
   };
+  healCache.set(iv, { s, heal });
+  return heal;
 }
 
 /**
@@ -36,7 +43,7 @@ export function teamDaily(team: PokemonIv[], s: ExpectSettings, calc: StrengthFn
   const helps = team.map((iv) => (iv.hasHelpingBonusInActiveSubSkills ? 1 : 0));
   const help = helps.reduce((a: number, x) => a + x, 0);
   const rec = Math.min(4, team.filter((iv) => iv.hasEnergyRecoveryBonusInActiveSubSkills).length);
-  const heal = team.map(healOf);
+  const heal = team.map((iv) => healOf(iv, s));
   const run = (heals: number[]) => team.map((iv, i) => calc(iv, s, {
     helpBonusCount: help - helps[i], recoveryBonusCount: rec,
     e4eCount: heals[i] > 0 ? HEALS : 0, e4eEnergy: heals[i],
