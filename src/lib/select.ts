@@ -32,28 +32,35 @@ export const lineMeals = (l: PassLine) => (l.unit === 'pct' ? (l.value / 100) * 
 
 // ---------------------------------------------------------------- 神個体
 
-/** 神個体を探す対象: 食材（名前）・きのみ・スキル回数 */
-export type Role = { kind: 'ing'; ing: string } | { kind: 'berry' } | { kind: 'skill' };
+/**
+ * 神個体を探す対象: 食材（名前）・きのみ・スキル回数・きのみ＋スキルのエナジー（burst）。
+ * きのみバースト持ちのスキル得意は、普段拾うきのみも稼ぎの大きな部分なので、回数でなく burst で見る
+ */
+export type Role = { kind: 'ing'; ing: string } | { kind: 'berry' } | { kind: 'skill' } | { kind: 'burst' };
 
 export const roleId = (role: Role) => (role.kind === 'ing' ? role.ing : role.kind);
 
+type Earned = Pick<LevelResult, 'berryEnergy' | 'skillCount' | 'skillEnergy'>;
+const earned = (r: Earned, kind: Exclude<Role['kind'], 'ing'>): number =>
+  kind === 'berry' ? r.berryEnergy : kind === 'burst' ? r.berryEnergy + r.skillEnergy : r.skillCount;
 export const roleValue = (r: LevelResult, role: Role): number =>
-  role.kind === 'ing' ? r.ingredients.find((x) => x.name === role.ing)?.count ?? 0
-    : role.kind === 'berry' ? r.berryEnergy : r.skillCount;
+  role.kind === 'ing' ? r.ingredients.find((x) => x.name === role.ing)?.count ?? 0 : earned(r, role.kind);
 const quickValue = (r: QuickResult, role: Role): number =>
-  role.kind === 'ing' ? r.counts[r.names.indexOf(role.ing as IngredientName)] ?? 0 : role.kind === 'berry' ? r.berryEnergy : r.skillCount;
+  role.kind === 'ing' ? r.counts[r.names.indexOf(role.ing as IngredientName)] ?? 0 : earned(r, role.kind);
 
 const COMMON: SubSkillType[] = ['Helping Speed M', 'Helping Speed S', 'Helping Bonus', 'Energy Recovery Bonus', 'Inventory Up L', 'Inventory Up M'];
 const IDEAL_SUBS: Record<Role['kind'], SubSkillType[]> = {
   ing: ['Ingredient Finder M', 'Ingredient Finder S', ...COMMON],
   berry: ['Berry Finding S', ...COMMON],
   skill: ['Skill Trigger M', 'Skill Trigger S', ...COMMON],
+  burst: ['Berry Finding S', 'Skill Trigger M', 'Skill Trigger S', 'Skill Level Up M', 'Skill Level Up S', ...COMMON],
 };
 /** 上がる能力ごとに、その役割の邪魔をしない下降のもの */
 const IDEAL_NATURES: Record<Role['kind'], string[]> = {
   ing: ['Quiet', 'Brave', 'Relaxed'], // 食材↑ / おてスピ↑ / げんき↑（すべて EXP↓）
   berry: ['Adamant', 'Impish'], // おてスピ↑食材↓ / げんき↑食材↓
   skill: ['Sassy', 'Brave', 'Relaxed'], // スキル↑ / おてスピ↑ / げんき↑（すべて EXP↓）
+  burst: ['Careful', 'Adamant', 'Impish'], // スキル↑ / おてスピ↑ / げんき↑（すべて 食材↓）
 };
 
 function combos<T>(xs: T[], n: number): T[][] {
@@ -163,7 +170,7 @@ export function mateGain(level: number, s: ExpectSettings): number {
 /** ランダムな個体の成績。totals・values はどれも大きい順 */
 export interface Pool {
   totals: Float64Array;
-  /** 役割ごとの数（食材名と、得意分野の berry か skill） */
+  /** 役割ごとの数（食材名と、得意分野の berry・skill・burst のどれか） */
   values: Record<string, Float64Array>;
 }
 
@@ -270,7 +277,7 @@ export interface HeavyResult { result: LevelResult; specialty: Role['kind']; ide
 export const withRecipe = (s: ExpectSettings): ExpectSettings => ({ ...s, useRecipe: true });
 
 const specialtyOf = (iv: PokemonIv): Role['kind'] =>
-  iv.pokemon.specialty === 'Ingredients' ? 'ing' : iv.pokemon.specialty === 'Skills' ? 'skill' : 'berry';
+  iv.pokemon.specialty === 'Ingredients' ? 'ing' : iv.pokemon.specialty !== 'Skills' ? 'berry' : iv.pokemon.skill.startsWith('Berry Burst') ? 'burst' : 'skill';
 
 /** 同じ計算を使い回すためのキー（並べ替えなど計算に関係ない設定は除く） */
 export function poolKey(iv: PokemonIv, s: ExpectSettings): string {
