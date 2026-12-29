@@ -8,6 +8,7 @@ import {
   MEALS_PER_DAY, dishFor, dishesFor, lineFor, lineMeals,
   type Evaluation, type Grade, type Ideal, type IngScore,
 } from '../lib/select';
+import { rarestOf } from '../lib/rank';
 import { IngIcon, f0, f1 } from './IvCard';
 import { NumberInput } from './NumberInput';
 
@@ -16,7 +17,9 @@ export const GRADE: Record<Grade, { mark: string; short: string; title: string; 
   settle: { mark: '妥', short: '妥協', title: '妥協してもよい', hint: '今はこの子で。良い子が来たら交代' },
   go: { mark: '続', short: '続行', title: '厳選を続行', hint: 'もっと良い子を探す' },
 };
-export const ROLE_JA = { ing: '食材', berry: 'きのみ', skill: 'スキル' } as const;
+export const ROLE_JA = { ing: '食材', berry: 'きのみ', skill: 'スキル', burst: 'きのみ＋スキル' } as const;
+/** 役割で比べる値の名前 */
+const ROLE_VALUE = { ing: '食材の数', berry: 'きのみのエナジー', skill: 'スキル回数', burst: 'きのみ＋スキルのエナジー' } as const;
 /** 「約75匹に1匹」。細かい数字は誤差なので丸める */
 export const fOneIn = (n: number) => (!Number.isFinite(n) ? 'ほぼいない' : n < 1.5 ? 'ほとんどの子' : `約${n < 20 ? Math.round(n) : n < 200 ? Math.round(n / 5) * 5 : Math.round(n / 50) * 50}匹に1匹`);
 /** 切り上げると「上位0%」にならない */
@@ -30,9 +33,10 @@ const lineText = (l: PassLine) => (l.unit === 'pct' ? `${l.value}%（${f1(lineMe
 /** 役割での神個体比（食材得意は主な食材、ほかは得意分野） */
 export const godOf = (ev: Evaluation) => (ev.main && ev.specialty === 'ing' ? ev.main.god : ev.roleGod ?? 0);
 
-/** 判定の短い数字（食材得意は食数、スキル得意は1日の回数、きのみ得意は神個体比） */
+/** 判定の短い数字（食材得意は食数、スキル得意は1日の回数、きのみ得意ときのみバースト持ちは神個体比） */
 export const scoreText = (ev: Evaluation) => (ev.main && ev.specialty === 'ing' ? `${fMeals(ev.main.meals)}食分`
-  : ev.specialty === 'skill' ? `スキル${f1(ev.roleNow)}回` : `${ROLE_JA[ev.specialty]}${fPct(godOf(ev))}`);
+  : ev.specialty === 'skill' ? `スキル${f1(ev.roleNow)}回`
+    : `${ev.specialty === 'burst' ? '神個体' : ROLE_JA[ev.specialty]}${fPct(godOf(ev))}`); // burst の役割名は長くて枠に入らない
 
 /** タイルに出す数字。食材得意は食材のアイコンも付ける */
 export function TileScore({ ev }: { ev: Evaluation }) {
@@ -68,7 +72,7 @@ const idealText = (i: Ideal, comp: boolean) =>
 
 function reason(ev: Evaluation, sel: SelectSettings): string {
   const byTotal = (ev.totalOneIn ?? 0) > ev.roleOneIn;
-  const what = byTotal ? '総合力' : ev.specialty === 'ing' ? '食材の数' : ev.specialty === 'berry' ? 'きのみのエナジー' : 'スキル回数';
+  const what = byTotal ? '総合力' : ROLE_VALUE[ev.specialty];
   const rarest = Math.max(ev.roleOneIn, ev.totalOneIn ?? 0);
   const chance = Number.isFinite(rarest)
     ? `${what}が今より1割以上良い子は、${fOneIn(rarest)}です。`
@@ -82,10 +86,26 @@ function reason(ev: Evaluation, sel: SelectSettings): string {
     : `${chance}ただし総合力は上位${fTop(ev.topPct)}で、十分な戦力です。`;
 }
 
+/** たねでスキルLvを最大まで上げた場合。matters が false なら、上げても判定は変わらないスキル。ev は計算中なら undefined */
+export interface SkillUp { from: number; to: number; matters: boolean; ev?: Evaluation }
+
+function SkillUpNote({ up }: { up: SkillUp }) {
+  const { ev } = up;
+  return (
+    <div className="skill-up">
+      <h3>たねでスキルLvを上げると <small>Lv{up.from} → {up.to}（最大）</small></h3>
+      {!up.matters ? <p className="note">このスキルは、Lvを上げても判定は変わりません。エナジーに換算せず、回数だけで比べているためです。</p>
+        : !ev ? <p className="muted">計算中…</p>
+          : <p><b className={'skill-up-grade g-' + ev.grade}>{GRADE[ev.grade].short}</b>1割以上良い子は{Number.isFinite(rarestOf(ev)) ? fOneIn(rarestOf(ev)) : 'ほぼいません'}・総合は上位{fTop(ev.topPct)}</p>}
+    </div>
+  );
+}
+
 /** 育てる価値の判定と、その内訳 */
-export function JudgeDetail({ ev, busy, sel, setSel, items }: { ev: Evaluation; /** 種・ミントの助言 */ items?: ReactNode; busy: boolean; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void }) {
+export function JudgeDetail({ ev, skillUp, busy, sel, setSel, items }: { ev: Evaluation; skillUp: SkillUp | null; /** 種・ミントの助言 */ items?: ReactNode; busy: boolean; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void }) {
   const r = ev.result;
   const reference = ev.specialty !== 'ing';
+  const roleText = (v: number) => (ev.specialty === 'skill' ? `${f1(v)}回` : f0(v));
   const ings = (
     <>
       <h3>{reference ? '食材（参考）' : '料理に対して'} <small>{reference ? '判定には使いません・' : ''}1日{MEALS_PER_DAY}食＝100%</small></h3>
@@ -100,6 +120,7 @@ export function JudgeDetail({ ev, busy, sel, setSel, items }: { ev: Evaluation; 
         <div><dt>総合で1割良い子</dt><dd>{ev.totalOneIn === null ? '比べない' : fOneIn(ev.totalOneIn)}</dd></div>
       </dl>
       {ev.missingSubs && <p className="warn small-note">Lv{r.level}までに開くサブスキルに未入力があります。「なし」として計算しているため、低めに出ます。</p>}
+      {skillUp && <SkillUpNote up={skillUp} />}
       {items}
 
       {ev.specialty === 'ing' && ings}
@@ -107,8 +128,8 @@ export function JudgeDetail({ ev, busy, sel, setSel, items }: { ev: Evaluation; 
         <>
           <h3>{ROLE_JA[ev.specialty]}役として</h3>
           <dl className="pick-dl">
-            <div><dt>{ev.specialty === 'berry' ? 'きのみのエナジー' : 'スキル回数'}</dt><dd>{ev.specialty === 'berry' ? f0(ev.roleNow) : `${f1(ev.roleNow)}回`}</dd></div>
-            <div><dt>神個体</dt><dd>{ev.specialty === 'berry' ? f0(ev.roleIdeal.value) : `${f1(ev.roleIdeal.value)}回`}</dd></div>
+            <div><dt>{ROLE_VALUE[ev.specialty]}</dt><dd>{roleText(ev.roleNow)}</dd></div>
+            <div><dt>神個体</dt><dd>{roleText(ev.roleIdeal.value)}</dd></div>
             <div><dt>神個体比</dt><dd><b>{fPct(ev.roleGod!)}</b></dd></div>
           </dl>
           <p className="note">神個体：{idealText(ev.roleIdeal, false)}</p>
@@ -234,6 +255,7 @@ export function JudgeSettings({ sel, setSel, used, expect }: { sel: SelectSettin
           おてつだいボーナスを持つ子は、仲間4匹が速くなる分も総合力に足します（比べる相手も同じ）。仲間は、同じLvの進化しきったポケモン全員の平均4匹分とします。役割の数と神個体比には足しません。実際の仲間で比べるときは、ボックスの「入れ替え」を使ってください。
         </p>
         <p className="note">
+          きのみバースト持ちのスキル得意は、スキル回数でなく、きのみとスキルのエナジーの合計を役割として見ます（きのみの数Sも評価に入ります）。
           神個体は、同じポケモン・同じLvで、その役割の数が一番多くなる性格・サブスキル・食材構成の個体です。
           総合力の順位と「何匹に1匹」は、性格・サブスキル・食材構成をランダムに決めた同じポケモン2,000匹との比較なので、1%ほどの誤差があります。「何匹に1匹」も同じ2,000匹から数えるため、珍しいほど誤差が大きくなります。サブスキルの出やすさは攻略・検証Wikiの検証値（1種類あたり 金2.3%・青5.7%・白12.5%）です。リボンと、スキルの種などで上げたスキルLvは、比べる相手にも同じだけ反映します。
         </p>

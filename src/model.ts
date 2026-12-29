@@ -90,6 +90,8 @@ export interface IvEntry {
   collapsed?: boolean;
   /** おやすみリボン（一緒に眠った時間 0:200h未満 1:200〜500h 2:500〜1000h 3:1000〜2000h 4:2000h以上） */
   ribbon?: number;
+  /** 目標Lvで、スキルLvをたねで最大まで上げた姿として計算する。判定を見比べるときだけ付け、保存はしない */
+  skillMax?: boolean;
   /** 比較リストに表示しない */
   hidden?: boolean;
   /** 厳選中（捕まえたばかりで、まだボックスに登録していない） */
@@ -182,6 +184,8 @@ export interface SelectSettings {
   sortBy: 'grade' | 'box';
   /** 厳選で、捕まえた個体どうしを比べるLv */
   rankLv: number;
+  /** 厳選で、全員のスキルLvを最大まで上げた姿で比べる */
+  rankSkillMax?: boolean;
 }
 
 export const defaultSelectSettings = (): SelectSettings => ({

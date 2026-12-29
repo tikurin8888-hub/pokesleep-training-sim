@@ -154,7 +154,7 @@ class BagSim {
 // ---------------------------------------------------------------- まとめて計算
 
 /** calcLevel の結果のうち、比べるのに使う値 */
-export interface QuickResult { total: number; berryEnergy: number; skillCount: number; /** 食材の名前と、その数 */ names: IngredientName[]; counts: number[] }
+export interface QuickResult { total: number; berryEnergy: number; skillCount: number; /** 総合に足すスキルのエナジー */ skillEnergy: number; /** 食材の名前と、その数 */ names: IngredientName[]; counts: number[] }
 
 interface Comp { usages: Usage[]; names: IngredientName[]; berryCount: number; sims: Map<number, BagSim> }
 
@@ -283,7 +283,7 @@ export function quickCalc(iv: PokemonIv, s: ExpectSettings): (b: Build) => Quick
     let ingEnergy = 0;
     for (let k = 0; k < counts.length; k++) ingEnergy += counts[k] * ingredientStrength[comp.names[k]] * ingRateStrength;
     const skill = convertible ? (skills[skillLv + sum.up] ??= skillEnergy(real()))(skillCount) : 0;
-    return { total: berryEnergy + ingEnergy + skill, berryEnergy, skillCount, names: comp.names, counts };
+    return { total: berryEnergy + ingEnergy + skill, berryEnergy, skillCount, skillEnergy: skill, names: comp.names, counts };
   };
 }
 

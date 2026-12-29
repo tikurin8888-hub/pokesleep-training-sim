@@ -143,6 +143,25 @@ describe('判定', () => {
     expect(k.roleGod!).toBeGreaterThan(95);
     expect(k.grade).toBe('stop');
   });
+  test('きのみバースト持ちのスキル得意は、回数でなく、きのみ＋スキルのエナジーで見る', () => {
+    const mk = (nature: string, ...a: string[]) => run(newIvEntry('Sceptile', { ...lv60, nature, skillLevel: 3, subSkills: [...a, null, null, null, null, null].slice(0, 5) }));
+    const berry = mk('Serious', 'Berry Finding S'), often = mk('Sassy', 'Skill Trigger M', 'Skill Trigger S');
+    expect(berry.specialty).toBe('burst');
+    expect(berry.roleNow).toBeCloseTo(berry.result.berryEnergy + berry.result.skillEnergy);
+    expect(often.result.skillCount).toBeGreaterThan(berry.result.skillCount);
+    expect(berry.roleOneIn).toBeGreaterThan(often.roleOneIn);
+    expect(often.grade).not.toBe('stop');
+    expect(run(newIvEntry('Mimikyu', lv60)).specialty).toBe('burst');
+    expect(run(newIvEntry('Latios', lv60)).specialty).toBe('burst');
+  });
+  test('きのみバースト持ちの神個体より稼ぐ個体は、ランダムな個体の中にいない', () => {
+    for (const p of ['Sceptile', 'Latios', 'Infernape', 'Braviary', 'Mimikyu']) for (const lv of [30, 60]) for (const skillLevel of [1, 6]) {
+      const g = heavySteps(newIvEntry(p, { currentLv: lv, targetLv: lv, skillLevel }), defaultExpectSettings());
+      let r = g.next();
+      while (!r.done) r = g.next();
+      expect(r.value.pool.values.burst[0], `${p} Lv${lv}`).toBeLessThanOrEqual(r.value.ideals.burst.value * (1 + 1e-9));
+    }
+  });
   test('きのみ得意は食数が足りていても、それだけでは妥協に上がらない', () => {
     const r = run(newIvEntry('Raichu', { ...lv60, nature: 'Quiet', subSkills: ['Sleep EXP Bonus', 'Dream Shard Bonus', 'Skill Trigger S', null, null] }),
       { ...defaultSelectSettings(), defaultLine: { value: 1, unit: 'meal' }, topPct: 1 });

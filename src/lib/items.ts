@@ -10,7 +10,7 @@ import { POKEMON } from '../data/pokemon';
 import NatureData from '../vendor/nitoyon/util/Nature';
 import { MAX_LEVEL, calcCandy } from './calc';
 import { SUBSKILL_LEVELS, calcLevel, maxSkillLevel, targetIv, type LevelResult } from './expect';
-import { evaluate, withRecipe, type Evaluation, type Grade, type HeavyResult } from './select';
+import { roleValue, evaluate, withRecipe, type Evaluation, type Grade, type HeavyResult } from './select';
 
 const NEXT_RANK: Record<string, string> = {
   'Helping Speed S': 'Helping Speed M',
@@ -93,7 +93,7 @@ const pct = (after: number, before: number) => (before > 0 ? (after / before - 1
 
 function roleGain(before: Evaluation, after: LevelResult): number {
   const b = before.result;
-  if (before.specialty === 'berry') return pct(after.berryEnergy, b.berryEnergy);
+  if (before.specialty === 'berry' || before.specialty === 'burst') return pct(roleValue(after, { kind: before.specialty }), before.roleNow);
   // 回数だけでなく1回の効果も含める（スキルLvアップは回数を変えない）
   if (before.specialty === 'skill') return b.skillValue > 0 ? pct(after.skillValue, b.skillValue) : pct(after.skillCount, b.skillCount);
   const count = (r: LevelResult) => r.ingredients.find((x) => x.name === before.main?.name)?.count ?? 0;

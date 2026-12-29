@@ -3,7 +3,7 @@ import type { AppData, IvEntry } from '../model';
 import { defaultEvolutionTarget, evolutionTargets, getPokemon } from '../data/evolution';
 import SubSkill, { type SubSkillType } from '../vendor/nitoyon/util/SubSkill';
 import { candyFamily } from './compute';
-import { SUBSKILL_LEVELS, defaultSkillLevel, maxSkillLevel, pokemonInfo } from './expect';
+import { SUBSKILL_LEVELS, defaultSkillLevel, isSkillConvertible, maxSkillLevel, pokemonInfo } from './expect';
 import { gradeRank, type Evaluation } from './select';
 
 /** 厳選で比べるLvの選択肢。MAX_LEVEL より上（80）は予測 */
@@ -34,14 +34,15 @@ const canEvolveTo = (key: string, to: string) => {
 
 /**
  * 素質だけを比べるための姿。Lvと進化先をそろえ、リボンと、スキルのたねで上げたぶんは除く。
+ * skillMax なら、全員がたねでスキルLvを最大まで上げた姿にする。
  */
-export function compareForm(e: IvEntry, lv: number, evolveTo: string | null): IvEntry {
+export function compareForm(e: IvEntry, lv: number, evolveTo: string | null, skillMax = false): IvEntry {
   const ups = SUBSKILL_LEVELS.reduce((n, open, i) => {
     const s = e.subSkills[i];
     return s && open <= lv ? n + new SubSkill(s as SubSkillType).skillLevelUp : n;
   }, 0);
   return {
-    ...e, currentLv: lv, targetLv: lv, ribbon: 0, evolveTo,
+    ...e, currentLv: lv, targetLv: lv, ribbon: 0, evolveTo, ...(skillMax ? { skillMax } : {}),
     skillLevel: Math.min(maxSkillLevel(e.pokemon), defaultSkillLevel(e.pokemon) + ups),
   };
 }
@@ -57,7 +58,7 @@ export interface PickGroup {
 }
 
 /** 厳選中の個体を系統ごとに分け、ボックスにいる同じ系統の個体も比較相手に入れる */
-export function pickGroups(ivs: AppData['ivEntries'], lv: number): PickGroup[] {
+export function pickGroups(ivs: AppData['ivEntries'], lv: number, skillMax = false): PickGroup[] {
   const groups = new Map<string, PickGroup>();
   for (const e of ivs) {
     if (!e.candidate) continue;
@@ -71,13 +72,19 @@ export function pickGroups(ivs: AppData['ivEntries'], lv: number): PickGroup[] {
     const aims = new Set(g.candidates.map((e) => e.evolveTo || e.pokemon));
     const aim = aims.size === 1 ? [...aims][0] : null;
     g.forms = [
-      ...g.candidates.map((e) => compareForm(e, lv, e.evolveTo ?? null)),
+      ...g.candidates.map((e) => compareForm(e, lv, e.evolveTo ?? null, skillMax)),
       // ボックスの子は、進化先が決まっていなければ厳選中の子と同じ姿まで進化させて比べる
-      ...g.owned.map((e) => compareForm(e, lv, e.evolveTo || (aim && canEvolveTo(e.pokemon, aim) ? aim : finalForm(e.pokemon)))),
+      ...g.owned.map((e) => compareForm(e, lv, e.evolveTo || (aim && canEvolveTo(e.pokemon, aim) ? aim : finalForm(e.pokemon)), skillMax)),
     ];
   }
   return [...groups.values()];
 }
+
+/** スキルLvを上げると判定や順位が変わりうるか。エナジーに換算しないスキルは、回数だけを見るので変わらない */
+export const skillLvMatters = (e: IvEntry): boolean => {
+  const p = pokemonInfo(e.evolveTo || e.pokemon);
+  return !!p && isSkillConvertible(p.skill);
+};
 
 /** 役割と総合のうち、1割以上良い子に会いにくいほう（何匹に1匹か） */
 export const rarestOf = (ev: Evaluation) => Math.max(ev.roleOneIn, ev.totalOneIn ?? 0);

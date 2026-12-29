@@ -4,7 +4,7 @@ import { evolutionTargets, getPokemon } from '../data/evolution';
 import { NATURE_LIST, computeIv, defaultSkillLevel, jaName, pokemonInfo } from '../lib/expect';
 import { useJudged } from '../lib/useJudged';
 import type { Evaluation } from '../lib/select';
-import { RANK_LEVELS, compareEvals, finalForm, groupVerdict, pickGroups, rarestOf, type GroupVerdict, type PickGroup } from '../lib/rank';
+import { RANK_LEVELS, compareEvals, finalForm, groupVerdict, pickGroups, rarestOf, skillLvMatters, type GroupVerdict, type PickGroup } from '../lib/rank';
 import { MAX_LEVEL } from '../lib/calc';
 import { sendIvToTraining, type ExpMode } from '../lib/compute';
 import { AddRow } from './AddRow';
@@ -53,7 +53,10 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
   }));
 
   // ---- 順位: 全員を同じLv・進化後にそろえて比べる
-  const groups = useMemo(() => pickGroups(data.ivEntries, lv), [data.ivEntries, lv]);
+  /** スキルLvで順位が変わる子がいるときだけ、比べるスキルLvを選べる */
+  const canSkillMax = useMemo(() => data.ivEntries.some((e) => e.candidate && skillLvMatters(e)), [data.ivEntries]);
+  const skillMax = canSkillMax && !!sel.rankSkillMax;
+  const groups = useMemo(() => pickGroups(data.ivEntries, lv, skillMax), [data.ivEntries, lv, skillMax]);
   const forms = useMemo(() => groups.flatMap((g) => g.forms), [groups]);
   const judged = useJudged(forms, s, sel);
   const ranked = useMemo(() => groups.map((g) => {
@@ -125,8 +128,16 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
                   {RANK_LEVELS.map((x) => <button key={x} type="button" className={lv === x ? 'on' : ''} aria-pressed={lv === x} onClick={() => setLv(x)}>{x}{x > MAX_LEVEL && <small>予測</small>}</button>)}
                 </div>
               </div>
+              {canSkillMax && (
+                <div className="rank-lv">
+                  <span className="muted small-note">スキルLv</span>
+                  <div className="seg small">
+                    {[false, true].map((x) => <button key={String(x)} type="button" className={skillMax === x ? 'on' : ''} aria-pressed={skillMax === x} onClick={() => setSel({ rankSkillMax: x })}>{x ? 'たねで最大' : '進化分だけ'}</button>)}
+                  </div>
+                </div>
+              )}
               {ranked.map((g) => (
-                <GroupCard key={g.group.family} {...g} openId={selected?.id ?? null}
+                <GroupCard key={g.group.family} {...g} skillMax={skillMax} openId={selected?.id ?? null}
                   onOpen={(e, el) => {
                     if (!e.candidate) onOpenBox(e.id);
                     else { select(e.id === selected?.id ? null : e.id); if (e.id !== selected?.id) revealTile(el); }
@@ -140,7 +151,7 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
                   onPassAll={() => decide([], g.group.candidates.map((e) => e.id), `${g.group.candidates.length}匹を見送りました`)}
                 />
               ))}
-              <p className="note rank-note">全員をLv{lv}{future ? '（ゲームで未実装のため予測）' : ''}・進化後にそろえ、素質だけで比べています（リボンと、たねで上げたスキルLvは除く）。順位は、役割と総合力のうち、もっと良い子に会いにくいほうで決めます。</p>
+              <p className="note rank-note">全員をLv{lv}{future ? '（ゲームで未実装のため予測）' : ''}・進化後にそろえ、素質だけで比べています（{skillMax ? 'スキルLvは全員たねで最大まで上げた場合。リボンは除く' : 'リボンと、たねで上げたスキルLvは除く'}）。順位は、役割と総合力のうち、もっと良い子に会いにくいほうで決めます。</p>
             </>
           ) : (
             <ol className="steps muted">
@@ -204,7 +215,7 @@ function verdictText(v: GroupVerdict, count: number): { title: string; body: str
 }
 
 interface GroupProps {
-  group: PickGroup; rows: RankRow[]; waiting: number; verdict: GroupVerdict | null; openId: string | null;
+  group: PickGroup; rows: RankRow[]; waiting: number; verdict: GroupVerdict | null; skillMax: boolean; openId: string | null;
   onOpen: (e: IvEntry, el: HTMLElement) => void;
   onAdd: (key: string) => void;
   onRegister: (e: IvEntry) => void;
@@ -215,7 +226,7 @@ interface GroupProps {
 }
 
 /** 同じ系統の順位と、採用か見送りかの目安 */
-function GroupCard({ group, rows, waiting, verdict, openId, onOpen, onAdd, onRegister, onPass, onEvolve, onTakeBest, onPassAll }: GroupProps) {
+function GroupCard({ group, rows, waiting, verdict, skillMax, openId, onOpen, onAdd, onRegister, onPass, onEvolve, onTakeBest, onPassAll }: GroupProps) {
   const { candidates } = group;
   const first = candidates[0];
   const aims = [...new Set(candidates.map((e) => e.evolveTo || e.pokemon))];
@@ -249,6 +260,7 @@ function GroupCard({ group, rows, waiting, verdict, openId, onOpen, onAdd, onReg
       )}
       <div className={'rank-verdict' + (verdict ? ` k-${verdict.kind} g-${verdict.best.ev.grade}` : '')} aria-live="polite">
         {text ? <><b>{text.title}</b><p>{text.body}</p></> : <p className="muted">{waiting > 0 ? '順位を計算中…' : '期待値データがまだないため、比べられません。'}</p>}
+        {skillMax && !candidates.some(skillLvMatters) && <p className="muted small-note">このスキルは、Lvを上げても判定と順位は変わりません。</p>}
         {missing && <p className="warn small-note">サブスキルが未入力の子は、低めに出ます。</p>}
         {unchecked && <p className="warn small-note">「要確認」の子は、読み取った内容を確かめてから決めてください。</p>}
         {verdict?.kind === 'take' && candidates.length > 1 && (

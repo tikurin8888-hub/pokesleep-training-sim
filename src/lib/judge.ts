@@ -15,10 +15,10 @@ export interface Judged {
 
 /** 設定の目印。並べ替えなど、結果に関係ない設定は除く */
 export const settingsKey = (s: ExpectSettings, sel: SelectSettings): string =>
-  hash(JSON.stringify([{ ...s, sortBy: '', sortLevel: '' }, { ...sel, sortBy: '', rankLv: 0 }]));
+  hash(JSON.stringify([{ ...s, sortBy: '', sortLevel: '' }, { ...sel, sortBy: '', rankLv: 0, rankSkillMax: undefined }]));
 
 /** 同じ内容の個体は、どの端末の操作で作り直されても同じキーになる */
-export const judgeKey = (e: IvEntry, settings: string): string => `${JSON.stringify(Object.values(ivSnapshot(e)))}|${settings}`;
+export const judgeKey = (e: IvEntry, settings: string): string => `${JSON.stringify(Object.values(ivSnapshot(e)))}${e.skillMax ? '|max' : ''}|${settings}`;
 
 /** 期待値のデータがなく、判定できないポケモン */
 export const canJudge = (e: IvEntry) => !!pokemonInfo(e.pokemon);

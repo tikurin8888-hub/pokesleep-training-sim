@@ -295,7 +295,8 @@ export function targetIv(e: IvEntry, iv: PokemonIv = buildIv(e)): PokemonIv {
   const tIv = e.targetLv === e.currentLv ? iv : iv.changeLevel(e.targetLv);
   // 進化後で計算（スキルLvは進化回数ぶん上がる。nitoyon の clone が処理）
   const evo = e.evolveTo && e.evolveTo !== e.pokemon && pokemonInfo(e.evolveTo) ? e.evolveTo : null;
-  return evo ? tIv.clone({ pokemonName: evo }) : tIv;
+  const grown = evo ? tIv.clone({ pokemonName: evo }) : tIv;
+  return e.skillMax ? grown.clone({ skillLevel: maxSkillLevel(grown.pokemonName) }) : grown;
 }
 
 export function computeIv(e: IvEntry, s: ExpectSettings): IvResult {
