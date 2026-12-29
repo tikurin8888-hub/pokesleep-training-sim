@@ -37,6 +37,7 @@ describe('まとめて計算しても、1匹ずつの計算と同じ値になる
         near(got.berryEnergy, want.berryEnergy, 'きのみ');
         near(got.skillCount, want.skillCount, 'スキル回数');
         near(got.skillEnergy, want.skillEnergy, 'スキルのエナジー');
+        near(got.skillValue, want.skillValue, 'スキルの効果量');
         expect([...got.names].sort()).toEqual(want.ingredients.map((x) => x.name).sort());
         for (const x of want.ingredients) near(got.counts[got.names.indexOf(x.name as (typeof got.names)[number])], x.count, x.name);
       }

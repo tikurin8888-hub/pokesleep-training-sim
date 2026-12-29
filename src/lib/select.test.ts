@@ -3,7 +3,7 @@ import { defaultExpectSettings, defaultSelectSettings, newIvEntry, type IvEntry 
 import { DISHES } from '../data/recipes';
 import { INGREDIENT_JA } from '../data/expectLabels';
 import { INGREDIENT_TYPES, calcLevel, targetIv } from './expect';
-import { dishFor, evaluate, findIdeal, heavySteps, lineMeals, mateGain, oneIn, topPercent } from './select';
+import { dishFor, evaluate, findIdeal, heavySteps, lineMeals, mateGain, oneIn, stopLine, topPercent } from './select';
 
 const run = (e: IvEntry, sel = defaultSelectSettings(), s = defaultExpectSettings()) => {
   const g = heavySteps(e, s);
@@ -142,6 +142,22 @@ describe('判定', () => {
     expect(k.specialty).toBe('skill');
     expect(k.roleGod!).toBeGreaterThan(95);
     expect(k.grade).toBe('stop');
+  });
+  test('スキル得意: 補正なしの性格でも、スキル確率Mだけなら妥協、もう1つ良いものがあれば終了に近づく', () => {
+    const mk = (p: string, ...a: string[]) => run(newIvEntry(p, { ...lv60, subSkills: [...a, null, null, null, null, null].slice(0, 5), skillLevel: 3 + (a.includes('Skill Level Up M') ? 2 : 0) }));
+    expect(mk('Gardevoir', 'Skill Trigger M')).toMatchObject({ grade: 'settle', skillBy: 'count' });
+    expect(mk('Gardevoir', 'Skill Trigger M', 'Helping Bonus')).toMatchObject({ grade: 'stop', skillBy: 'team' });
+    expect(mk('Gardevoir', 'Skill Trigger M', 'Skill Level Up M')).toMatchObject({ grade: 'stop', skillBy: 'effect' });
+    expect(mk('Gardevoir', 'Skill Trigger M', 'Helping Speed M').grade).toBe('settle');
+    for (const x of ['Helping Bonus', 'Skill Level Up M', 'Skill Trigger S', 'Helping Speed M']) expect(mk('Gardevoir', x).grade, x).toBe('go');
+  });
+  test('仲間にしにくいポケモンほど、早めに終了にする（進化前のフレンドポイントで見る）', () => {
+    const sel = defaultSelectSettings();
+    expect(['Gardevoir', 'Dragonite', 'Drapion', 'Mismagius', 'Raikou', 'Latios'].map((p) => stopLine(p, sel))).toEqual([150, 150, 150, 100, 40, 40]);
+    expect(stopLine('Raikou', { ...sel, stopBeyond: 30 })).toBe(30);
+    const e = newIvEntry('Raikou', { ...lv60, subSkills: ['Skill Trigger M', 'Helping Speed M', null, null, null] });
+    expect(run(e)).toMatchObject({ grade: 'stop', stopAt: 40 });
+    expect(run(e, { ...sel, stopFp30: 150 }).grade).toBe('settle');
   });
   test('きのみバースト持ちのスキル得意は、回数でなく、きのみ＋スキルのエナジーで見る', () => {
     const mk = (nature: string, ...a: string[]) => run(newIvEntry('Sceptile', { ...lv60, nature, skillLevel: 3, subSkills: [...a, null, null, null, null, null].slice(0, 5) }));

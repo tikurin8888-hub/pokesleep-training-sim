@@ -154,8 +154,9 @@ class BagSim {
 // ---------------------------------------------------------------- まとめて計算
 
 /** calcLevel の結果のうち、比べるのに使う値 */
-export interface QuickResult { total: number; berryEnergy: number; skillCount: number; /** 総合に足すスキルのエナジー */ skillEnergy: number; /** 食材の名前と、その数 */ names: IngredientName[]; counts: number[] }
+export interface QuickResult { total: number; berryEnergy: number; skillCount: number; /** 総合に足すスキルのエナジー */ skillEnergy: number; /** スキルの効果量の合計（LevelResult と同じ） */ skillValue: number; /** 食材の名前と、その数 */ names: IngredientName[]; counts: number[] }
 
+interface Skill { energy: (count: number) => number; value: (count: number) => number }
 interface Comp { usages: Usage[]; names: IngredientName[]; berryCount: number; sims: Map<number, BagSim> }
 
 /** iv と同じポケモン・Lv・リボンの別個体を計算する関数を作る */
@@ -194,18 +195,21 @@ export function quickCalc(iv: PokemonIv, s: ExpectSettings): (b: Build) => Quick
   /** スキルが n 回続けて出ない確率（スキル確率ごと） */
   const misses: { rate: number; pow: number[] }[] = [];
   const comps = new Map<string, Comp>();
-  const skills: ((count: number) => number)[] = [];
+  const skills: Skill[] = [];
 
-  /** スキルLvごとの、発動回数→エナジー */
-  const skillEnergy = (v: PokemonIv) => {
+  /** スキルLvごとの、発動回数→エナジー・効果量。げんきチャージの効果は、性格のげんき補正でも変わる */
+  const skillOf = (v: PokemonIv): Skill => {
     const st = new PokemonStrength(v, param);
-    const f = (count: number) => {
-      const r = st.getSkillValueAndStrength(count, param, bonus, 0);
-      return r.skillStrength + r.skillStrength2;
-    };
+    const at = (count: number) => st.getSkillValueAndStrength(count, param, bonus, 0);
     // ほとんどのスキルは回数に比例する（ばけのかわは違う）
-    const one = f(1);
-    return [0.5, 3, 7].every((n) => Math.abs(f(n) - one * n) <= Math.abs(one * n) * 1e-12) ? (count: number) => one * count : (count: number) => (count > 0 ? f(count) : 0);
+    const line = (f: (count: number) => number) => {
+      const one = f(1);
+      return [0.5, 3, 7].every((n) => Math.abs(f(n) - one * n) <= Math.abs(one * n) * 1e-12) ? (count: number) => one * count : (count: number) => (count > 0 ? f(count) : 0);
+    };
+    return {
+      energy: convertible ? line((n) => { const r = at(n); return r.skillStrength + r.skillStrength2; }) : () => 0,
+      value: line((n) => at(n).skillValue),
+    };
   };
 
   return (b) => {
@@ -282,8 +286,9 @@ export function quickCalc(iv: PokemonIv, s: ExpectSettings): (b: Build) => Quick
     const berryEnergy = berryStrength * (comp.berryCount + bonus.berry) * normal * berryRate + berryStrength * comp.berryCount * sneaky;
     let ingEnergy = 0;
     for (let k = 0; k < counts.length; k++) ingEnergy += counts[k] * ingredientStrength[comp.names[k]] * ingRateStrength;
-    const skill = convertible ? (skills[skillLv + sum.up] ??= skillEnergy(real()))(skillCount) : 0;
-    return { total: berryEnergy + ingEnergy + skill, berryEnergy, skillCount, skillEnergy: skill, names: comp.names, counts };
+    const skill = (skills[(skillLv + sum.up) * 3 + nature.energy] ??= skillOf(real()));
+    const skillEnergy = skill.energy(skillCount);
+    return { total: berryEnergy + ingEnergy + skillEnergy, berryEnergy, skillCount, skillEnergy, skillValue: skill.value(skillCount), names: comp.names, counts };
   };
 }
 
