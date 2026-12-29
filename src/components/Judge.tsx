@@ -8,6 +8,7 @@ import {
   MEALS_PER_DAY, dishFor, dishesFor, lineFor, lineMeals,
   type Evaluation, type Grade, type Ideal, type IngScore,
 } from '../lib/select';
+import { rarestOf } from '../lib/rank';
 import { IngIcon, f0, f1 } from './IvCard';
 import { NumberInput } from './NumberInput';
 
@@ -85,8 +86,23 @@ function reason(ev: Evaluation, sel: SelectSettings): string {
     : `${chance}ただし総合力は上位${fTop(ev.topPct)}で、十分な戦力です。`;
 }
 
+/** たねでスキルLvを最大まで上げた場合。matters が false なら、上げても判定は変わらないスキル。ev は計算中なら undefined */
+export interface SkillUp { from: number; to: number; matters: boolean; ev?: Evaluation }
+
+function SkillUpNote({ up }: { up: SkillUp }) {
+  const { ev } = up;
+  return (
+    <div className="skill-up">
+      <h3>たねでスキルLvを上げると <small>Lv{up.from} → {up.to}（最大）</small></h3>
+      {!up.matters ? <p className="note">このスキルは、Lvを上げても判定は変わりません。エナジーに換算せず、回数だけで比べているためです。</p>
+        : !ev ? <p className="muted">計算中…</p>
+          : <p><b className={'skill-up-grade g-' + ev.grade}>{GRADE[ev.grade].short}</b>1割以上良い子は{Number.isFinite(rarestOf(ev)) ? fOneIn(rarestOf(ev)) : 'ほぼいません'}・総合は上位{fTop(ev.topPct)}</p>}
+    </div>
+  );
+}
+
 /** 育てる価値の判定と、その内訳 */
-export function JudgeDetail({ ev, busy, sel, setSel, items }: { ev: Evaluation; /** 種・ミントの助言 */ items?: ReactNode; busy: boolean; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void }) {
+export function JudgeDetail({ ev, skillUp, busy, sel, setSel, items }: { ev: Evaluation; skillUp: SkillUp | null; /** 種・ミントの助言 */ items?: ReactNode; busy: boolean; sel: SelectSettings; setSel: (p: Partial<SelectSettings>) => void }) {
   const r = ev.result;
   const reference = ev.specialty !== 'ing';
   const roleText = (v: number) => (ev.specialty === 'skill' ? `${f1(v)}回` : f0(v));
@@ -104,6 +120,7 @@ export function JudgeDetail({ ev, busy, sel, setSel, items }: { ev: Evaluation; 
         <div><dt>総合で1割良い子</dt><dd>{ev.totalOneIn === null ? '比べない' : fOneIn(ev.totalOneIn)}</dd></div>
       </dl>
       {ev.missingSubs && <p className="warn small-note">Lv{r.level}までに開くサブスキルに未入力があります。「なし」として計算しているため、低めに出ます。</p>}
+      {skillUp && <SkillUpNote up={skillUp} />}
       {items}
 
       {ev.specialty === 'ing' && ings}

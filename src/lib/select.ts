@@ -9,7 +9,7 @@ import type PokemonIv from '../vendor/nitoyon/util/PokemonIv';
 import type { IngredientType } from '../vendor/nitoyon/util/PokemonIv';
 import type { SubSkillType } from '../vendor/nitoyon/util/SubSkill';
 import { buildIv, calcLevel, pokemonInfo, SUBSKILL_LEVELS, SUBSKILL_LIST, targetIv, type LevelResult } from './expect';
-import { activeSlots, baseSkillLevel, compositions, quickCalc, type Build, type QuickResult } from './quick';
+import { activeSlots, baseSkillLevel, compositions, quickCalc, variant, type Build, type QuickResult } from './quick';
 
 export const MEALS_PER_DAY = 3;
 
@@ -291,7 +291,9 @@ export function* heavySteps(e: IvEntry, settings: ExpectSettings): Generator<voi
   const s = withRecipe(settings);
   const iv = targetIv(e);
   const result = calcLevel(iv, s);
-  const key = poolKey(iv, s);
+  // 比べる相手の基準。最大まで上げる前提なら、スキルLvアップを持つ子も持たない子も、全員が最大になる
+  const base = e.skillMax ? variant(iv, { nature: 'Serious', subSkills: [], ingredient: iv.ingredient }).clone({ skillLevel: iv.skillLevel }) : iv;
+  const key = poolKey(base, s);
   const hit = cache.get(key) ?? { ideals: {} };
   if (cache.size > 200) cache.clear();
   cache.set(key, hit);
@@ -300,10 +302,10 @@ export function* heavySteps(e: IvEntry, settings: ExpectSettings): Generator<voi
   const roles: Role[] = result.ingredients.map((x) => ({ kind: 'ing', ing: x.name }));
   if (specialty !== 'ing') roles.push({ kind: specialty });
   let calc: ReturnType<typeof quickCalc> | undefined;
-  for (const role of roles) hit.ideals[roleId(role)] ??= findIdeal(iv, role, s, (calc ??= quickCalc(iv, s)));
+  for (const role of roles) hit.ideals[roleId(role)] ??= findIdeal(base, role, s, (calc ??= quickCalc(base, s)));
   yield;
   const teamGain = mateGain(iv.level, s);
-  hit.pool ??= randomPool(iv, (calc ??= quickCalc(iv, s)), teamGain);
+  hit.pool ??= randomPool(base, (calc ??= quickCalc(base, s)), teamGain);
   return { result, specialty, ideals: hit.ideals, pool: hit.pool, teamGain };
 }
 

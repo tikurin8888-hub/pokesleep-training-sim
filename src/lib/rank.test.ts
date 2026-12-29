@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { boxOf, defaultExpectSettings, defaultSelectSettings, newIvEntry, registerIv, type IvEntry } from '../model';
-import { RANK_LEVELS, compareEvals, compareForm, finalForm, groupVerdict, lookalikes, pickGroups, type Ranked } from './rank';
+import { RANK_LEVELS, compareEvals, compareForm, finalForm, groupVerdict, lookalikes, pickGroups, skillLvMatters, type Ranked } from './rank';
 import { computeIv } from './expect';
 import { evaluate, heavySteps } from './select';
 
@@ -106,4 +106,35 @@ test('Lv80（予測）では、5枠目のサブスキルも順位に入る', () 
   expect(RANK_LEVELS).toContain(80);
   expect(at('Ingredient Finder M', 70)).toBe(at('Sleep EXP Bonus', 70));
   expect(at('Ingredient Finder M', 80)).toBeGreaterThan(at('Sleep EXP Bonus', 80));
+});
+
+describe('スキルLvを最大まで上げた場合', () => {
+  const form = (pokemon: string, nature: string, subs: string[], max: boolean, skillLevel = 1) =>
+    run(compareForm(newIvEntry(pokemon, { nature, skillLevel, subSkills: [...subs, null, null, null, null, null].slice(0, 5) }), 60, null, max));
+  test('ジュカイン: 進化分だけなら「きのみの数S」、最大ならスキル確率M＋Sの子が上', () => {
+    const at = (max: boolean) => compareEvals(form('Sceptile', 'Serious', ['Berry Finding S'], max), form('Sceptile', 'Sassy', ['Skill Trigger M', 'Skill Trigger S'], max));
+    expect(at(false)).toBeLessThan(0);
+    expect(at(true)).toBeGreaterThan(0);
+  });
+  test('今のスキルLvやスキルLvアップの有無に関係なく全員が最大で、比べる相手も同じ', () => {
+    const a = form('Sceptile', 'Serious', ['Skill Level Up M'], true, 5), b = form('Sceptile', 'Serious', ['Sleep EXP Bonus'], true);
+    expect(a.result.skillLevel).toBe(6);
+    expect(b.result.skillLevel).toBe(6);
+    expect(a.median).toBe(b.median);
+    expect(a.power).toBeCloseTo(b.power, 6);
+    expect(compareEvals(a, b)).toBe(0);
+  });
+  test('進化させる子は、進化後のスキルの最大にする', () => {
+    const e = compareForm(newIvEntry('Bulbasaur', { evolveTo: 'Venusaur' }), 60, 'Venusaur', true);
+    expect(run(e).result.skillLevel).toBe(computeIv(newIvEntry('Venusaur', { skillLevel: 99 }), defaultExpectSettings()).target!.skillLevel);
+  });
+  test('エナジーに換算しないスキルは、上げても判定が変わらない', () => {
+    expect(skillLvMatters(newIvEntry('Sceptile'))).toBe(true);
+    for (const p of ['Wigglytuff', 'Dragonite']) {
+      expect(skillLvMatters(newIvEntry(p))).toBe(false);
+      const lo = form(p, 'Sassy', ['Skill Trigger M'], false), hi = form(p, 'Sassy', ['Skill Trigger M'], true);
+      expect(hi.result.skillLevel).toBeGreaterThan(lo.result.skillLevel);
+      expect([hi.grade, hi.roleOneIn, hi.totalOneIn, hi.topPct]).toEqual([lo.grade, lo.roleOneIn, lo.totalOneIn, lo.topPct]);
+    }
+  });
 });
