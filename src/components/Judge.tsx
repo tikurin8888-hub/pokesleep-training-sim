@@ -20,6 +20,8 @@ export const GRADE: Record<Grade, { mark: string; short: string; title: string; 
 export const ROLE_JA = { ing: '食材', berry: 'きのみ', skill: 'スキル', burst: 'きのみ＋スキル' } as const;
 /** 役割で比べる値の名前 */
 const ROLE_VALUE = { ing: '食材の数', berry: 'きのみのエナジー', skill: 'スキル回数', burst: 'きのみ＋スキルのエナジー' } as const;
+/** スキル得意が、回数以外の比べ方で珍しいときの名前 */
+const SKILL_BY = { count: ROLE_VALUE.skill, team: 'おてつだいボーナスの分を足したスキル回数', effect: 'スキルの効果量（回数×スキルLv）' } as const;
 /** 「約75匹に1匹」。細かい数字は誤差なので丸める */
 export const fOneIn = (n: number) => (!Number.isFinite(n) ? 'ほぼいない' : n < 1.5 ? 'ほとんどの子' : `約${n < 20 ? Math.round(n) : n < 200 ? Math.round(n / 5) * 5 : Math.round(n / 50) * 50}匹に1匹`);
 /** 切り上げると「上位0%」にならない */
@@ -72,16 +74,16 @@ const idealText = (i: Ideal, comp: boolean) =>
 
 function reason(ev: Evaluation, sel: SelectSettings): string {
   const byTotal = (ev.totalOneIn ?? 0) > ev.roleOneIn;
-  const what = byTotal ? '総合力' : ROLE_VALUE[ev.specialty];
+  const what = byTotal ? '総合力' : ev.skillBy ? SKILL_BY[ev.skillBy] : ROLE_VALUE[ev.specialty];
   const rarest = Math.max(ev.roleOneIn, ev.totalOneIn ?? 0);
   const chance = Number.isFinite(rarest)
     ? `${what}が今より1割以上良い子は、${fOneIn(rarest)}です。`
     : `${what}が今より1割以上良い子は、ほぼいません。`;
-  if (ev.grade === 'stop') return `${chance}これ以上の厳選は効果が薄いです。`;
+  if (ev.grade === 'stop') return `${chance}${rarest > sel.stopBeyond ? 'これ以上の厳選は効果が薄いです。' : '仲間にしにくいポケモンなので、ここで終えて十分です。'}`;
   if (ev.grade === 'go') return `${chance}もっと良い子にすぐ会えそうです。`;
-  if (rarest > sel.goWithin) return `${chance}粘れば会えますが、当面はこの子で十分です。`;
+  if (!ev.byEnough) return `${chance}粘れば会えますが、当面はこの子で十分です。`;
   const m = ev.main;
-  return ev.specialty === 'ing' && m?.passed
+  return ev.byEnough === 'dish' && m
     ? `${chance}ただし${m.label}が${m.dish!.name}の${fMeals(m.meals)}食分集まり、合格ラインに届いています。`
     : `${chance}ただし総合力は上位${fTop(ev.topPct)}で、十分な戦力です。`;
 }
@@ -94,7 +96,7 @@ function SkillUpNote({ up }: { up: SkillUp }) {
   return (
     <div className="skill-up">
       <h3>たねでスキルLvを上げると <small>Lv{up.from} → {up.to}（最大）</small></h3>
-      {!up.matters ? <p className="note">このスキルは、Lvを上げても判定は変わりません。エナジーに換算せず、回数だけで比べているためです。</p>
+      {!up.matters ? <p className="note">このスキルは、Lvを上げても判定は変わりません。エナジーに換算せず、この子の良さは回数で決まるためです。</p>
         : !ev ? <p className="muted">計算中…</p>
           : <p><b className={'skill-up-grade g-' + ev.grade}>{GRADE[ev.grade].short}</b>1割以上良い子は{Number.isFinite(rarestOf(ev)) ? fOneIn(rarestOf(ev)) : 'ほぼいません'}・総合は上位{fTop(ev.topPct)}</p>}
     </div>
@@ -235,7 +237,11 @@ export function JudgeSettings({ sel, setSel, used, expect }: { sel: SelectSettin
       <div className="card settings">
         <NumberInput label="1割以上良い子が、この匹数に1匹までなら「続行」" value={sel.goWithin} min={2} max={sel.stopBeyond} step={5} onChange={(v) => setSel({ goWithin: v ?? 30 })} />
         <NumberInput label="1割以上良い子が、この匹数に1匹より珍しければ「終了」" value={sel.stopBeyond} min={sel.goWithin} max={1000} step={10} onChange={(v) => setSel({ stopBeyond: v ?? 150 })} />
-        <p className="note">その間は「妥協」です。役割（食材・きのみ・スキル回数）と総合力のうち、良い子に会いにくいほうで決めます。</p>
+        <p className="note">その間は「妥協」です。役割（食材・きのみ・スキル）と総合力のうち、良い子に会いにくいほうで決めます。</p>
+        <NumberInput label="スキル得意：スキル回数が1割以上多い子が、この匹数に1匹までなら「続行」" value={sel.goWithinSkill} min={2} max={sel.goWithin} onChange={(v) => setSel({ goWithinSkill: v ?? 10 })} />
+        <NumberInput label="仲間にしにくいポケモン（FP16以上）の「終了」の匹数" value={sel.stopFp16} min={2} max={1000} step={10} onChange={(v) => setSel({ stopFp16: v ?? 100 })} />
+        <NumberInput label="伝説など（FP30）の「終了」の匹数" value={sel.stopFp30} min={2} max={1000} step={10} onChange={(v) => setSel({ stopFp30: v ?? 40 })} />
+        <p className="note">FPは、仲間にするのに必要なフレンドポイントです。進化前の姿で見ます。共通の「終了」の匹数のほうが小さければ、そちらを使います。</p>
         <LineInput label="食材得意：料理の合格ライン（共通）" name="共通" line={sel.defaultLine} onChange={(l) => setSel({ defaultLine: l })} />
         <p className="note">今の共通ラインは {lineText(sel.defaultLine)} です。1日3食分で100%と数えます。合格ラインに届いた子は「続行」にせず「妥協」にします。</p>
         <NumberInput label="総合力が上位この%以内なら「続行」にしない" value={sel.topPct} min={1} max={50} onChange={(v) => setSel({ topPct: v ?? 10 })} />
@@ -252,10 +258,11 @@ export function JudgeSettings({ sel, setSel, used, expect }: { sel: SelectSettin
           総合力だけは、料理換算の設定がOFFでも食材を料理に使う前提で計算します（レシピLv{expect.recipeLevel}・ボーナス{expect.recipeBonus}%・使用率{expect.recipeUsage}%）。
         </p>
         <p className="note">
-          おてつだいボーナスを持つ子は、仲間4匹が速くなる分も総合力に足します（比べる相手も同じ）。仲間は、同じLvの進化しきったポケモン全員の平均4匹分とします。役割の数と神個体比には足しません。実際の仲間で比べるときは、ボックスの「入れ替え」を使ってください。
+          おてつだいボーナスを持つ子は、仲間4匹が速くなる分も総合力に足します（比べる相手も同じ）。仲間は、同じLvの進化しきったポケモン全員の平均4匹分とします。神個体比には足しません。スキル得意は、スキル回数にも「補正なしの子の26%」を足して比べます（5%×仲間4匹×仲間の平均1.3倍）。実際の仲間で比べるときは、ボックスの「入れ替え」を使ってください。
         </p>
         <p className="note">
           きのみバースト持ちのスキル得意は、スキル回数でなく、きのみとスキルのエナジーの合計を役割として見ます（きのみの数Sも評価に入ります）。
+          それ以外のスキル得意は、スキル回数・おてつだいボーナスの分を足した回数・効果量（回数×スキルLv）のうち、良い子に一番会いにくいもので見ます。
           神個体は、同じポケモン・同じLvで、その役割の数が一番多くなる性格・サブスキル・食材構成の個体です。
           総合力の順位と「何匹に1匹」は、性格・サブスキル・食材構成をランダムに決めた同じポケモン2,000匹との比較なので、1%ほどの誤差があります。「何匹に1匹」も同じ2,000匹から数えるため、珍しいほど誤差が大きくなります。サブスキルの出やすさは攻略・検証Wikiの検証値（1種類あたり 金2.3%・青5.7%・白12.5%）です。リボンと、スキルの種などで上げたスキルLvは、比べる相手にも同じだけ反映します。
         </p>

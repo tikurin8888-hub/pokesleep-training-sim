@@ -128,7 +128,15 @@ describe('スキルLvを最大まで上げた場合', () => {
     const e = compareForm(newIvEntry('Bulbasaur', { evolveTo: 'Venusaur' }), 60, 'Venusaur', true);
     expect(run(e).result.skillLevel).toBe(computeIv(newIvEntry('Venusaur', { skillLevel: 99 }), defaultExpectSettings()).target!.skillLevel);
   });
-  test('エナジーに換算しないスキルは、上げても判定が変わらない', () => {
+  test('エナジーに換算しないスキルでも、スキルLvアップMの良さは、全員が最大まで上げるとなくなる', () => {
+    expect(skillLvMatters(newIvEntry('Gardevoir', { subSkills: ['Skill Level Up M', null, null, null, null] }))).toBe(true);
+    const mk = (max: boolean) => form('Gardevoir', 'Serious', ['Skill Trigger M', 'Skill Level Up M'], max);
+    expect(mk(false).skillBy).toBe('effect');
+    expect(mk(false).grade).toBe('stop');
+    expect(mk(true).skillBy).toBe('count');
+    expect(mk(true).grade).toBe('settle');
+  });
+  test('エナジーに換算しないスキルは、スキルLvアップを持たなければ、上げても判定が変わらない', () => {
     expect(skillLvMatters(newIvEntry('Sceptile'))).toBe(true);
     for (const p of ['Wigglytuff', 'Dragonite']) {
       expect(skillLvMatters(newIvEntry(p))).toBe(false);

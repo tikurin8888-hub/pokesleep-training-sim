@@ -80,10 +80,13 @@ export function pickGroups(ivs: AppData['ivEntries'], lv: number, skillMax = fal
   return [...groups.values()];
 }
 
-/** スキルLvを上げると判定や順位が変わりうるか。エナジーに換算しないスキルは、回数だけを見るので変わらない */
+/**
+ * スキルLvを上げると判定や順位が変わりうるか。エナジーに換算しないスキルで差が付くのは、
+ * スキル得意がスキルLvアップのサブスキルを持つときだけ（全員が最大まで上げると、その差がなくなる）
+ */
 export const skillLvMatters = (e: IvEntry): boolean => {
   const p = pokemonInfo(e.evolveTo || e.pokemon);
-  return !!p && isSkillConvertible(p.skill);
+  return !!p && (isSkillConvertible(p.skill) || (p.specialty === 'Skills' && e.subSkills.some((s) => !!s && new SubSkill(s as SubSkillType).skillLevelUp > 0)));
 };
 
 /** 役割と総合のうち、1割以上良い子に会いにくいほう（何匹に1匹か） */

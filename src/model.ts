@@ -179,6 +179,11 @@ export interface SelectSettings {
   goWithin: number;
   /** 1割以上良い子が、この匹数に1匹より珍しければ「終了」 */
   stopBeyond: number;
+  /** スキル得意のスキル回数だけは、goWithin の代わりにこちらで「続行」を決める */
+  goWithinSkill: number;
+  /** 仲間にしにくいポケモン（フレンドポイント16以上・30以上）の stopBeyond */
+  stopFp16: number;
+  stopFp30: number;
   /** 総合力が上位この%以内なら「続行」にせず「妥協」にする */
   topPct: number;
   sortBy: 'grade' | 'box';
@@ -194,6 +199,9 @@ export const defaultSelectSettings = (): SelectSettings => ({
   defaultLine: { value: 80, unit: 'pct' },
   goWithin: 30,
   stopBeyond: 150,
+  goWithinSkill: 10,
+  stopFp16: 100,
+  stopFp30: 40,
   topPct: 10,
   sortBy: 'grade',
   rankLv: 60,

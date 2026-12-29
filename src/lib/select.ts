@@ -3,7 +3,7 @@ import { newIvEntry, type ExpectSettings, type IvEntry, type PassLine, type Sele
 import { evolutionTargets } from '../data/evolution';
 import { POKEMON } from '../data/pokemon';
 import { DISHES, type Dish } from '../data/recipes';
-import type { IngredientName } from '../vendor/nitoyon/data/pokemons';
+import pokemons, { type IngredientName } from '../vendor/nitoyon/data/pokemons';
 import Nature from '../vendor/nitoyon/util/Nature';
 import type PokemonIv from '../vendor/nitoyon/util/PokemonIv';
 import type { IngredientType } from '../vendor/nitoyon/util/PokemonIv';
@@ -167,9 +167,20 @@ export function mateGain(level: number, s: ExpectSettings): number {
   return gain;
 }
 
+/**
+ * スキル得意の回数に足す、おてつだいボーナスの分（補正なしの子の回数に対する割合）。
+ * 仲間4匹が5%ずつ速くなり、仲間は補正なしの子の平均1.3倍働くと見る（taka x taka さんの厳選指数の考え方）
+ */
+const TEAM_SHARE = 0.05 * 1.3 * MATES;
+
+/** スキル得意の比べ方。count: 発動回数 / team: おてつだいボーナスの分を足した回数 / effect: 回数×スキルLvで決まる効果量 */
+export type SkillBy = 'count' | 'team' | 'effect';
+
 /** ランダムな個体の成績。totals・values はどれも大きい順 */
 export interface Pool {
   totals: Float64Array;
+  /** スキル得意だけ。team・effect で比べるときの値と、補正なしの子のスキル回数 */
+  skill?: { team: Float64Array; effect: Float64Array; plain: number };
   /** 役割ごとの数（食材名と、得意分野の berry・skill・burst のどれか） */
   values: Record<string, Float64Array>;
 }
@@ -182,13 +193,22 @@ function randomPool(iv: PokemonIv, calc: (b: Build) => QuickResult, teamGain: nu
   const slots = activeSlots(iv.level);
   const totals = new Float64Array(POOL_SIZE);
   const lists = roles.map(() => new Float64Array(POOL_SIZE));
+  const skill = specialty === 'skill'
+    ? { team: new Float64Array(POOL_SIZE), effect: new Float64Array(POOL_SIZE), plain: calc({ nature: 'Serious', subSkills: [], ingredient: iv.ingredient }).skillCount }
+    : undefined;
   randomBuilds(!!p.ing3).forEach((b, i) => {
     const r = calc(b);
-    totals[i] = r.total + (b.subSkills.indexOf(HELPING_BONUS) >= 0 && b.subSkills.indexOf(HELPING_BONUS) < slots ? teamGain : 0);
+    const at = b.subSkills.indexOf(HELPING_BONUS);
+    const helps = at >= 0 && at < slots;
+    totals[i] = r.total + (helps ? teamGain : 0);
+    if (skill) {
+      skill.team[i] = r.skillCount + (helps ? TEAM_SHARE * skill.plain : 0);
+      skill.effect[i] = r.skillValue;
+    }
     roles.forEach((role, k) => { lists[k][i] = quickValue(r, role); });
   });
   const desc = (xs: Float64Array) => xs.sort().reverse();
-  return { totals: desc(totals), values: Object.fromEntries(roles.map((role, k) => [roleId(role), desc(lists[k])])) };
+  return { totals: desc(totals), ...(skill ? { skill: { team: desc(skill.team), effect: desc(skill.effect), plain: skill.plain } } : {}), values: Object.fromEntries(roles.map((role, k) => [roleId(role), desc(lists[k])])) };
 }
 
 /** 「良い子」とみなす差（今より1割以上） */
@@ -253,8 +273,10 @@ export interface Evaluation {
   roleGod: number | null;
   roleIdeal: Ideal | null;
   roleNow: number;
-  /** 役割の数が1割以上多い子は何匹に1匹か（食材得意は一番会いにくい食材） */
+  /** 役割の数が1割以上多い子は何匹に1匹か（食材得意は一番会いにくい食材、スキル得意は一番会いにくい比べ方） */
   roleOneIn: number;
+  /** スキル得意で、roleOneIn がどの比べ方のものか */
+  skillBy: SkillBy | null;
   /** 総合力が1割以上高い子は何匹に1匹か。スキルを換算できないスキル得意は比べられないので null */
   totalOneIn: number | null;
   topPct: number;
@@ -266,6 +288,10 @@ export interface Evaluation {
   median: number;
   top10: number;
   grade: Grade;
+  /** この匹数に1匹より珍しければ終了（仲間にしにくいポケモンほど小さい） */
+  stopAt: number;
+  /** 良い子にはすぐ会えるが、料理が足りているか総合が上位なので妥協にした */
+  byEnough: 'dish' | 'total' | null;
   /** 評価するLvで開放済みなのに未入力のサブスキルがある */
   missingSubs: boolean;
 }
@@ -309,6 +335,17 @@ export function* heavySteps(e: IvEntry, settings: ExpectSettings): Generator<voi
   return { result, specialty, ideals: hit.ideals, pool: hit.pool, teamGain };
 }
 
+/** 進化前の姿で見た、仲間にするのに必要なフレンドポイント */
+export function friendPoints(key: string): number {
+  const p = pokemonInfo(key);
+  return (p?.ancestor ? pokemons.find((x) => x.id === p.ancestor) : p)?.fp ?? p?.fp ?? 0;
+}
+/** 仲間にしにくいポケモンほど、早めに終了にする */
+export function stopLine(key: string, sel: SelectSettings): number {
+  const fp = friendPoints(key);
+  return Math.min(sel.stopBeyond, fp >= 30 ? sel.stopFp30 : fp >= 16 ? sel.stopFp16 : Infinity);
+}
+
 const GRADE_ORDER: Grade[] = ['stop', 'settle', 'go'];
 export const gradeRank = (g: Grade) => GRADE_ORDER.indexOf(g);
 
@@ -339,22 +376,38 @@ export function evaluate(e: IvEntry, h: HeavyResult, sel: SelectSettings): Evalu
   const roleIdeal = role ? h.ideals[role.kind] : null;
   const roleNow = role ? roleValue(result, role) : 0;
   const roleGod = roleIdeal ? ratio(roleNow, roleIdeal) : null;
-  const teamGain = targetIv(e).hasHelpingBonusInActiveSubSkills ? h.teamGain : 0;
+  const helps = targetIv(e).hasHelpingBonusInActiveSubSkills;
+  const teamGain = helps ? h.teamGain : 0;
   const power = result.total + teamGain;
   const topPct = topPercent(h.pool.totals, power);
 
-  const roleOneIn = role ? oneIn(h.pool.values[role.kind], roleNow) : Math.max(0, ...ings.map((x) => x.oneIn));
+  const countOneIn = role ? oneIn(h.pool.values[role.kind], roleNow) : Math.max(0, ...ings.map((x) => x.oneIn));
+  // スキル得意は、回数だけではおてつだいボーナスとスキルLvアップの良さが出ないので、3通りのうち一番珍しいもので見る
+  let roleOneIn = countOneIn;
+  let skillBy: SkillBy | null = null;
+  if (h.pool.skill) {
+    const { team, effect, plain } = h.pool.skill;
+    skillBy = 'count';
+    for (const [by, n] of [
+      ['team', helps ? oneIn(team, roleNow + TEAM_SHARE * plain) : 0],
+      ['effect', oneIn(effect, result.skillValue)],
+    ] as const) if (n > roleOneIn) { roleOneIn = n; skillBy = by; }
+  }
   const totalOneIn = specialty === 'skill' && !result.convertible ? null : oneIn(h.pool.totals, power);
 
   // 役割と総合のうち、これより良い子に会いにくいほうで決める（どちらかが飛び抜けていれば残す価値がある）。
   // 続行になる子でも、料理が足りているか総合が上位なら妥協に上げる
   const rarest = Math.max(roleOneIn, totalOneIn ?? 0);
-  const enough = (specialty === 'ing' && !!main?.passed) || topPct <= sel.topPct;
-  const grade: Grade = rarest > sel.stopBeyond ? 'stop' : rarest > sel.goWithin || enough ? 'settle' : 'go';
+  const enough = specialty === 'ing' && main?.passed ? 'dish' : topPct <= sel.topPct ? 'total' : null;
+  const stopAt = stopLine(result.pokemon, sel);
+  // スキル得意は「スキル確率M＋補正なし」が妥協に入るよう、回数だけは別の境目で見る。
+  // ほかの比べ方まで下げると、おてつだいボーナスやスキルLvアップしかない子も妥協になってしまう
+  const rare = rarest > sel.goWithin || (specialty === 'skill' && countOneIn > sel.goWithinSkill);
+  const grade: Grade = rarest > stopAt ? 'stop' : rare || enough ? 'settle' : 'go';
   return {
-    result, specialty, ings, main, roleGod, roleIdeal, roleNow, roleOneIn, totalOneIn, topPct, power, teamGain,
+    result, specialty, ings, main, roleGod, roleIdeal, roleNow, roleOneIn, skillBy, totalOneIn, topPct, power, teamGain,
     median: h.pool.totals[Math.floor(h.pool.totals.length / 2)], top10: h.pool.totals[Math.floor(h.pool.totals.length / 10)],
-    grade,
+    grade, stopAt, byEnough: grade === 'settle' && !rare ? enough : null,
     missingSubs: SUBSKILL_LEVELS.some((lv, i) => lv <= result.level && !e.subSkills[i]),
   };
 }
