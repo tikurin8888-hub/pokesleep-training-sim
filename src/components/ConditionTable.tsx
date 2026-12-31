@@ -11,14 +11,14 @@ interface Props {
   skillMax: boolean;
   /** 今の条件で、その個体のきのみが好物か */
   favNow: (e: IvEntry) => boolean;
-  /** 上に出している順位の順の id */
-  order: string[];
+  /** 個体の印（A・B…）。順位と違い、条件を変えても同じ子に付く */
+  marks: Map<string, string>;
 }
 
 interface Cell extends Condition { key: string; forms: IvEntry[] }
 
 /** 好物・スキルLv・Lvを変えたときに、いちばん良い子と判定がどう変わるか */
-export function ConditionTable({ data, group, lv, skillMax, favNow, order }: Props) {
+export function ConditionTable({ data, group, lv, skillMax, favNow, marks }: Props) {
   const { ivEntries, expect, select } = data;
   const maxes = useMemo(() => (group.candidates.some(skillLvMatters) ? [false, true] : [skillMax]), [group, skillMax]);
   const levels = conditionLevels(lv);
@@ -51,19 +51,19 @@ export function ConditionTable({ data, group, lv, skillMax, favNow, order }: Pro
   const all = [...results.values()];
   if (all.length === 0) return null;
 
-  const single = order.length < 2;
-  const rank = (id: string) => `${order.indexOf(id) + 1}位の子`;
+  const single = marks.size < 2;
+  const mark = (id: string) => marks.get(id) ?? '';
   const range = `Lv${levels[0]}〜${levels[levels.length - 1]}・好物かどうか${maxes.length > 1 ? '・スキルLv' : ''}`;
   if (sameBest(all)) {
     const { id, grade, close } = all[0];
-    return <p className="small-note cond-same">{range}を変えても、{single ? '' : close ? '上位の子はほぼ互角で、' : `いちばん良いのは${rank(id)}で、`}「{GRADE[grade].short}」のままです。</p>;
+    return <p className="small-note cond-same">{range}を変えても、{single ? '' : close ? '上位の子はほぼ互角で、' : `いちばん良いのは${mark(id)}で、`}「{GRADE[grade].short}」のままです。</p>;
   }
   const power = byPower(evs(cells[0]).map((x) => x.ev));
   const isFav = group.forms.length > 0 && favNow(group.forms[0]);
   const key = decidedBy(cells.flatMap((c) => { const best = results.get(c.key); return best ? [{ ...c, best }] : []; }));
   const summary = single || !key ? null
-    : key.by === 'skillMax' ? `たねでスキルLvを最大まで上げるなら${rank(key.yes)}、上げないなら${rank(key.no)}が良いです。`
-      : `きのみが好物の島なら${rank(key.yes)}、好物でない島なら${rank(key.no)}が良いです。`;
+    : key.by === 'skillMax' ? `たねでスキルLvを最大まで上げるなら${mark(key.yes)}、上げないなら${mark(key.no)}が良いです。`
+      : `きのみが好物の島なら${mark(key.yes)}、好物でない島なら${mark(key.no)}が良いです。`;
   return (
     <div className="cond">
       <h3>条件で変わります</h3>
@@ -79,7 +79,7 @@ export function ConditionTable({ data, group, lv, skillMax, favNow, order }: Pro
                 const b = results.get(`${x}|${fav}|${m}`);
                 return (
                   <td key={String(m)} className={x === lv && fav === isFav && m === skillMax ? 'now' : undefined}>
-                    {b && <>{!single && <b>{b.close ? '互角' : rank(b.id)}</b>} <span className={'g-' + b.grade}>{GRADE[b.grade].short}</span></>}
+                    {b && <>{!single && <b>{b.close ? '互角' : mark(b.id)}</b>} <span className={'g-' + b.grade}>{GRADE[b.grade].short}</span></>}
                   </td>
                 );
               })}
@@ -87,7 +87,7 @@ export function ConditionTable({ data, group, lv, skillMax, favNow, order }: Pro
           )))}
         </tbody>
       </table>
-      <p className="note">{single ? '' : '順位の番号は、下の一覧のものです。'}枠が今の条件です。</p>
+      <p className="note">枠が今の条件です。</p>
     </div>
   );
 }
