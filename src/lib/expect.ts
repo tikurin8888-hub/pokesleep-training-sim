@@ -50,6 +50,20 @@ export function favoriteBerries(s: ExpectSettings): PokemonType[] {
   return favoriteSelectable(s.fieldIndex) ? s.favoriteType : (getFavoriteBerries(s.fieldIndex) as PokemonType[]);
 }
 
+/**
+ * そのタイプのきのみが好物（fav）か、好物でない場合の前提。すでにそうなら s をそのまま返す。
+ * 好きなきのみを選べないフィールドは、選べるワカクサ本島に置き換える（フィールドボーナスは s のまま）。
+ */
+export function withFavorite(s: ExpectSettings, type: PokemonType, fav: boolean): ExpectSettings {
+  const now = favoriteBerries(s);
+  if (now.includes(type) === fav) return s;
+  const fill = (['normal', 'fire', 'water', 'grass'] as PokemonType[]).filter((t) => t !== type && !now.includes(t));
+  const others = [...now.filter((t) => t !== type), ...fill];
+  // EXは1つ目がメインきのみなので、動かさない
+  const favoriteType = fav ? [...others.slice(0, 2), type] : others.slice(0, 3);
+  return { ...s, fieldIndex: isExpert(s.fieldIndex) ? s.fieldIndex : 0, favoriteType };
+}
+
 export const INGREDIENT_TYPES: IngredientType[] = ['AAA', 'AAB', 'AAC', 'ABA', 'ABB', 'ABC'];
 
 /** 性格（補正なし→上昇/下降の順） */

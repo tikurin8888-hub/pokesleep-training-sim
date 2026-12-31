@@ -191,6 +191,8 @@ export interface SelectSettings {
   rankLv: number;
   /** 厳選で、全員のスキルLvを最大まで上げた姿で比べる */
   rankSkillMax?: boolean;
+  /** 厳選で、きのみを全員好物（true）か、全員好物でない（false）としてそろえる。なければ「設定」のフィールドのまま */
+  rankFav?: boolean;
 }
 
 export const defaultSelectSettings = (): SelectSettings => ({

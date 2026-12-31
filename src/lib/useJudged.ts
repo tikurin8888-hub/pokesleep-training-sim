@@ -15,16 +15,23 @@ export interface JudgeState {
 const SLICE = 30;
 const REDRAW = 300;
 
-/** 全個体の判定。覚えていないものだけを、画面を止めないよう少しずつ計算する */
-export function useJudged(entries: IvEntry[], s: ExpectSettings, sel: SelectSettings): Map<string, JudgeState> {
+/** 個体ごとに前提を変えるときは、s を関数で渡す（同じ前提なら同じオブジェクトを返すこと）。
+ *  全個体の判定。覚えていないものだけを、画面を止めないよう少しずつ計算する */
+export function useJudged(entries: IvEntry[], s: ExpectSettings | ((e: IvEntry) => ExpectSettings), sel: SelectSettings): Map<string, JudgeState> {
   const [version, redraw] = useReducer((n: number) => n + 1, 0);
   /** 個体ごとの、最後に出した判定 */
   const last = useRef(new Map<string, Judged>());
   /** 計算の途中で例外が出たもの */
   const broken = useRef(new Set<string>());
 
-  const settings = useMemo(() => settingsKey(s, sel), [s, sel]);
-  const keyed = useMemo(() => entries.map((entry) => ({ entry, key: judgeKey(entry, settings) })), [entries, settings]);
+  const keyed = useMemo(() => {
+    const settings = new Map<ExpectSettings, string>();
+    return entries.map((entry) => {
+      const own = typeof s === 'function' ? s(entry) : s;
+      if (!settings.has(own)) settings.set(own, settingsKey(own, sel));
+      return { entry, s: own, key: judgeKey(entry, settings.get(own)!) };
+    });
+  }, [entries, s, sel]);
 
   const states = useMemo(() => new Map(keyed.map(({ entry, key }): [string, JudgeState] => {
     const failed = !canJudge(entry) || broken.current.has(key);
@@ -37,11 +44,11 @@ export function useJudged(entries: IvEntry[], s: ExpectSettings, sel: SelectSett
   }, [states]);
 
   // 並べ替えや開閉では計算し直さないよう、中身（キー）が変わったときだけ動かす
-  const live = useRef({ keyed, s, sel });
-  live.current = { keyed, s, sel };
+  const live = useRef({ keyed, sel });
+  live.current = { keyed, sel };
   const work = keyed.map((x) => x.key).join('\n');
   useEffect(() => {
-    const { keyed: all, s: expect, sel: select } = live.current;
+    const { keyed: all, sel: select } = live.current;
     const queue = all.filter(({ entry, key }) => canJudge(entry) && !broken.current.has(key) && !judgedOf(key));
     if (queue.length === 0) return;
     // 開いている個体を先に
@@ -53,7 +60,7 @@ export function useJudged(entries: IvEntry[], s: ExpectSettings, sel: SelectSett
     const tick = () => {
       const until = performance.now() + SLICE;
       while (i < queue.length && performance.now() < until) {
-        const { entry, key } = queue[i];
+        const { entry, key, s: expect } = queue[i];
         try {
           gen ??= judgeSteps(entry, key, expect, select);
           if (!gen.next().done) continue;

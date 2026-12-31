@@ -1,17 +1,18 @@
 import { useMemo, useState } from 'react';
-import { newIvEntry, registerIv, type AppData, type Entry, type IvEntry, type SelectSettings } from '../model';
+import { newIvEntry, registerIv, type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
 import { evolutionTargets, getPokemon } from '../data/evolution';
-import { NATURE_LIST, computeIv, defaultSkillLevel, jaName, pokemonInfo } from '../lib/expect';
+import { NATURE_LIST, computeIv, defaultSkillLevel, favoriteBerries, jaName, pokemonInfo } from '../lib/expect';
 import { useJudged } from '../lib/useJudged';
 import type { Evaluation } from '../lib/select';
-import { RANK_LEVELS, compareEvals, finalForm, groupVerdict, pickGroups, rarestOf, skillLvMatters, type GroupVerdict, type PickGroup } from '../lib/rank';
+import { RANK_LEVELS, compareEvals, favExpect, finalForm, groupVerdict, pickGroups, rarestOf, skillLvMatters, type GroupVerdict, type PickGroup } from '../lib/rank';
 import { MAX_LEVEL } from '../lib/calc';
 import { sendIvToTraining, type ExpMode } from '../lib/compute';
 import { AddRow } from './AddRow';
+import { ConditionTable } from './ConditionTable';
 import { DetailPanel, revealTile } from './DetailPanel';
 import { Icon } from './Icon';
 import { IvSheet } from './IvSheet';
-import { GRADE, ROLE_JA, TileScore, fOneIn, fTop, godOf } from './Judge';
+import { FAV_LABEL, GRADE, ROLE_JA, TileScore, fOneIn, fTop, godOf } from './Judge';
 import { Moon } from './Moon';
 import { SubTags } from './SubTags';
 
@@ -35,8 +36,16 @@ interface RankRow { entry: IvEntry; owned: boolean; ev: Evaluation | null; faile
 
 /** 捕まえたポケモンを入れて、同じ系統どうしの順位を見ながら、登録するか見送るかを決める */
 export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpenPlan }: Props) {
-  const s = data.expect;
   const sel = data.select;
+  /** 「好物」「好物でない」にそろえたときの前提。タイプごとに1つだけ作る */
+  const expectOf = useMemo(() => {
+    const byType = new Map<string, ExpectSettings>();
+    return (e: IvEntry) => {
+      const type = pokemonInfo(e.evolveTo || e.pokemon)?.type ?? '';
+      if (!byType.has(type)) byType.set(type, favExpect(e, data.expect, sel.rankFav));
+      return byType.get(type)!;
+    };
+  }, [data.expect, sel.rankFav]);
   const lv = sel.rankLv;
   /** ゲームで未実装のLv。順位だけに使い、個体の目標Lvには入れない */
   const future = lv > MAX_LEVEL;
@@ -58,7 +67,7 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
   const skillMax = canSkillMax && !!sel.rankSkillMax;
   const groups = useMemo(() => pickGroups(data.ivEntries, lv, skillMax), [data.ivEntries, lv, skillMax]);
   const forms = useMemo(() => groups.flatMap((g) => g.forms), [groups]);
-  const judged = useJudged(forms, s, sel);
+  const judged = useJudged(forms, expectOf, sel);
   const ranked = useMemo(() => groups.map((g) => {
     const byId = new Map([...g.candidates, ...g.owned].map((e) => [e.id, e]));
     let waiting = 0;
@@ -77,9 +86,10 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
   const flat = ranked.flatMap((g) => g.rows.filter((r) => !r.owned).map((r) => r.entry));
   const selected = flat.find((e) => !e.collapsed) ?? null;
   const select = (id: string | null) => setIv((es) => es.map((e) => ({ ...e, collapsed: e.id !== id })));
-  const result = useMemo(() => (selected ? computeIv(selected, s) : null), [selected, s]);
+  const result = useMemo(() => (selected ? computeIv(selected, expectOf(selected)) : null), [selected, expectOf]);
+  const sheetData = useMemo(() => (selected ? { ...data, expect: expectOf(selected) } : data), [data, selected, expectOf]);
   const one = useMemo(() => (selected ? [selected] : []), [selected]);
-  const state = useJudged(one, s, sel).get(selected?.id ?? '');
+  const state = useJudged(one, expectOf, sel).get(selected?.id ?? '');
 
   // ---- 追加
   const make = (iv: IvEntry): IvEntry => ({ ...iv, candidate: true, evolveTo: finalForm(iv.pokemon), targetLv: Math.max(Math.min(lv, MAX_LEVEL), iv.currentLv) });
@@ -136,8 +146,14 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
                   </div>
                 </div>
               )}
+              <div className="rank-lv">
+                <span className="muted small-note">きのみ</span>
+                <div className="seg small">
+                  {([undefined, true, false] as const).map((x) => <button key={String(x)} type="button" className={sel.rankFav === x ? 'on' : ''} aria-pressed={sel.rankFav === x} onClick={() => setSel({ rankFav: x })}>{x === undefined ? '設定どおり' : FAV_LABEL[String(x) as 'true' | 'false']}</button>)}
+                </div>
+              </div>
               {ranked.map((g) => (
-                <GroupCard key={g.group.family} {...g} skillMax={skillMax} openId={selected?.id ?? null}
+                <GroupCard key={g.group.family} {...g} data={data} lv={lv} favNow={expectOf} skillMax={skillMax} openId={selected?.id ?? null}
                   onOpen={(e, el) => {
                     if (!e.candidate) onOpenBox(e.id);
                     else { select(e.id === selected?.id ? null : e.id); if (e.id !== selected?.id) revealTile(el); }
@@ -168,7 +184,7 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
           <IvSheet
             key={selected.id + (future ? ':future' : '')}
             initialLv={future ? lv : undefined}
-            data={data}
+            data={sheetData}
             result={result}
             judged={state?.judged}
             fresh={!!state?.fresh}
@@ -215,6 +231,9 @@ function verdictText(v: GroupVerdict, count: number): { title: string; body: str
 }
 
 interface GroupProps {
+  data: AppData; lv: number;
+  /** 今の条件での前提 */
+  favNow: (e: IvEntry) => ExpectSettings;
   group: PickGroup; rows: RankRow[]; waiting: number; verdict: GroupVerdict | null; skillMax: boolean; openId: string | null;
   onOpen: (e: IvEntry, el: HTMLElement) => void;
   onAdd: (key: string) => void;
@@ -226,7 +245,7 @@ interface GroupProps {
 }
 
 /** 同じ系統の順位と、採用か見送りかの目安 */
-function GroupCard({ group, rows, waiting, verdict, skillMax, openId, onOpen, onAdd, onRegister, onPass, onEvolve, onTakeBest, onPassAll }: GroupProps) {
+function GroupCard({ data, lv, favNow, group, rows, waiting, verdict, skillMax, openId, onOpen, onAdd, onRegister, onPass, onEvolve, onTakeBest, onPassAll }: GroupProps) {
   const { candidates } = group;
   const first = candidates[0];
   const aims = [...new Set(candidates.map((e) => e.evolveTo || e.pokemon))];
@@ -260,6 +279,9 @@ function GroupCard({ group, rows, waiting, verdict, skillMax, openId, onOpen, on
       )}
       <div className={'rank-verdict' + (verdict ? ` k-${verdict.kind} g-${verdict.best.ev.grade}` : '')} aria-live="polite">
         {text ? <><b>{text.title}</b><p>{text.body}</p></> : <p className="muted">{waiting > 0 ? '順位を計算中…' : '期待値データがまだないため、比べられません。'}</p>}
+        {verdict && <ConditionTable data={data} group={group} lv={lv} skillMax={skillMax}
+          favNow={(e) => { const type = pokemonInfo(e.evolveTo || e.pokemon)?.type; return !!type && favoriteBerries(favNow(e)).includes(type); }}
+          order={rows.flatMap((r) => (r.ev ? [r.entry.id] : []))} />}
         {skillMax && !candidates.some(skillLvMatters) && <p className="muted small-note">このスキルは、Lvを上げても判定と順位は変わりません。</p>}
         {missing && <p className="warn small-note">サブスキルが未入力の子は、低めに出ます。</p>}
         {unchecked && <p className="warn small-note">「要確認」の子は、読み取った内容を確かめてから決めてください。</p>}
