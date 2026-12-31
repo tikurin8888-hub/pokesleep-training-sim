@@ -473,6 +473,11 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .rank-verdict > b { font-size: 1.05rem; }
 .rank-verdict p { margin: 2px 0 0; }
 .rank-verdict .btn { margin-top: 8px; }
+.rank-now { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.rank-now li { display: flex; align-items: baseline; gap: 8px; line-height: 1.4; }
+.rank-now-who { flex: 1; min-width: 0; }
+.rank-mark { display: inline-block; min-width: 1.6em; margin-right: 6px; padding: 0 5px; border-radius: 6px; background: var(--brand); color: var(--on-brand); font-family: var(--num-font); font-size: .85em; line-height: 1.6; text-align: center; }
+.rank-now .rank-mark { margin-right: 0; }
 .rank-verdict.k-take.g-stop { border-color: var(--ok); }
 .rank-verdict.k-take.g-stop > b { color: var(--ok); }
 .rank-verdict.k-take.g-settle { border-color: var(--mini); }

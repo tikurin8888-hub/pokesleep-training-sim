@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { newIvEntry, registerIv, type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
 import { evolutionTargets, getPokemon } from '../data/evolution';
+import { NATURE_JA, SUBSKILL_SHORT } from '../data/expectLabels';
 import { NATURE_LIST, computeIv, defaultSkillLevel, favoriteBerries, jaName, pokemonInfo } from '../lib/expect';
 import { useJudged } from '../lib/useJudged';
 import type { Evaluation } from '../lib/select';
-import { RANK_LEVELS, compareEvals, favExpect, finalForm, groupVerdict, pickGroups, rarestOf, skillLvMatters, type GroupVerdict, type PickGroup } from '../lib/rank';
+import { RANK_LEVELS, compareEvals, favExpect, finalForm, groupVerdict, marksOf, pickGroups, rarestOf, skillLvMatters, type GroupVerdict, type PickGroup } from '../lib/rank';
 import { MAX_LEVEL } from '../lib/calc';
 import { sendIvToTraining, type ExpMode } from '../lib/compute';
 import { AddRow } from './AddRow';
@@ -212,19 +213,19 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
   );
 }
 
-function verdictText(v: GroupVerdict, count: number): { title: string; body: string } {
-  const n = `${v.rank + 1}位`;
+function verdictText(v: GroupVerdict, count: number, name: (rank: number) => string): { title: string; body: string } {
+  const n = name(v.rank);
   const chance = rarestOf(v.best.ev);
   const odds = Number.isFinite(chance) ? `1割以上良い子は${fOneIn(chance)}です。` : '1割以上良い子は、ほぼいません。';
-  const who = count > 1 ? `いちばん良い${n}の子でも、` : 'この子より';
+  const who = count > 1 ? `いちばん良い${n}でも、` : 'この子より';
   if (v.kind === 'pass') {
     return { title: count > 1 ? '全部見送ってよい' : '見送ってよい', body: `${who}${odds}もっと良い子を待つほうが得です。` };
   }
-  if (v.kind === 'owned') return { title: '見送ってよい', body: `ボックスに、もっと良い子がいます。2匹目として育てるなら${n}の子です。` };
+  if (v.kind === 'owned') return { title: '見送ってよい', body: `ボックスに、もっと良い子がいます。2匹目として育てるなら${n}です。` };
   const than = v.beatsOwned ? 'ボックスの子より上です。' : '';
-  const close = v.closeRank !== null ? `${v.closeRank + 1}位の子とはほぼ互角なので、好みで選んで大丈夫です。` : '';
+  const close = v.closeRank !== null ? `${name(v.closeRank)}とはほぼ互角なので、好みで選んで大丈夫です。` : '';
   const role = ROLE_JA[v.best.ev.specialty];
-  const other = v.otherRank !== null && !close ? `決め手は${v.by === 'total' ? '総合力' : role}です。${v.by === 'total' ? role : '総合力'}で選ぶなら${v.otherRank + 1}位の子です。` : '';
+  const other = v.otherRank !== null && !close ? `決め手は${v.by === 'total' ? '総合力' : role}です。${v.by === 'total' ? role : '総合力'}で選ぶなら${name(v.otherRank)}です。` : '';
   return v.best.ev.grade === 'stop'
     ? { title: `${n}を登録（厳選は終了）`, body: `${than}この子より${odds}${close}${other}` }
     : { title: `${n}を登録（妥協）`, body: `${than}当面はこの子で十分です。この子より${odds}${close}${other}` };
@@ -244,6 +245,9 @@ interface GroupProps {
   onPassAll: () => void;
 }
 
+/** 判定の枠に出す、今の順位の数 */
+const NOW_ROWS = 4;
+
 /** 同じ系統の順位と、採用か見送りかの目安 */
 function GroupCard({ data, lv, favNow, group, rows, waiting, verdict, skillMax, openId, onOpen, onAdd, onRegister, onPass, onEvolve, onTakeBest, onPassAll }: GroupProps) {
   const { candidates } = group;
@@ -251,7 +255,10 @@ function GroupCard({ data, lv, favNow, group, rows, waiting, verdict, skillMax, 
   const aims = [...new Set(candidates.map((e) => e.evolveTo || e.pokemon))];
   const base = getPokemon(first.pokemon);
   const finals = base ? evolutionTargets(base).map((t) => t.target).filter((t) => t.evoLeft === 0 && pokemonInfo(t.key)) : [];
-  const text = verdict && verdictText(verdict, candidates.length);
+  const marks = useMemo(() => marksOf(group, data.ivEntries), [group, data.ivEntries]);
+  /** 比べる相手がいるときは、順位が入れ替わっても変わらない印（A・B…）で呼ぶ */
+  const many = rows.length > 1;
+  const text = verdict && verdictText(verdict, candidates.length, (rank) => (many ? marks.get(rows[rank].entry.id)! : 'この子'));
   // 役割・総合がいちばん高い子に印を付ける（比べる相手がいるときだけ）
   const evs = rows.flatMap((r) => (r.ev ? [r.ev] : []));
   const sameRole = new Set(evs.map((ev) => (ev.specialty === 'ing' ? ev.main?.name : ev.specialty))).size === 1;
@@ -279,14 +286,27 @@ function GroupCard({ data, lv, favNow, group, rows, waiting, verdict, skillMax, 
       )}
       <div className={'rank-verdict' + (verdict ? ` k-${verdict.kind} g-${verdict.best.ev.grade}` : '')} aria-live="polite">
         {text ? <><b>{text.title}</b><p>{text.body}</p></> : <p className="muted">{waiting > 0 ? '順位を計算中…' : '期待値データがまだないため、比べられません。'}</p>}
+        {many && evs.length > 0 && (
+          <ol className="rank-now" aria-label="今の順位">
+            {rows.slice(0, NOW_ROWS).map(({ entry: e, owned, ev }, i) => (
+              <li key={e.id}>
+                <span className="nowrap">{ev ? `${i + 1}位` : '—'}</span>
+                <b className="rank-mark">{marks.get(e.id)}</b>
+                <span className="rank-now-who"><b>{NATURE_JA[e.nature] ?? e.nature}</b>{owned && <small>（ボックス）</small>} <small className="muted">{e.subSkills.flatMap((x) => (x ? [SUBSKILL_SHORT[x] ?? x] : [])).join('・') || 'サブスキル未入力'}</small></span>
+                {ev && <b className={'nowrap g-' + ev.grade}>{GRADE[ev.grade].short}</b>}
+              </li>
+            ))}
+            {rows.length > NOW_ROWS && <li className="muted">ほか{rows.length - NOW_ROWS}匹は下の一覧</li>}
+          </ol>
+        )}
         {verdict && <ConditionTable data={data} group={group} lv={lv} skillMax={skillMax}
           favNow={(e) => { const type = pokemonInfo(e.evolveTo || e.pokemon)?.type; return !!type && favoriteBerries(favNow(e)).includes(type); }}
-          order={rows.flatMap((r) => (r.ev ? [r.entry.id] : []))} />}
+          marks={marks} />}
         {skillMax && !candidates.some(skillLvMatters) && <p className="muted small-note">このスキルは、Lvを上げても判定と順位は変わりません。</p>}
         {missing && <p className="warn small-note">サブスキルが未入力の子は、低めに出ます。</p>}
         {unchecked && <p className="warn small-note">「要確認」の子は、読み取った内容を確かめてから決めてください。</p>}
         {verdict?.kind === 'take' && candidates.length > 1 && (
-          <button type="button" className="btn" onClick={() => onTakeBest(verdict.best.id)}>{verdict.rank + 1}位を登録して、ほかは見送る</button>
+          <button type="button" className="btn" onClick={() => onTakeBest(verdict.best.id)}>{marks.get(verdict.best.id)}を登録して、ほかは見送る</button>
         )}
         {verdict && verdict.kind !== 'take' && candidates.length > 1 && (
           <button type="button" className="btn" onClick={onPassAll}>{candidates.length}匹とも見送る</button>
@@ -299,7 +319,7 @@ function GroupCard({ data, lv, favNow, group, rows, waiting, verdict, skillMax, 
               <span className="rank-no">{ev ? <><b>{i + 1}</b>位</> : '—'}</span>
               <Moon type={pokemonInfo(e.evolveTo || e.pokemon)?.type} ratio={ev ? godOf(ev) / 100 : 0} size={40} badge={ev ? GRADE[ev.grade].mark : null} badgeClass={ev ? 'g-' + ev.grade : ''} />
               <span className="rank-who">
-                <span><b>{jaName(e.pokemon)}</b> <small className="muted">Lv{e.currentLv}{e.memo ? `・${e.memo}` : ''}</small>{owned && <small className="rank-owned">ボックス</small>}{e.check && <small className="warn"> 要確認</small>}</span>
+                <span>{many && <b className="rank-mark">{marks.get(e.id)}</b>}<b>{jaName(e.pokemon)}</b> <small className="muted">Lv{e.currentLv}{e.memo ? `・${e.memo}` : ''}</small>{owned && <small className="rank-owned">ボックス</small>}{e.check && <small className="warn"> 要確認</small>}</span>
                 <small className="muted">{NATURE_LABEL[e.nature] ?? e.nature}</small>
               </span>
               {ev ? (

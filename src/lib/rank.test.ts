@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { boxOf, defaultExpectSettings, defaultSelectSettings, newIvEntry, registerIv, type IvEntry } from '../model';
-import { RANK_LEVELS, bestAt, compareEvals, conditionLevels, decidedBy, favExpect, sameBest, compareForm, finalForm, groupVerdict, lookalikes, pickGroups, skillLvMatters, type Ranked } from './rank';
+import { RANK_LEVELS, bestAt, compareEvals, conditionLevels, decidedBy, favExpect, sameBest, compareForm, finalForm, groupVerdict, lookalikes, marksOf, pickGroups, skillLvMatters, type Ranked } from './rank';
 import { computeIv, favoriteBerries, withFavorite } from './expect';
 import { evaluate, heavySteps } from './select';
 
@@ -33,6 +33,12 @@ describe('厳選のグループ分け', () => {
     expect(gs.map((g) => g.candidates.map((e) => e.id))).toEqual([[a.id, b.id], [c.id]]);
     expect(gs.map((g) => g.owned.map((e) => e.id))).toEqual([[owned.id], []]);
     expect(pickGroups([owned, other], 60)).toEqual([]);
+  });
+  test('個体の印は登録順で、あとから追加しても前の子の印は変わらない', () => {
+    const owned = newIvEntry('Venusaur'), a = mk(GOOD), other = newIvEntry('Pikachu'), b = mk(BAD);
+    const marks = (ivs: IvEntry[], lv: number) => { const m = marksOf(pickGroups(ivs, lv)[0], ivs); return [owned, a, b].map((e) => m.get(e.id)); };
+    expect(marks([owned, a, other], 60)).toEqual(['A', 'B', undefined]);
+    expect(marks([owned, a, other, b], 30)).toEqual(['A', 'B', 'C']);
   });
   test('ボックスの子は、厳選中の子と同じ進化先で比べる', () => {
     const cand = newIvEntry('Eevee', { candidate: true, evolveTo: 'Sylveon' });

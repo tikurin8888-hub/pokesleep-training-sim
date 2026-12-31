@@ -89,6 +89,12 @@ export const skillLvMatters = (e: IvEntry): boolean => {
   return !!p && (isSkillConvertible(p.skill) || (p.specialty === 'Skills' && e.subSkills.some((s) => !!s && new SubSkill(s as SubSkillType).skillLevelUp > 0)));
 };
 
+/** 個体の印（A・B・C…）。登録順なので、条件を変えて順位が入れ替わっても同じ子に付く。27匹目からは番号 */
+export function marksOf(g: PickGroup, ivs: IvEntry[]): Map<string, string> {
+  const ids = new Set(g.forms.map((f) => f.id));
+  return new Map(ivs.filter((e) => ids.has(e.id)).map((e, i) => [e.id, i < 26 ? String.fromCharCode(65 + i) : String(i + 1)]));
+}
+
 /** 役割と総合のうち、1割以上良い子に会いにくいほう（何匹に1匹か） */
 export const rarestOf = (ev: Evaluation) => Math.max(ev.roleOneIn, ev.totalOneIn ?? 0);
 const godOf = (ev: Evaluation) => (ev.specialty === 'ing' ? ev.main?.god ?? 0 : ev.roleGod ?? 0);
