@@ -87,6 +87,9 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan, o
     return s.sortBy === 'none' ? shown : shown.sort((a, b) => sortValue(b, s) - sortValue(a, s));
   }, [results, s]);
 
+  // 比較に表示するボタンは、探しやすいようにボックスの「Lv順」と同じ並び
+  const chips = useMemo(() => [...results].sort((a, b) => byLevel(a.entry, b.entry)), [results]);
+
   const tableRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const saveImage = async () => {
@@ -179,7 +182,7 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan, o
               <div className="vis-row">
                 <span className="num-label">比較に表示（タップで切替）</span>
                 <div className="vis-chips">
-                  {results.map((r) => (
+                  {chips.map((r) => (
                     <button key={r.entry.id} type="button" className={'chip vis' + (r.entry.hidden ? '' : ' on')}
                       onClick={() => patch(r.entry.id, { hidden: !r.entry.hidden })}>
                       {r.type && <span className="type-dot" style={{ background: TYPE_COLOR[r.type] }} />}
