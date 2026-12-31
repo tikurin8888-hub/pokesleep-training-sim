@@ -376,6 +376,38 @@ export const gradeRank = (g: Grade) => GRADE_ORDER.indexOf(g);
 
 const ratio = (v: number, ideal: Ideal) => (ideal.value > 0 ? Math.min(100, (v / ideal.value) * 100) : 0);
 
+/**
+ * 役割と総合のうち、これより良い子に会いにくいほうで決める（どちらかが飛び抜けていれば残す価値がある）。
+ * 続行になる子でも、料理が足りているか総合が上位なら妥協に上げる
+ */
+function gradeOf(
+  x: Pick<Evaluation, 'specialty' | 'main' | 'roleOneIn' | 'totalOneIn' | 'topPct' | 'stopAt'>, sel: SelectSettings, rareCount = false,
+): Pick<Evaluation, 'grade' | 'byEnough'> {
+  const rarest = Math.max(x.roleOneIn, x.totalOneIn ?? 0);
+  const enough = x.specialty === 'ing' && x.main?.passed ? 'dish' : x.topPct <= sel.topPct ? 'total' : null;
+  const rare = rarest > sel.goWithin || rareCount;
+  const grade: Grade = rarest > x.stopAt ? 'stop' : rare || enough ? 'settle' : 'go';
+  return { grade, byEnough: grade === 'settle' && !rare ? enough : null };
+}
+
+/** 食材の数がこの割合以内の差なら、同じくらい集めるとみなす */
+const NEAR = 0.9;
+
+/** 食材得意が何の要員か: いちばん多く集める食材。同じくらいなら、神個体に近いほう。食材得意でなければ null */
+export function carrierOf(ev: Evaluation): IngScore | null {
+  if (ev.specialty !== 'ing' || ev.ings.length === 0) return null;
+  const most = Math.max(...ev.ings.map((x) => x.count));
+  return ev.ings.filter((x) => x.count >= most * NEAR).reduce((a, b) => (b.god > a.god ? b : a));
+}
+
+/** その食材の要員として見直した判定。その食材の数だけで決め、ほかの食材の多さと総合力は数えない。その食材を集めないなら null */
+export function asCarrier(ev: Evaluation, ing: string, sel: SelectSettings): Evaluation | null {
+  const main = ev.specialty === 'ing' ? ev.ings.find((x) => x.name === ing) : undefined;
+  if (!main) return null;
+  const as = { ...ev, main, roleOneIn: main.oneIn, totalOneIn: null };
+  return { ...as, ...gradeOf({ ...as, topPct: Infinity }, sel) };
+}
+
 /** 重い計算の結果に、料理・合格ラインの設定を当てはめて判定する */
 export function evaluate(e: IvEntry, h: HeavyResult, sel: SelectSettings): Evaluation {
   const { result, specialty } = h;
@@ -420,19 +452,15 @@ export function evaluate(e: IvEntry, h: HeavyResult, sel: SelectSettings): Evalu
     ] as const) if (n > roleOneIn) { roleOneIn = n; skillBy = by; }
   }
 
-  // 役割と総合のうち、これより良い子に会いにくいほうで決める（どちらかが飛び抜けていれば残す価値がある）。
-  // 続行になる子でも、料理が足りているか総合が上位なら妥協に上げる
-  const rarest = Math.max(roleOneIn, totalOneIn ?? 0);
-  const enough = specialty === 'ing' && main?.passed ? 'dish' : topPct <= sel.topPct ? 'total' : null;
   const stopAt = stopLine(result.pokemon, sel);
   // スキル得意は「スキル確率M＋補正なし」が妥協に入るよう、回数（エナジーチャージ持ちはスキルLv最大の総エナジー）だけは別の境目で見る。
   // ほかの比べ方まで下げると、おてつだいボーナスやスキルLvアップしかない子も妥協になってしまう
-  const rare = rarest > sel.goWithin || ((specialty === 'skill' || specialty === 'energy') && countOneIn > sel.goWithinSkill);
-  const grade: Grade = rarest > stopAt ? 'stop' : rare || enough ? 'settle' : 'go';
+  const rareCount = (specialty === 'skill' || specialty === 'energy') && countOneIn > sel.goWithinSkill;
+  const { grade, byEnough } = gradeOf({ specialty, main, roleOneIn, totalOneIn, topPct, stopAt }, sel, rareCount);
   return {
     result, specialty, ings, main, roleGod, roleIdeal, roleNow, roleOneIn, skillBy, totalOneIn, topPct, power, teamGain,
     median: h.pool.totals[Math.floor(h.pool.totals.length / 2)], top10: h.pool.totals[Math.floor(h.pool.totals.length / 10)],
-    grade, stopAt, byEnough: grade === 'settle' && !rare ? enough : null,
+    grade, stopAt, byEnough,
     missingSubs: SUBSKILL_LEVELS.some((lv, i) => lv <= result.level && !e.subSkills[i]),
   };
 }

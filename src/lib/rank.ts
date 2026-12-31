@@ -1,10 +1,10 @@
 // 厳選中の個体を、同じ系統どうしで比べて順位を付ける
-import type { AppData, ExpectSettings, IvEntry } from '../model';
+import type { AppData, ExpectSettings, IvEntry, SelectSettings } from '../model';
 import { defaultEvolutionTarget, evolutionTargets, getPokemon } from '../data/evolution';
 import SubSkill, { type SubSkillType } from '../vendor/nitoyon/util/SubSkill';
 import { candyFamily } from './compute';
 import { SUBSKILL_LEVELS, defaultSkillLevel, isSkillConvertible, maxSkillLevel, pokemonInfo, withFavorite } from './expect';
-import { gradeRank, type Evaluation, type Grade } from './select';
+import { asCarrier, carrierOf, gradeRank, type Evaluation, type Grade } from './select';
 
 /** 厳選で比べるLvの選択肢。MAX_LEVEL より上（80）は予測 */
 export const RANK_LEVELS = [30, 50, 60, 70, 80];
@@ -105,6 +105,31 @@ export function compareEvals(a: Evaluation, b: Evaluation): number {
   return gradeRank(a.grade) - gradeRank(b.grade) || (ra === rb ? 0 : rb - ra) || a.topPct - b.topPct || godOf(b) - godOf(a);
 }
 
+/** 同じ食材の要員どうしの良い順。判定 → その食材の数 → ほかは同じ */
+export const compareCarriers = (a: Evaluation, b: Evaluation): number =>
+  gradeRank(a.grade) - gradeRank(b.grade) || (b.main?.count ?? 0) - (a.main?.count ?? 0) || compareEvals(a, b);
+
+/** 同じ食材の要員。list の ev は、その食材の要員として見直した判定 */
+export interface CarrierGroup<T> { ing: string; label: string; icon: string; list: T[] }
+
+/**
+ * 食材得意を、いちばん多く集める食材ごとに分ける（食材の並びは list に出てくる順）。
+ * 食材得意でない個体がいるか、全員が同じ食材の要員なら null（1つの順位で比べる）
+ */
+export function carrierGroups<T extends { ev: Evaluation | null }>(list: T[], sel: SelectSettings): CarrierGroup<T>[] | null {
+  const groups = new Map<string, CarrierGroup<T>>();
+  for (const x of list) {
+    const c = x.ev && carrierOf(x.ev);
+    if (!c) return null;
+    const g = groups.get(c.name) ?? { ing: c.name, label: c.label, icon: c.icon, list: [] };
+    g.list.push({ ...x, ev: asCarrier(x.ev!, c.name, sel) });
+    groups.set(c.name, g);
+  }
+  if (groups.size < 2) return null;
+  for (const g of groups.values()) g.list.sort((a, b) => compareCarriers(a.ev!, b.ev!));
+  return [...groups.values()];
+}
+
 /** 役割の数。食材得意は代表の食材が同じときだけ比べられる */
 const roleOf = (ev: Evaluation) => (ev.specialty === 'ing' ? { key: ev.main?.name ?? '', value: ev.main?.count ?? 0 } : { key: ev.specialty as string, value: ev.roleNow });
 
@@ -176,10 +201,11 @@ export interface ConditionBest { id: string; grade: Grade; close: boolean }
 /** エナジーチャージ持ちどうしは、その条件での総エナジーで比べる（判定の役割は、いつもスキルLv最大で見るため） */
 export const byPower = (evs: Evaluation[]) => evs.every((ev) => ev.specialty === 'energy');
 
-export function bestAt(list: { id: string; ev: Evaluation }[]): ConditionBest | null {
+/** order は、力の順で比べないときの並べ方 */
+export function bestAt(list: { id: string; ev: Evaluation }[], order = compareEvals): ConditionBest | null {
   if (list.length === 0) return null;
   const power = byPower(list.map((x) => x.ev));
-  const [a, b] = [...list].sort((x, y) => (power ? y.ev.power - x.ev.power : compareEvals(x.ev, y.ev)));
+  const [a, b] = [...list].sort((x, y) => (power ? y.ev.power - x.ev.power : order(x.ev, y.ev)));
   return { id: a.id, grade: a.ev.grade, close: !!b && (power ? a.ev.power - b.ev.power <= a.ev.power * CLOSE : isClose(a.ev, b.ev)) };
 }
 
