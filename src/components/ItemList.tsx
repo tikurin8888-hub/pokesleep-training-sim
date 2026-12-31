@@ -91,7 +91,7 @@ export function ItemList({ items, item, onItem, boxCount, waiting, currentId, on
           ? items.seeds.map(seedRow)
           : items.mints.map(({ entry: e, specialty, advice }, i) => row(e, i, <small className="muted">{NATURE_LABEL[e.nature] ?? e.nature}</small>, advice.verdict, advice.forCandy ? 'アメ節約' : MINT_LABEL[advice.verdict], (
             <>
-              <p>{mintText(advice, ROLE_JA[specialty])}</p>
+              <p>{mintText(advice, specialty)}</p>
               <ul className="item-changes"><Row label="ミントを使うと" c={advice} role={ROLE_JA[specialty]} saved={advice.saved} /></ul>
             </>
           )))}

@@ -151,7 +151,7 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
                   onPassAll={() => decide([], g.group.candidates.map((e) => e.id), `${g.group.candidates.length}匹を見送りました`)}
                 />
               ))}
-              <p className="note rank-note">全員をLv{lv}{future ? '（ゲームで未実装のため予測）' : ''}・進化後にそろえ、素質だけで比べています（{skillMax ? 'スキルLvは全員たねで最大まで上げた場合。リボンは除く' : 'リボンと、たねで上げたスキルLvは除く'}）。順位は、役割と総合力のうち、もっと良い子に会いにくいほうで決めます。</p>
+              <p className="note rank-note">全員をLv{lv}{future ? '（ゲームで未実装のため予測）' : ''}・進化後にそろえ、素質だけで比べています（{skillMax ? 'スキルLvは全員たねで最大まで上げた場合。リボンは除く' : 'リボンと、たねで上げたスキルLvは除く'}）。順位は、役割と総合力のうち、もっと良い子に会いにくいほうで決めます。エナジーチャージ持ちのスキル得意の役割は、いつもスキルLv最大で比べます。</p>
             </>
           ) : (
             <ol className="steps muted">

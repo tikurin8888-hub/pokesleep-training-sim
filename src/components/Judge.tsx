@@ -17,9 +17,11 @@ export const GRADE: Record<Grade, { mark: string; short: string; title: string; 
   settle: { mark: '妥', short: '妥協', title: '妥協してもよい', hint: '今はこの子で。良い子が来たら交代' },
   go: { mark: '続', short: '続行', title: '厳選を続行', hint: 'もっと良い子を探す' },
 };
-export const ROLE_JA = { ing: '食材', berry: 'きのみ', skill: 'スキル', burst: 'きのみ＋スキル' } as const;
+export const ROLE_JA = { ing: '食材', berry: 'きのみ', skill: 'スキル', burst: 'きのみ＋スキル', energy: 'スキル最大の総合' } as const;
+/** 「〜として」「〜に合う」の前に付ける言い方 */
+export const ROLE_AS = { ing: '食材役', berry: 'きのみ役', skill: 'スキル役', burst: 'きのみ＋スキル役', energy: 'スキルLv最大の戦力' } as const;
 /** 役割で比べる値の名前 */
-const ROLE_VALUE = { ing: '食材の数', berry: 'きのみのエナジー', skill: 'スキル回数', burst: 'きのみ＋スキルのエナジー' } as const;
+const ROLE_VALUE = { ing: '食材の数', berry: 'きのみのエナジー', skill: 'スキル回数', burst: 'きのみ＋スキルのエナジー', energy: 'スキルLv最大での総エナジー' } as const;
 /** スキル得意が、回数以外の比べ方で珍しいときの名前 */
 const SKILL_BY = { count: ROLE_VALUE.skill, team: 'おてつだいボーナスの分を足したスキル回数', effect: 'スキルの効果量（回数×スキルLv）' } as const;
 /** 「約75匹に1匹」。細かい数字は誤差なので丸める */
@@ -35,10 +37,10 @@ const lineText = (l: PassLine) => (l.unit === 'pct' ? `${l.value}%（${f1(lineMe
 /** 役割での神個体比（食材得意は主な食材、ほかは得意分野） */
 export const godOf = (ev: Evaluation) => (ev.main && ev.specialty === 'ing' ? ev.main.god : ev.roleGod ?? 0);
 
-/** 判定の短い数字（食材得意は食数、スキル得意は1日の回数、きのみ得意ときのみバースト持ちは神個体比） */
+/** 判定の短い数字（食材得意は食数、スキル得意は1日の回数、きのみ得意・きのみバースト持ち・エナジーチャージ持ちは神個体比） */
 export const scoreText = (ev: Evaluation) => (ev.main && ev.specialty === 'ing' ? `${fMeals(ev.main.meals)}食分`
   : ev.specialty === 'skill' ? `スキル${f1(ev.roleNow)}回`
-    : `${ev.specialty === 'burst' ? '神個体' : ROLE_JA[ev.specialty]}${fPct(godOf(ev))}`); // burst の役割名は長くて枠に入らない
+    : `${ev.specialty === 'burst' || ev.specialty === 'energy' ? '神個体' : ROLE_JA[ev.specialty]}${fPct(godOf(ev))}`); // burst・energy の役割名は長くて枠に入らない
 
 /** タイルに出す数字。食材得意は食材のアイコンも付ける */
 export function TileScore({ ev }: { ev: Evaluation }) {
@@ -128,7 +130,7 @@ export function JudgeDetail({ ev, skillUp, busy, sel, setSel, items }: { ev: Eva
       {ev.specialty === 'ing' && ings}
       {ev.roleIdeal && (
         <>
-          <h3>{ROLE_JA[ev.specialty]}役として</h3>
+          <h3>{ROLE_AS[ev.specialty]}として</h3>
           <dl className="pick-dl">
             <div><dt>{ROLE_VALUE[ev.specialty]}</dt><dd>{roleText(ev.roleNow)}</dd></div>
             <div><dt>神個体</dt><dd>{roleText(ev.roleIdeal.value)}</dd></div>
@@ -238,7 +240,7 @@ export function JudgeSettings({ sel, setSel, used, expect }: { sel: SelectSettin
         <NumberInput label="1割以上良い子が、この匹数に1匹までなら「続行」" value={sel.goWithin} min={2} max={sel.stopBeyond} step={5} onChange={(v) => setSel({ goWithin: v ?? 30 })} />
         <NumberInput label="1割以上良い子が、この匹数に1匹より珍しければ「終了」" value={sel.stopBeyond} min={sel.goWithin} max={1000} step={10} onChange={(v) => setSel({ stopBeyond: v ?? 150 })} />
         <p className="note">その間は「妥協」です。役割（食材・きのみ・スキル）と総合力のうち、良い子に会いにくいほうで決めます。</p>
-        <NumberInput label="スキル得意：スキル回数が1割以上多い子が、この匹数に1匹までなら「続行」" value={sel.goWithinSkill} min={2} max={sel.goWithin} onChange={(v) => setSel({ goWithinSkill: v ?? 10 })} />
+        <NumberInput label="スキル得意：スキル回数（エナジーチャージ持ちはスキルLv最大の総エナジー）が1割以上多い子が、この匹数に1匹までなら「続行」" value={sel.goWithinSkill} min={2} max={sel.goWithin} onChange={(v) => setSel({ goWithinSkill: v ?? 10 })} />
         <NumberInput label="仲間にしにくいポケモン（FP16以上）の「終了」の匹数" value={sel.stopFp16} min={2} max={1000} step={10} onChange={(v) => setSel({ stopFp16: v ?? 100 })} />
         <NumberInput label="伝説など（FP30）の「終了」の匹数" value={sel.stopFp30} min={2} max={1000} step={10} onChange={(v) => setSel({ stopFp30: v ?? 40 })} />
         <p className="note">FPは、仲間にするのに必要なフレンドポイントです。進化前の姿で見ます。共通の「終了」の匹数のほうが小さければ、そちらを使います。</p>
@@ -258,10 +260,11 @@ export function JudgeSettings({ sel, setSel, used, expect }: { sel: SelectSettin
           総合力だけは、料理換算の設定がOFFでも食材を料理に使う前提で計算します（レシピLv{expect.recipeLevel}・ボーナス{expect.recipeBonus}%・使用率{expect.recipeUsage}%）。
         </p>
         <p className="note">
-          おてつだいボーナスを持つ子は、仲間4匹が速くなる分も総合力に足します（比べる相手も同じ）。仲間は、同じLvの進化しきったポケモン全員の平均4匹分とします。神個体比には足しません。スキル得意は、スキル回数にも「補正なしの子の26%」を足して比べます（5%×仲間4匹×仲間の平均1.3倍）。実際の仲間で比べるときは、ボックスの「入れ替え」を使ってください。
+          おてつだいボーナスを持つ子は、仲間4匹が速くなる分も総合力に足します（比べる相手も同じ）。仲間は、同じLvの進化しきったポケモン全員の平均4匹分とします。神個体比には足しません。エナジーチャージ・きのみバースト以外のスキル得意は、スキル回数にも「補正なしの子の26%」を足して比べます（5%×仲間4匹×仲間の平均1.3倍）。実際の仲間で比べるときは、ボックスの「入れ替え」を使ってください。
         </p>
         <p className="note">
           きのみバースト持ちのスキル得意は、スキル回数でなく、きのみとスキルのエナジーの合計を役割として見ます（きのみの数Sも評価に入ります）。
+          エナジーチャージ持ちのスキル得意（オンバーン・エーフィなど）は、たねでスキルLvを最大まで上げたときの、1日の総エナジー（きのみ＋食材＋スキル）を役割として見ます。総合力のほうは、今のスキルLvで見ます。
           それ以外のスキル得意は、スキル回数・おてつだいボーナスの分を足した回数・効果量（回数×スキルLv）のうち、良い子に一番会いにくいもので見ます。
           神個体は、同じポケモン・同じLvで、その役割の数が一番多くなる性格・サブスキル・食材構成の個体です。
           総合力の順位と「何匹に1匹」は、性格・サブスキル・食材構成をランダムに決めた同じポケモン2,000匹との比較なので、1%ほどの誤差があります。「何匹に1匹」も同じ2,000匹から数えるため、珍しいほど誤差が大きくなります。サブスキルの出やすさは攻略・検証Wikiの検証値（1種類あたり 金2.3%・青5.7%・白12.5%）です。リボンと、スキルの種などで上げたスキルLvは、比べる相手にも同じだけ反映します。
