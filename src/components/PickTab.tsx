@@ -4,8 +4,8 @@ import { evolutionTargets, getPokemon } from '../data/evolution';
 import { NATURE_JA, SUBSKILL_SHORT } from '../data/expectLabels';
 import { NATURE_LIST, computeIv, defaultSkillLevel, favoriteBerries, jaName, pokemonInfo } from '../lib/expect';
 import { useJudged } from '../lib/useJudged';
-import { gradeRank, type Evaluation } from '../lib/select';
-import { RANK_LEVELS, carrierGroups, compareEvals, favExpect, finalForm, groupVerdict, marksOf, pickGroups, rarestOf, skillLvMatters, type GroupVerdict, type PickGroup } from '../lib/rank';
+import { carrierOf, gradeRank, type Evaluation } from '../lib/select';
+import { RANK_LEVELS, boxGathers, carrierGroups, compareEvals, favExpect, finalForm, groupVerdict, marksOf, pickGroups, rarestOf, rivalsOf, skillLvMatters, type Gathers, type GroupVerdict, type PickGroup } from '../lib/rank';
 import { MAX_LEVEL } from '../lib/calc';
 import { sendIvToTraining, type ExpMode } from '../lib/compute';
 import { AddRow } from './AddRow';
@@ -13,7 +13,7 @@ import { ConditionTable } from './ConditionTable';
 import { DetailPanel, revealTile } from './DetailPanel';
 import { Icon } from './Icon';
 import { IvSheet } from './IvSheet';
-import { IngIcon } from './IvCard';
+import { IngIcon, f0 } from './IvCard';
 import { FAV_LABEL, GRADE, ROLE_JA, TileScore, fOneIn, fTop, godOf } from './Judge';
 import { Moon } from './Moon';
 import { SubTags } from './SubTags';
@@ -102,6 +102,10 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
     return { group: g, sections, waiting, canSplit: !!split };
   }), [groups, judged, sel]);
 
+  /** 別のポケモンの、同じ食材の要員と比べるための数 */
+  const hasGroups = groups.length > 0;
+  const box = useMemo(() => (hasGroups ? boxGathers(data.ivEntries, lv, data.expect) : []), [hasGroups, data.ivEntries, data.expect, lv]);
+
   // ---- 開いている個体
   const flat = ranked.flatMap((g) => g.sections.flatMap((x) => x.rows).filter((r) => !r.owned).map((r) => r.entry));
   const selected = flat.find((e) => !e.collapsed) ?? null;
@@ -173,7 +177,7 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
                 </div>
               </div>
               {ranked.map((g) => (
-                <GroupCard key={g.group.family} {...g} data={data} lv={lv} favNow={expectOf} skillMax={skillMax} mixed={!!sel.rankMixed} onMixed={(x) => setSel({ rankMixed: x })} openId={selected?.id ?? null}
+                <GroupCard key={g.group.family} {...g} box={box} data={data} lv={lv} favNow={expectOf} skillMax={skillMax} mixed={!!sel.rankMixed} onMixed={(x) => setSel({ rankMixed: x })} openId={selected?.id ?? null}
                   onOpen={(e, el) => {
                     if (!e.candidate) onOpenBox(e.id);
                     else { select(e.id === selected?.id ? null : e.id); if (e.id !== selected?.id) revealTile(el); }
@@ -255,6 +259,7 @@ interface GroupProps {
   /** 今の条件での前提 */
   favNow: (e: IvEntry) => ExpectSettings;
   group: PickGroup; sections: Section[]; waiting: number; skillMax: boolean; openId: string | null;
+  box: Gathers[];
   /** 集める食材ごとに分けられる */
   canSplit: boolean;
   /** 分けずに、まとめて比べている */
@@ -319,12 +324,52 @@ function GroupCard(props: GroupProps) {
 /** 食材の要員としてより、総合力やほかの食材も数えた判定のほうが良い */
 const betterMixed = ({ ev, own }: Pick<RankRow, 'ev' | 'own'>) => !!ev && !!own && gradeRank(own.grade) < gradeRank(ev.grade);
 
+/** 比べる相手として出す、別のポケモンの数 */
+const RIVALS = 5;
+
+/** 別のポケモンも含めた、同じ食材の要員の中での位置。1日に集める数だけで比べる */
+function Rivals({ ing, rows, rivals, marks, lv }: { ing: { name: string; label: string }; rows: RankRow[]; rivals: Gathers[]; marks: Map<string, string>; lv: number }) {
+  if (rivals.length === 0) return <p className="muted small-note rivals-none">ボックスに、ほかのポケモンの{ing.label}要員はいません。登録すると、ここで比べられます。</p>;
+  const own = rows.flatMap((r) => {
+    const count = r.ev?.ings.find((x) => x.name === ing.name)?.count;
+    return count === undefined ? [] : [{ id: r.entry.id, entry: r.entry, name: jaName(r.ev!.result.pokemon), count, isNew: !r.owned }];
+  });
+  const all = [...own, ...rivals.map((g) => ({ id: g.entry.id, entry: g.entry, name: jaName(g.form), count: g.counts[ing.name], isNew: false }))].sort((a, b) => b.count - a.count);
+  const at = all.findIndex((x) => x.isNew);
+  if (at < 0) return null;
+  const best = all[at];
+  const rival = rivals[0];
+  const pct = Math.round((best.count / rival.counts[ing.name]) * 100);
+  const who = marks.size > 1 ? marks.get(best.id) : 'この子';
+  const near = new Set(rivals.slice(0, RIVALS).map((g) => g.entry.id));
+  const shown = all.map((x, i) => ({ ...x, no: i + 1 })).filter((x) => near.has(x.id) || own.some((o) => o.id === x.id));
+  return (
+    <div className="rivals">
+      <h3>ほかの{ing.label}要員と比べると <small className="muted">Lv{lv}で1日に集まる数</small></h3>
+      <p>{who}は{all.length}匹中{at + 1}位。ボックスでいちばん多い{jaName(rival.form)}{pct === 100 ? 'と同じくらいです。' : pct > 100 ? `より${pct - 100}%多く集めます。` : `の${pct}%です。`}</p>
+      <ol>
+        {shown.map((x) => (
+          <li key={x.id} className={x.isNew ? 'new' : undefined}>
+            <span className="nowrap">{x.no}位</span>
+            <span className="rivals-who">{marks.size > 1 && marks.has(x.id) && <b className="rank-mark">{marks.get(x.id)}</b>}<b>{x.name} {x.entry.ingredient}</b> <small className="muted">{NATURE_JA[x.entry.nature] ?? x.entry.nature}{!x.isNew && `・今Lv${x.entry.currentLv}`}</small>
+              <i style={{ width: `${(x.count / all[0].count) * 100}%` }} /></span>
+            <b className="rivals-n">{f0(x.count)}個</b>
+          </li>
+        ))}
+        {rivals.length > RIVALS && <li className="muted">ほかのポケモンは上位{RIVALS}匹まで</li>}
+      </ol>
+    </div>
+  );
+}
+
 /** 1つの順位と、採用か見送りかの目安 */
-function RankSection({ data, lv, favNow, ing, group, rows, waiting, verdict, marks, skillMax, openId, onOpen, onRegister, onPass, onTakeBest, onPassAll }: Omit<GroupProps, 'group'> & Section & { marks: Map<string, string> }) {
+function RankSection({ box, canSplit, data, lv, favNow, ing, group, rows, waiting, verdict, marks, skillMax, openId, onOpen, onRegister, onPass, onTakeBest, onPassAll }: Omit<GroupProps, 'group'> & Section & { marks: Map<string, string> }) {
   const { candidates } = group;
   /** 比べる相手がいるときは、順位が入れ替わっても変わらない印（A・B…）で呼ぶ */
   const many = marks.size > 1;
   const text = verdict && verdictText(verdict, candidates.length, (rank) => (many ? marks.get(rows[rank].entry.id)! : 'この子'));
+  /** 別のポケモンと比べる食材。まとめて比べていて食材が分かれるときは、比べない */
+  const carrier = ing ?? (!canSplit && rows[0]?.ev ? carrierOf(rows[0].ev) : null);
   // 役割・総合がいちばん高い子に印を付ける（比べる相手がいるときだけ）
   const evs = rows.flatMap((r) => (r.ev ? [r.ev] : []));
   const sameRole = new Set(evs.map((ev) => (ev.specialty === 'ing' ? ev.main?.name : ev.specialty))).size === 1;
@@ -367,6 +412,7 @@ function RankSection({ data, lv, favNow, ing, group, rows, waiting, verdict, mar
           <button type="button" className="btn" onClick={() => onPassAll(group)}>{candidates.length}匹とも見送る</button>
         )}
       </div>}
+      {verdict && carrier && <Rivals ing={carrier} rows={rows} rivals={rivalsOf(box, group.family, carrier.name)} marks={marks} lv={lv} />}
       <ol className="rank-list">
         {rows.map(({ entry: e, owned, ev, own, failed }, i) => (
           <li key={e.id} className={'rank-row' + (e.id === openId ? ' on' : '') + (owned ? ' owned' : '')}>

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { boxOf, defaultExpectSettings, defaultSelectSettings, newIvEntry, registerIv, type IvEntry } from '../model';
-import { RANK_LEVELS, bestAt, carrierGroups, compareEvals, conditionLevels, decidedBy, favExpect, sameBest, compareForm, finalForm, groupVerdict, lookalikes, marksOf, pickGroups, skillLvMatters, type Ranked } from './rank';
+import { RANK_LEVELS, bestAt, boxGathers, carrierGroups, compareEvals, conditionLevels, decidedBy, favExpect, sameBest, compareForm, finalForm, groupVerdict, lookalikes, marksOf, pickGroups, rivalsOf, skillLvMatters, type Ranked } from './rank';
 import { computeIv, favoriteBerries, withFavorite } from './expect';
 import { asCarrier, carrierOf, evaluate, heavySteps } from './select';
 
@@ -232,5 +232,20 @@ describe('集める食材ごとに分ける', () => {
     expect(list[1].ev.grade).toBe('go');
     const g = carrierGroups(list, sel)!.find((x) => x.ing === 'potato')!;
     expect(g.list.map((r) => [r.id, r.ev.grade])).toEqual([[potato.id, 'go'], [strong.id, 'go']]);
+  });
+});
+
+describe('別のポケモンの同じ食材の要員', () => {
+  test('ほかの系統で、その食材をいちばん多く集める子だけを、進化後・同じLvの多い順に出す', () => {
+    const cat = newIvEntry('Sprigatito', { currentLv: 20, ingredient: 'AAA', nature: 'Serious' });
+    const whale = newIvEntry('Cetitan', { currentLv: 65, ingredient: 'AAA', nature: 'Quiet', subSkills: GOOD });
+    const notPotato = newIvEntry('Cetitan', { ingredient: 'ABB' });
+    const sameFamily = newIvEntry('Blissey', { ingredient: 'ABB' });
+    const waiting = newIvEntry('Cetitan', { candidate: true });
+    const box = boxGathers([cat, whale, notPotato, sameFamily, waiting], 60, defaultExpectSettings());
+    expect(rivalsOf(box, pickGroups([newIvEntry('Blissey', { candidate: true })], 60)[0].family, 'potato').map((g) => [g.entry.id, g.form]))
+      .toEqual([[whale.id, 'Cetitan'], [cat.id, 'Meowscarada']]);
+    // 判定に使う数と同じ
+    expect(box[1].counts.potato).toBeCloseTo(run(compareForm(whale, 60, null)).ings.find((x) => x.name === 'potato')!.count, 6);
   });
 });

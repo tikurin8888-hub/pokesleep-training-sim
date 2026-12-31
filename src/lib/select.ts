@@ -391,7 +391,7 @@ function gradeOf(
 }
 
 /** 食材の数がこの割合以内の差なら、同じくらい集めるとみなす */
-const NEAR = 0.9;
+export const NEAR = 0.9;
 
 /** 食材得意が何の要員か: いちばん多く集める食材。同じくらいなら、神個体に近いほう。食材得意でなければ null */
 export function carrierOf(ev: Evaluation): IngScore | null {

@@ -3,8 +3,8 @@ import type { AppData, ExpectSettings, IvEntry, SelectSettings } from '../model'
 import { defaultEvolutionTarget, evolutionTargets, getPokemon } from '../data/evolution';
 import SubSkill, { type SubSkillType } from '../vendor/nitoyon/util/SubSkill';
 import { candyFamily } from './compute';
-import { SUBSKILL_LEVELS, defaultSkillLevel, isSkillConvertible, maxSkillLevel, pokemonInfo, withFavorite } from './expect';
-import { asCarrier, carrierOf, gradeRank, type Evaluation, type Grade } from './select';
+import { SUBSKILL_LEVELS, calcLevel, defaultSkillLevel, isSkillConvertible, maxSkillLevel, pokemonInfo, targetIv, withFavorite } from './expect';
+import { NEAR, asCarrier, carrierOf, gradeRank, type Evaluation, type Grade } from './select';
 
 /** 厳選で比べるLvの選択肢。MAX_LEVEL より上（80）は予測 */
 export const RANK_LEVELS = [30, 50, 60, 70, 80];
@@ -129,6 +129,23 @@ export function carrierGroups<T extends { ev: Evaluation | null }>(list: T[], se
   for (const g of groups.values()) g.list.sort((a, b) => compareCarriers(a.ev!, b.ev!));
   return [...groups.values()];
 }
+
+/** ボックスの個体が、比べるLv・進化後で1日に集める食材の数 */
+export interface Gathers { entry: IvEntry; form: string; family: string; counts: Record<string, number> }
+
+/** 食材の数は、好物や料理の設定では変わらない。ボックスの子は進化先が決まっていなければ最後まで進化させる */
+export function boxGathers(ivs: IvEntry[], lv: number, s: ExpectSettings): Gathers[] {
+  return ivs.flatMap((e) => {
+    if (e.candidate || !pokemonInfo(e.pokemon)) return [];
+    const r = calcLevel(targetIv(compareForm(e, lv, e.evolveTo || finalForm(e.pokemon))), s);
+    return [{ entry: e, form: r.pokemon, family: candyFamily(e.pokemon), counts: Object.fromEntries(r.ingredients.map((x) => [x.name, x.count])) }];
+  });
+}
+
+/** ほかの系統で、その食材をいちばん多く（ほかの食材と同じくらいでもよい）集める子。多い順 */
+export const rivalsOf = (box: Gathers[], family: string, ing: string): Gathers[] => box
+  .filter((g) => g.family !== family && (g.counts[ing] ?? 0) > 0 && g.counts[ing] >= Math.max(...Object.values(g.counts)) * NEAR)
+  .sort((a, b) => b.counts[ing] - a.counts[ing]);
 
 /** 役割の数。食材得意は代表の食材が同じときだけ比べられる */
 const roleOf = (ev: Evaluation) => (ev.specialty === 'ing' ? { key: ev.main?.name ?? '', value: ev.main?.count ?? 0 } : { key: ev.specialty as string, value: ev.roleNow });
