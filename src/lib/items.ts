@@ -9,8 +9,8 @@ import { expNatureOf, newEntry, type ExpectSettings, type IvEntry, type Nature, 
 import { POKEMON } from '../data/pokemon';
 import NatureData from '../vendor/nitoyon/util/Nature';
 import { MAX_LEVEL, calcCandy } from './calc';
-import { SUBSKILL_LEVELS, calcLevel, maxSkillLevel, targetIv, type LevelResult } from './expect';
-import { roleValue, evaluate, withRecipe, type Evaluation, type Grade, type HeavyResult } from './select';
+import { SUBSKILL_LEVELS, maxSkillLevel, type LevelResult } from './expect';
+import { roleValue, evaluate, resultsOf, withRecipe, type Evaluation, type Grade, type HeavyResult, type Results } from './select';
 
 const NEXT_RANK: Record<string, string> = {
   'Helping Speed S': 'Helping Speed M',
@@ -91,9 +91,10 @@ export function applySeed(e: IvEntry, slot: number, to: string): IvEntry {
 
 const pct = (after: number, before: number) => (before > 0 ? (after / before - 1) * 100 : 0);
 
-function roleGain(before: Evaluation, after: LevelResult): number {
+function roleGain(before: Evaluation, { result: after, maxed }: Results): number {
   const b = before.result;
-  if (before.specialty === 'berry' || before.specialty === 'burst') return pct(roleValue(after, { kind: before.specialty }), before.roleNow);
+  if (before.specialty === 'berry' || before.specialty === 'burst' ) return pct(roleValue(after, { kind: before.specialty }), before.roleNow);
+  if (maxed) return pct(roleValue(maxed, { kind: 'energy' }), before.roleNow);
   // 回数だけでなく1回の効果も含める（スキルLvアップは回数を変えない）
   if (before.specialty === 'skill') return b.skillValue > 0 ? pct(after.skillValue, b.skillValue) : pct(after.skillCount, b.skillCount);
   const count = (r: LevelResult) => r.ingredients.find((x) => x.name === before.main?.name)?.count ?? 0;
@@ -101,9 +102,10 @@ function roleGain(before: Evaluation, after: LevelResult): number {
 }
 
 function compare(before: Evaluation, e: IvEntry, h: HeavyResult, s: ExpectSettings, sel: SelectSettings): Change & { result: LevelResult } {
-  const result = calcLevel(targetIv(e), withRecipe(s));
-  const ev = evaluate(e, { ...h, result }, sel);
-  const role = roleGain(before, result);
+  const after = resultsOf(e, withRecipe(s));
+  const { result } = after;
+  const ev = evaluate(e, { ...h, ...after }, sel);
+  const role = roleGain(before, after);
   const total = pct(result.total, before.result.total);
   const enough = Math.max(role, total) >= MIN_GAIN;
   return {

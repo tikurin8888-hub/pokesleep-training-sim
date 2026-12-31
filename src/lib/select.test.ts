@@ -3,6 +3,7 @@ import { defaultExpectSettings, defaultSelectSettings, newIvEntry, type IvEntry 
 import { DISHES } from '../data/recipes';
 import { INGREDIENT_JA } from '../data/expectLabels';
 import { INGREDIENT_TYPES, calcLevel, targetIv } from './expect';
+import { compareEvals } from './rank';
 import { dishFor, evaluate, findIdeal, heavySteps, lineMeals, mateGain, oneIn, stopLine, topPercent } from './select';
 
 const run = (e: IvEntry, sel = defaultSelectSettings(), s = defaultExpectSettings()) => {
@@ -169,6 +170,31 @@ describe('判定', () => {
     expect(often.grade).not.toBe('stop');
     expect(run(newIvEntry('Mimikyu', lv60)).specialty).toBe('burst');
     expect(run(newIvEntry('Latios', lv60)).specialty).toBe('burst');
+  });
+  test('エナジーチャージ持ちのスキル得意は、回数でなく、スキルLv最大での総エナジーで見る', () => {
+    const mk = (nature: string, subSkills: (string | null)[], p: Partial<IvEntry> = {}) =>
+      run(newIvEntry('Noivern', { currentLv: 70, targetLv: 70, skillLevel: 2, nature, subSkills, ...p }));
+    const often = mk('Gentle', ['Helping Speed S', 'Skill Trigger M', 'Helping Speed M', 'Skill Trigger S', null]);
+    const berry = mk('Serious', ['Berry Finding S', 'Sleep EXP Bonus', 'Helping Speed M', 'Skill Trigger M', null]);
+    expect(often).toMatchObject({ specialty: 'energy', skillBy: null, grade: 'stop' });
+    expect(often.result.skillCount).toBeGreaterThan(berry.result.skillCount);
+    // スキルLv2のままなら総合はきのみの数Sの子がずっと上で、最大まで上げるとほぼ並ぶ
+    expect(berry.power / often.power).toBeGreaterThan(1.3);
+    expect(berry.roleNow / often.roleNow).toBeCloseTo(1, 1);
+    expect(compareEvals(berry, often)).toBeLessThan(0);
+    // 役割は今のスキルLvによらない
+    expect(mk('Gentle', ['Helping Speed S'], { skillLevel: 6 }).roleNow).toBeCloseTo(mk('Gentle', ['Helping Speed S']).roleNow);
+    for (const p of ['Golduck', 'Ampharos', 'Sudowoodo', 'Espeon', 'Drifblim']) expect(run(newIvEntry(p, lv60)).specialty).toBe('energy');
+    expect(run(newIvEntry('Gardevoir', lv60)).specialty).toBe('skill');
+  });
+  test('エナジーチャージ持ちの神個体より稼ぐ個体は、おてつだいボーナスの分を除けば、ランダムな個体の中にいない', () => {
+    for (const p of ['Noivern', 'Golduck', 'Espeon', 'Drifblim']) for (const lv of [30, 60]) {
+      const g = heavySteps(newIvEntry(p, { currentLv: lv, targetLv: lv }), defaultExpectSettings());
+      let r = g.next();
+      while (!r.done) r = g.next();
+      const { pool, ideals, teamGain } = r.value;
+      expect(pool.values.energy[0], `${p} Lv${lv}`).toBeLessThanOrEqual(ideals.energy.value * (1 + 1e-9) + teamGain);
+    }
   });
   test('きのみバースト持ちの神個体より稼ぐ個体は、ランダムな個体の中にいない', () => {
     for (const p of ['Sceptile', 'Latios', 'Infernape', 'Braviary', 'Mimikyu']) for (const lv of [30, 60]) for (const skillLevel of [1, 6]) {

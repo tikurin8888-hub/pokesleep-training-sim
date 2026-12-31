@@ -8,7 +8,7 @@ import Nature from '../vendor/nitoyon/util/Nature';
 import type PokemonIv from '../vendor/nitoyon/util/PokemonIv';
 import type { IngredientType } from '../vendor/nitoyon/util/PokemonIv';
 import type { SubSkillType } from '../vendor/nitoyon/util/SubSkill';
-import { buildIv, calcLevel, pokemonInfo, SUBSKILL_LEVELS, SUBSKILL_LIST, targetIv, type LevelResult } from './expect';
+import { buildIv, calcLevel, maxSkillLevel, pokemonInfo, SUBSKILL_LEVELS, SUBSKILL_LIST, targetIv, type LevelResult } from './expect';
 import { activeSlots, baseSkillLevel, compositions, quickCalc, variant, type Build, type QuickResult } from './quick';
 
 export const MEALS_PER_DAY = 3;
@@ -33,16 +33,18 @@ export const lineMeals = (l: PassLine) => (l.unit === 'pct' ? (l.value / 100) * 
 // ---------------------------------------------------------------- 神個体
 
 /**
- * 神個体を探す対象: 食材（名前）・きのみ・スキル回数・きのみ＋スキルのエナジー（burst）。
- * きのみバースト持ちのスキル得意は、普段拾うきのみも稼ぎの大きな部分なので、回数でなく burst で見る
+ * 神個体を探す対象: 食材（名前）・きのみ・スキル回数・きのみ＋スキルのエナジー（burst）・スキルLv最大での1日の総エナジー（energy）。
+ * きのみバースト持ちのスキル得意は、普段拾うきのみも稼ぎの大きな部分なので、回数でなく burst で見る。
+ * エナジーチャージ持ちのスキル得意は、スキルもエナジーを稼ぐだけなので energy で見る。スキルLvが低いままだと
+ * スキルの分がほとんど入らず、たねを入れて育てる子の良さが出ないので、スキルLvは最大にそろえる
  */
-export type Role = { kind: 'ing'; ing: string } | { kind: 'berry' } | { kind: 'skill' } | { kind: 'burst' };
+export type Role = { kind: 'ing'; ing: string } | { kind: 'berry' } | { kind: 'skill' } | { kind: 'burst' } | { kind: 'energy' };
 
 export const roleId = (role: Role) => (role.kind === 'ing' ? role.ing : role.kind);
 
-type Earned = Pick<LevelResult, 'berryEnergy' | 'skillCount' | 'skillEnergy'>;
+type Earned = Pick<LevelResult, 'total' | 'berryEnergy' | 'skillCount' | 'skillEnergy'>;
 const earned = (r: Earned, kind: Exclude<Role['kind'], 'ing'>): number =>
-  kind === 'berry' ? r.berryEnergy : kind === 'burst' ? r.berryEnergy + r.skillEnergy : r.skillCount;
+  kind === 'berry' ? r.berryEnergy : kind === 'energy' ? r.total : kind === 'burst' ? r.berryEnergy + r.skillEnergy : r.skillCount;
 export const roleValue = (r: LevelResult, role: Role): number =>
   role.kind === 'ing' ? r.ingredients.find((x) => x.name === role.ing)?.count ?? 0 : earned(r, role.kind);
 const quickValue = (r: QuickResult, role: Role): number =>
@@ -54,6 +56,7 @@ const IDEAL_SUBS: Record<Role['kind'], SubSkillType[]> = {
   berry: ['Berry Finding S', ...COMMON],
   skill: ['Skill Trigger M', 'Skill Trigger S', ...COMMON],
   burst: ['Berry Finding S', 'Skill Trigger M', 'Skill Trigger S', 'Skill Level Up M', 'Skill Level Up S', ...COMMON],
+  energy: ['Berry Finding S', 'Skill Trigger M', 'Skill Trigger S', 'Skill Level Up M', 'Skill Level Up S', 'Ingredient Finder M', 'Ingredient Finder S', ...COMMON],
 };
 /** 上がる能力ごとに、その役割の邪魔をしない下降のもの */
 const IDEAL_NATURES: Record<Role['kind'], string[]> = {
@@ -61,6 +64,7 @@ const IDEAL_NATURES: Record<Role['kind'], string[]> = {
   berry: ['Adamant', 'Impish'], // おてスピ↑食材↓ / げんき↑食材↓
   skill: ['Sassy', 'Brave', 'Relaxed'], // スキル↑ / おてスピ↑ / げんき↑（すべて EXP↓）
   burst: ['Careful', 'Adamant', 'Impish'], // スキル↑ / おてスピ↑ / げんき↑（すべて 食材↓）
+  energy: ['Sassy', 'Brave', 'Relaxed', 'Quiet', 'Careful', 'Adamant', 'Impish'], // 上の skill と burst のもの＋食材↑
 };
 
 function combos<T>(xs: T[], n: number): T[][] {
@@ -181,18 +185,19 @@ export interface Pool {
   totals: Float64Array;
   /** スキル得意だけ。team・effect で比べるときの値と、補正なしの子のスキル回数 */
   skill?: { team: Float64Array; effect: Float64Array; plain: number };
-  /** 役割ごとの数（食材名と、得意分野の berry・skill・burst のどれか） */
+  /** 役割ごとの数（食材名と、得意分野の berry・skill・burst・energy のどれか）。energy は、おてつだいボーナスの分も含む */
   values: Record<string, Float64Array>;
 }
 
 /** ランダムな個体を作って成績を集める */
-function randomPool(iv: PokemonIv, calc: (b: Build) => QuickResult, teamGain: number): Pool {
+function randomPool(iv: PokemonIv, calc: (b: Build) => QuickResult, calcMax: ((b: Build) => QuickResult) | null, teamGain: number): Pool {
   const p = iv.pokemon;
   const specialty = specialtyOf(iv);
-  const roles: Role[] = [...(specialty === 'ing' ? [] : [{ kind: specialty }]), ...[p.ing1, p.ing2, p.ing3].flatMap((x): Role[] => (x ? [{ kind: 'ing', ing: x.name }] : []))];
+  const roles: Role[] = [...(specialty === 'ing' || specialty === 'energy' ? [] : [{ kind: specialty }]), ...[p.ing1, p.ing2, p.ing3].flatMap((x): Role[] => (x ? [{ kind: 'ing', ing: x.name }] : []))];
   const slots = activeSlots(iv.level);
   const totals = new Float64Array(POOL_SIZE);
   const lists = roles.map(() => new Float64Array(POOL_SIZE));
+  const maxed = calcMax ? new Float64Array(POOL_SIZE) : null;
   const skill = specialty === 'skill'
     ? { team: new Float64Array(POOL_SIZE), effect: new Float64Array(POOL_SIZE), plain: calc({ nature: 'Serious', subSkills: [], ingredient: iv.ingredient }).skillCount }
     : undefined;
@@ -205,10 +210,11 @@ function randomPool(iv: PokemonIv, calc: (b: Build) => QuickResult, teamGain: nu
       skill.team[i] = r.skillCount + (helps ? TEAM_SHARE * skill.plain : 0);
       skill.effect[i] = r.skillValue;
     }
+    if (maxed) maxed[i] = calcMax!(b).total + (helps ? teamGain : 0);
     roles.forEach((role, k) => { lists[k][i] = quickValue(r, role); });
   });
   const desc = (xs: Float64Array) => xs.sort().reverse();
-  return { totals: desc(totals), ...(skill ? { skill: { team: desc(skill.team), effect: desc(skill.effect), plain: skill.plain } } : {}), values: Object.fromEntries(roles.map((role, k) => [roleId(role), desc(lists[k])])) };
+  return { totals: desc(totals), ...(skill ? { skill: { team: desc(skill.team), effect: desc(skill.effect), plain: skill.plain } } : {}), values: { ...Object.fromEntries(roles.map((role, k) => [roleId(role), desc(lists[k])])), ...(maxed ? { energy: desc(maxed) } : {}) } };
 }
 
 /** 「良い子」とみなす差（今より1割以上） */
@@ -296,14 +302,27 @@ export interface Evaluation {
   missingSubs: boolean;
 }
 
+/** この個体の成績。maxed は、役割が energy のときだけの、スキルLvを最大にした場合 */
+export interface Results { result: LevelResult; maxed: LevelResult | null }
+
+/** s は withRecipe を通したもの */
+export function resultsOf(e: IvEntry, s: ExpectSettings): Results {
+  const iv = targetIv(e);
+  return { result: calcLevel(iv, s), maxed: specialtyOf(iv) === 'energy' ? calcLevel(targetIv({ ...e, skillMax: true }), s) : null };
+}
+
 /** 重い計算（神個体・ランダム個体）だけの結果。料理や合格ラインを変えても計算し直さない */
-export interface HeavyResult { result: LevelResult; specialty: Role['kind']; ideals: Record<string, Ideal>; pool: Pool; /** おてつだいボーナスを持っていれば総合に足す分 */ teamGain: number }
+export interface HeavyResult extends Results { specialty: Role['kind']; ideals: Record<string, Ideal>; pool: Pool; /** おてつだいボーナスを持っていれば総合に足す分 */ teamGain: number }
 
 /** 厳選では食材を料理に使う前提で総合を出す */
 export const withRecipe = (s: ExpectSettings): ExpectSettings => ({ ...s, useRecipe: true });
 
-const specialtyOf = (iv: PokemonIv): Role['kind'] =>
-  iv.pokemon.specialty === 'Ingredients' ? 'ing' : iv.pokemon.specialty !== 'Skills' ? 'berry' : iv.pokemon.skill.startsWith('Berry Burst') ? 'burst' : 'skill';
+function specialtyOf(iv: PokemonIv): Role['kind'] {
+  const { specialty, skill } = iv.pokemon;
+  if (specialty === 'Ingredients') return 'ing';
+  if (specialty !== 'Skills') return 'berry';
+  return skill.startsWith('Berry Burst') ? 'burst' : skill.startsWith('Charge Strength') ? 'energy' : 'skill';
+}
 
 /** 同じ計算を使い回すためのキー（並べ替えなど計算に関係ない設定は除く） */
 export function poolKey(iv: PokemonIv, s: ExpectSettings): string {
@@ -316,9 +335,10 @@ const cache = new Map<string, { pool?: Pool; ideals: Record<string, Ideal> }>();
 export function* heavySteps(e: IvEntry, settings: ExpectSettings): Generator<void, HeavyResult> {
   const s = withRecipe(settings);
   const iv = targetIv(e);
-  const result = calcLevel(iv, s);
+  const { result, maxed } = resultsOf(e, s);
   // 比べる相手の基準。最大まで上げる前提なら、スキルLvアップを持つ子も持たない子も、全員が最大になる
-  const base = e.skillMax ? variant(iv, { nature: 'Serious', subSkills: [], ingredient: iv.ingredient }).clone({ skillLevel: iv.skillLevel }) : iv;
+  const maxBase = () => variant(iv, { nature: 'Serious', subSkills: [], ingredient: iv.ingredient }).clone({ skillLevel: maxSkillLevel(iv.pokemonName) });
+  const base = e.skillMax ? maxBase() : iv;
   const key = poolKey(base, s);
   const hit = cache.get(key) ?? { ideals: {} };
   if (cache.size > 200) cache.clear();
@@ -328,11 +348,16 @@ export function* heavySteps(e: IvEntry, settings: ExpectSettings): Generator<voi
   const roles: Role[] = result.ingredients.map((x) => ({ kind: 'ing', ing: x.name }));
   if (specialty !== 'ing') roles.push({ kind: specialty });
   let calc: ReturnType<typeof quickCalc> | undefined;
-  for (const role of roles) hit.ideals[roleId(role)] ??= findIdeal(base, role, s, (calc ??= quickCalc(base, s)));
+  let calcMax: typeof calc;
+  for (const role of roles) {
+    hit.ideals[roleId(role)] ??= role.kind === 'energy'
+      ? findIdeal(base, role, s, (calcMax ??= quickCalc(maxBase(), s)))
+      : findIdeal(base, role, s, (calc ??= quickCalc(base, s)));
+  }
   yield;
   const teamGain = mateGain(iv.level, s);
-  hit.pool ??= randomPool(base, (calc ??= quickCalc(base, s)), teamGain);
-  return { result, specialty, ideals: hit.ideals, pool: hit.pool, teamGain };
+  hit.pool ??= randomPool(base, (calc ??= quickCalc(base, s)), specialty === 'energy' ? (calcMax ??= quickCalc(maxBase(), s)) : null, teamGain);
+  return { result, maxed, specialty, ideals: hit.ideals, pool: hit.pool, teamGain };
 }
 
 /** 進化前の姿で見た、仲間にするのに必要なフレンドポイント */
@@ -374,14 +399,15 @@ export function evaluate(e: IvEntry, h: HeavyResult, sel: SelectSettings): Evalu
 
   const role: Role | null = specialty === 'ing' ? null : { kind: specialty };
   const roleIdeal = role ? h.ideals[role.kind] : null;
-  const roleNow = role ? roleValue(result, role) : 0;
+  const roleNow = role ? roleValue(h.maxed ?? result, role) : 0;
   const roleGod = roleIdeal ? ratio(roleNow, roleIdeal) : null;
   const helps = targetIv(e).hasHelpingBonusInActiveSubSkills;
   const teamGain = helps ? h.teamGain : 0;
   const power = result.total + teamGain;
   const topPct = topPercent(h.pool.totals, power);
 
-  const countOneIn = role ? oneIn(h.pool.values[role.kind], roleNow) : Math.max(0, ...ings.map((x) => x.oneIn));
+  const totalOneIn = specialty === 'skill' && !result.convertible ? null : oneIn(h.pool.totals, power);
+  const countOneIn = role ? oneIn(h.pool.values[role.kind], roleNow + (specialty === 'energy' ? teamGain : 0)) : Math.max(0, ...ings.map((x) => x.oneIn));
   // スキル得意は、回数だけではおてつだいボーナスとスキルLvアップの良さが出ないので、3通りのうち一番珍しいもので見る
   let roleOneIn = countOneIn;
   let skillBy: SkillBy | null = null;
@@ -393,16 +419,15 @@ export function evaluate(e: IvEntry, h: HeavyResult, sel: SelectSettings): Evalu
       ['effect', oneIn(effect, result.skillValue)],
     ] as const) if (n > roleOneIn) { roleOneIn = n; skillBy = by; }
   }
-  const totalOneIn = specialty === 'skill' && !result.convertible ? null : oneIn(h.pool.totals, power);
 
   // 役割と総合のうち、これより良い子に会いにくいほうで決める（どちらかが飛び抜けていれば残す価値がある）。
   // 続行になる子でも、料理が足りているか総合が上位なら妥協に上げる
   const rarest = Math.max(roleOneIn, totalOneIn ?? 0);
   const enough = specialty === 'ing' && main?.passed ? 'dish' : topPct <= sel.topPct ? 'total' : null;
   const stopAt = stopLine(result.pokemon, sel);
-  // スキル得意は「スキル確率M＋補正なし」が妥協に入るよう、回数だけは別の境目で見る。
+  // スキル得意は「スキル確率M＋補正なし」が妥協に入るよう、回数（エナジーチャージ持ちはスキルLv最大の総エナジー）だけは別の境目で見る。
   // ほかの比べ方まで下げると、おてつだいボーナスやスキルLvアップしかない子も妥協になってしまう
-  const rare = rarest > sel.goWithin || (specialty === 'skill' && countOneIn > sel.goWithinSkill);
+  const rare = rarest > sel.goWithin || ((specialty === 'skill' || specialty === 'energy') && countOneIn > sel.goWithinSkill);
   const grade: Grade = rarest > stopAt ? 'stop' : rare || enough ? 'settle' : 'go';
   return {
     result, specialty, ings, main, roleGod, roleIdeal, roleNow, roleOneIn, skillBy, totalOneIn, topPct, power, teamGain,
