@@ -456,8 +456,14 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .rank-lv .seg { flex: 0 1 320px; }
 .rank-lv .seg small { margin-left: 2px; font-size: .68rem; }
 .rank-lv > span { flex: 0 0 4.6em; }
-.skill-up p { margin: 0; }
-.skill-up-grade { margin-right: 8px; }
+.cond h3 { margin: 10px 0 4px; }
+.cond .note { margin: 4px 0 0; }
+.cond-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+.cond-table th { padding: 4px 6px; font-size: .74rem; font-weight: normal; color: var(--muted); text-align: center; }
+.cond-table th[scope='row'] { text-align: left; white-space: nowrap; }
+.cond-table td { padding: 4px 6px; text-align: center; border-top: 1px solid var(--line); }
+.cond-table td.now { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 8px; }
+.rank-verdict .cond-same { margin-top: 8px; }
 .act-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; padding: 4px 6px 4px 14px; font-size: .85rem; background: var(--hi); }
 .act-bar .icon { margin-left: auto; }
 .rank-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }

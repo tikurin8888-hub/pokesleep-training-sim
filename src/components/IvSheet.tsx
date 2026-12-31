@@ -4,14 +4,14 @@ import { MAX_LEVEL, TRIAL_MAX_LEVEL, levelChoices } from '../lib/calc';
 import { candyFamily, fmt, POKEMON_BY_KEY, previewTraining, type ExpMode, type TrainingDraft } from '../lib/compute';
 import { SUBSKILL_JA, SUBSKILL_LEVELS, computeIv, jaName, lastSlotGain, maxSkillLevel, type IvResult, type SlotGain } from '../lib/expect';
 import type { Judged } from '../lib/judge';
-import { skillLvMatters } from '../lib/rank';
+import { favExpect, skillLvMatters } from '../lib/rank';
 import { useJudged } from '../lib/useJudged';
 import { TYPE_LABEL } from '../data/types';
 import { CandyPlan } from './EntryCard';
 import { Icon } from './Icon';
 import { IvCheckBox, IvInputPane, IvResultPane, IvTraits, f0, f1 } from './IvCard';
 import { ItemAdvice } from './ItemAdvice';
-import { GRADE, JudgeDetail, scoreText } from './Judge';
+import { GRADE, JudgeDetail, scoreText, type Conditions } from './Judge';
 import { Moon } from './Moon';
 import { NumberInput } from './NumberInput';
 
@@ -94,14 +94,30 @@ export function IvSheet({ data, result, judged, fresh, failed, setSel, onChange,
   const shownJudged = other && trialJudged ? trialJudged : judged;
   const shownEv = shownJudged?.ev;
 
-  /** たねでスキルLvを最大まで上げた場合の判定。上げる余地があり、判定が変わりうるスキルだけ */
+  /** 好物かどうかと、たねでスキルLvを最大まで上げるかで、判定がどう変わるか */
   const nowSkillLv = shownResult.target?.skillLevel ?? 0;
   const topSkillLv = maxSkillLevel(e.evolveTo || e.pokemon);
-  const canRaise = !failed && view === 'judge' && nowSkillLv > 0 && nowSkillLv < topSkillLv;
+  const wantConds = !failed && view === 'judge' && nowSkillLv > 0;
+  const canRaise = nowSkillLv < topSkillLv;
   const raises = canRaise && skillLvMatters(e);
-  const maxEntries = useMemo<IvEntry[]>(() => (raises ? [{ ...shown, skillMax: true }] : []), [raises, shown]);
-  const maxState = useJudged(maxEntries, expect, data.select).get(e.id);
-  const skillUp = !canRaise ? null : { from: nowSkillLv, to: topSkillLv, matters: raises, ev: maxState?.fresh ? maxState.judged?.ev : undefined };
+  const conds = useMemo(() => (wantConds ? [true, false].flatMap((fav) => (raises ? [false, true] : [false]).map((max) => ({ id: `${fav}|${max}`, fav, max }))) : []), [wantConds, raises]);
+  const condEntries = useMemo(() => conds.map((c): IvEntry => ({ ...shown, id: c.id, ...(c.max ? { skillMax: true } : {}) })), [conds, shown]);
+  const condExpect = useMemo(() => {
+    const by = new Map([true, false].map((fav) => [String(fav), favExpect(shown, expect, fav)]));
+    return (x: IvEntry) => by.get(x.id.split('|')[0])!;
+  }, [shown, expect]);
+  const condStates = useJudged(condEntries, condExpect, data.select);
+  const conditions: Conditions | null = conds.length === 0 ? null : {
+    skillLvs: raises ? [nowSkillLv, topSkillLv] : [nowSkillLv],
+    flat: canRaise && !raises,
+    rows: [true, false].map((fav) => ({
+      fav,
+      cells: conds.filter((c) => c.fav === fav).map((c) => {
+        const st = condStates.get(c.id);
+        return { ev: st?.fresh ? st.judged?.ev : undefined, now: !c.max && favExpect(shown, expect, fav) === expect };
+      }),
+    })),
+  };
 
   const row = useMemo(() => (future ? null : previewTraining(data, e, lv, draft)), [future, data, e, lv, draft]);
   const linkedIdx = data.entries.findIndex((t) => t.fromIv === e.id);
@@ -194,7 +210,7 @@ export function IvSheet({ data, result, judged, fresh, failed, setSel, onChange,
       <div className="sheet-view">
         {view === 'judge' && (failed
           ? <p className="muted">このポケモンの期待値データがまだないため、判定できません。</p>
-          : shownEv ? <JudgeDetail ev={shownEv} skillUp={skillUp} busy={busy} sel={data.select} setSel={setSel}
+          : shownEv ? <JudgeDetail ev={shownEv} conditions={conditions} busy={busy} sel={data.select} setSel={setSel}
               items={shownJudged && <ItemAdvice advice={shownJudged} specialty={shownEv.specialty} currentLv={e.currentLv} />} /> : <p className="muted">計算中…</p>)}
         {view === 'expect' && <IvResultPane result={shownResult} trial={trialLv !== null} />}
         {view === 'candy' && (

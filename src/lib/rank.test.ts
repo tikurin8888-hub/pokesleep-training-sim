@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { boxOf, defaultExpectSettings, defaultSelectSettings, newIvEntry, registerIv, type IvEntry } from '../model';
-import { RANK_LEVELS, compareEvals, compareForm, finalForm, groupVerdict, lookalikes, pickGroups, skillLvMatters, type Ranked } from './rank';
-import { computeIv } from './expect';
+import { RANK_LEVELS, bestAt, compareEvals, conditionLevels, decidedBy, favExpect, sameBest, compareForm, finalForm, groupVerdict, lookalikes, pickGroups, skillLvMatters, type Ranked } from './rank';
+import { computeIv, favoriteBerries, withFavorite } from './expect';
 import { evaluate, heavySteps } from './select';
 
 const sel = defaultSelectSettings();
@@ -144,5 +144,50 @@ describe('スキルLvを最大まで上げた場合', () => {
       expect(hi.result.skillLevel).toBeGreaterThan(lo.result.skillLevel);
       expect([hi.grade, hi.roleOneIn, hi.totalOneIn, hi.topPct]).toEqual([lo.grade, lo.roleOneIn, lo.totalOneIn, lo.topPct]);
     }
+  });
+});
+
+describe('条件ごとの違い', () => {
+  const s = defaultExpectSettings();
+  test('好物かどうかをそろえる。すでにそうなら前提は変えない', () => {
+    expect(withFavorite(s, 'fire', true)).toBe(s);
+    expect(withFavorite(s, 'dragon', false)).toBe(s);
+    // 指定なし・選べる島・固定の島・EX のどれでも切り替わり、ほかの前提は残る
+    for (const fieldIndex of [-1, 0, 1, 6, 7]) for (const type of ['fire', 'dragon', 'psychic'] as const) for (const fav of [true, false]) {
+      const r = withFavorite({ ...s, fieldIndex, fieldBonus: 30 }, type, fav);
+      const now = favoriteBerries(r);
+      expect(now.includes(type), `${fieldIndex} ${type} ${fav}`).toBe(fav);
+      expect(new Set(now).size).toBe(now.length);
+      expect(r.fieldBonus).toBe(30);
+      if (fieldIndex === 7) expect(r.fieldIndex).toBe(7);
+    }
+    expect(favExpect(newIvEntry('Noibat', { evolveTo: 'Noivern' }), s, undefined)).toBe(s);
+  });
+  test('オンバーン: スキルLvと好物で、総エナジーがいちばん多い子が変わる', () => {
+    const often = newIvEntry('Noibat', { nature: 'Gentle', subSkills: ['Helping Speed S', 'Skill Trigger M', 'Helping Speed M', 'Skill Trigger S', 'Inventory Up S'] });
+    const berry = newIvEntry('Noibat', { nature: 'Rash', subSkills: ['Berry Finding S', 'Sleep EXP Bonus', 'Helping Speed S', 'Skill Trigger S', 'Skill Level Up S'] });
+    const at = (lv: number, fav: boolean, max: boolean) => bestAt([often, berry].map((e) => {
+      const f = compareForm(e, lv, 'Noivern', max);
+      const g = heavySteps(f, favExpect(f, s, fav));
+      for (;;) { const r = g.next(); if (r.done) return { id: e.id, ev: evaluate(f, r.value, sel) }; }
+    }))!;
+    expect(at(60, false, false).id).toBe(berry.id);
+    expect(at(60, false, true)).toMatchObject({ id: often.id, close: false });
+    expect(at(60, true, false).id).toBe(berry.id);
+    expect(sameBest([at(60, false, false), at(60, false, true)])).toBe(false);
+    expect(sameBest([at(60, false, true), at(60, false, true)])).toBe(true);
+  });
+  test('1つの条件だけで決まるときは、その条件を返す', () => {
+    const c = (fav: boolean, skillMax: boolean, id: string, close = false) => ({ lv: 60, fav, skillMax, best: { id, grade: 'stop' as const, close } });
+    expect(decidedBy([c(true, true, 'a'), c(false, true, 'a'), c(true, false, 'b'), c(false, false, 'b')])).toEqual({ by: 'skillMax', yes: 'a', no: 'b' });
+    expect(decidedBy([c(true, true, 'a'), c(false, true, 'b'), c(true, false, 'a'), c(false, false, 'b')])).toEqual({ by: 'fav', yes: 'a', no: 'b' });
+    expect(decidedBy([c(true, true, 'a'), c(false, true, 'b'), c(true, false, 'b'), c(false, false, 'b')])).toBeNull();
+    expect(decidedBy([c(true, true, 'a', true), c(true, false, 'b')])).toBeNull();
+    expect(decidedBy([c(true, true, 'a'), c(false, true, 'a')])).toBeNull();
+  });
+  test('比べるLvは 50・60・70 と、今見ているLv', () => {
+    expect(conditionLevels(60)).toEqual([50, 60, 70]);
+    expect(conditionLevels(30)).toEqual([30, 50, 60, 70]);
+    expect(bestAt([])).toBeNull();
   });
 });

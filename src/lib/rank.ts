@@ -1,10 +1,10 @@
 // 厳選中の個体を、同じ系統どうしで比べて順位を付ける
-import type { AppData, IvEntry } from '../model';
+import type { AppData, ExpectSettings, IvEntry } from '../model';
 import { defaultEvolutionTarget, evolutionTargets, getPokemon } from '../data/evolution';
 import SubSkill, { type SubSkillType } from '../vendor/nitoyon/util/SubSkill';
 import { candyFamily } from './compute';
-import { SUBSKILL_LEVELS, defaultSkillLevel, isSkillConvertible, maxSkillLevel, pokemonInfo } from './expect';
-import { gradeRank, type Evaluation } from './select';
+import { SUBSKILL_LEVELS, defaultSkillLevel, isSkillConvertible, maxSkillLevel, pokemonInfo, withFavorite } from './expect';
+import { gradeRank, type Evaluation, type Grade } from './select';
 
 /** 厳選で比べるLvの選択肢。MAX_LEVEL より上（80）は予測 */
 export const RANK_LEVELS = [30, 50, 60, 70, 80];
@@ -150,3 +150,43 @@ export function groupVerdict(ranked: Ranked[]): GroupVerdict | null {
     otherRank: better(other.ev, best.ev) < 0 ? ranked.indexOf(other) : null,
   };
 }
+
+// ---------------------------------------------------------------- 条件ごとの違い
+
+/** その個体（進化後のタイプ）のきのみが好物か、好物でない場合の前提。fav がなければ「設定」のまま */
+export function favExpect(e: IvEntry, s: ExpectSettings, fav: boolean | undefined): ExpectSettings {
+  const type = pokemonInfo(e.evolveTo || e.pokemon)?.type;
+  return fav === undefined || !type ? s : withFavorite(s, type, fav);
+}
+
+export interface Condition { lv: number; fav: boolean; skillMax: boolean }
+
+/** 条件ごとに比べるLv。今見ているLvも入れる */
+export const conditionLevels = (lv: number) => [...new Set([50, 60, 70, lv])].sort((a, b) => a - b);
+
+/** ある条件でいちばん良い子。close は、2番目がほぼ互角 */
+export interface ConditionBest { id: string; grade: Grade; close: boolean }
+
+/** エナジーチャージ持ちどうしは、その条件での総エナジーで比べる（判定の役割は、いつもスキルLv最大で見るため） */
+export const byPower = (evs: Evaluation[]) => evs.every((ev) => ev.specialty === 'energy');
+
+export function bestAt(list: { id: string; ev: Evaluation }[]): ConditionBest | null {
+  if (list.length === 0) return null;
+  const power = byPower(list.map((x) => x.ev));
+  const [a, b] = [...list].sort((x, y) => (power ? y.ev.power - x.ev.power : compareEvals(x.ev, y.ev)));
+  return { id: a.id, grade: a.ev.grade, close: !!b && (power ? a.ev.power - b.ev.power <= a.ev.power * CLOSE : isClose(a.ev, b.ev)) };
+}
+
+/** いちばん良い子が、好物かどうか・スキルLvのどちらか1つだけで決まるなら、その条件と、はい・いいえのときの id */
+export function decidedBy(cells: (Condition & { best: ConditionBest })[]): { by: 'fav' | 'skillMax'; yes: string; no: string } | null {
+  if (cells.some((c) => c.best.close)) return null;
+  for (const by of ['skillMax', 'fav'] as const) {
+    const ids = (v: boolean) => [...new Set(cells.filter((c) => c[by] === v).map((c) => c.best.id))];
+    const yes = ids(true), no = ids(false);
+    if (yes.length === 1 && no.length === 1 && yes[0] !== no[0]) return { by, yes: yes[0], no: no[0] };
+  }
+  return null;
+}
+
+/** どの条件でも結果が同じか */
+export const sameBest = (cells: ConditionBest[]) => cells.every((c) => c.id === cells[0].id && c.grade === cells[0].grade && c.close === cells[0].close);
