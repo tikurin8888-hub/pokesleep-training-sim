@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { boxOf, defaultExpectSettings, defaultSelectSettings, newIvEntry, registerIv, type IvEntry } from '../model';
-import { RANK_LEVELS, bestAt, compareEvals, conditionLevels, decidedBy, favExpect, sameBest, compareForm, finalForm, groupVerdict, lookalikes, marksOf, pickGroups, skillLvMatters, type Ranked } from './rank';
+import { RANK_LEVELS, bestAt, boxGathers, carrierGroups, compareEvals, conditionLevels, decidedBy, favExpect, sameBest, compareForm, finalForm, groupVerdict, lookalikes, marksOf, pickGroups, rivalsOf, skillLvMatters, type Ranked } from './rank';
 import { computeIv, favoriteBerries, withFavorite } from './expect';
-import { evaluate, heavySteps } from './select';
+import { asCarrier, carrierOf, evaluate, heavySteps } from './select';
 
 const sel = defaultSelectSettings();
 const run = (e: IvEntry) => {
@@ -195,5 +195,57 @@ describe('条件ごとの違い', () => {
     expect(conditionLevels(60)).toEqual([50, 60, 70]);
     expect(conditionLevels(30)).toEqual([30, 50, 60, 70]);
     expect(bestAt([])).toBeNull();
+  });
+});
+
+describe('集める食材ごとに分ける', () => {
+  const bl = (ingredient: string, subSkills = GOOD, nature = 'Quiet') => newIvEntry('Blissey', { candidate: true, currentLv: 60, targetLv: 60, nature, subSkills, ingredient });
+  const rows = (es: IvEntry[]) => es.map((e) => ({ id: e.id, ev: run(e) }));
+
+  test('ハピナスは、AAAが卵、ABBがポテト、ABCがミツの要員になり、それぞれで順位が付く', () => {
+    const egg = bl('AAA', MID), eggGood = bl('AAA'), potato = bl('ABB', MID), potatoBad = bl('ABB', BAD, 'Serious'), honey = bl('ABC');
+    const gs = carrierGroups(rows([potatoBad, egg, potato, honey, eggGood]), sel)!;
+    expect(Object.fromEntries(gs.map((g) => [g.ing, g.list.map((r) => r.id)]))).toEqual({
+      potato: [potato.id, potatoBad.id], egg: [eggGood.id, egg.id], honey: [honey.id],
+    });
+  });
+  test('全員が同じ食材の要員か、食材得意でなければ分けない', () => {
+    expect(carrierGroups(rows([bl('AAA'), bl('ABA')]), sel)).toBeNull();
+    expect(carrierGroups(rows([newIvEntry('Pikachu'), newIvEntry('Raichu')]), sel)).toBeNull();
+    expect(carrierGroups([{ ev: run(bl('AAA')) }, { ev: null }], sel)).toBeNull();
+  });
+  test('要員としての判定は、ほかの食材の珍しさを数えない', () => {
+    // ゴローニャAACは、いちばん多いのは大豆だが、キノコの多さが珍しい
+    const ev = run(newIvEntry('Golem', { currentLv: 60, targetLv: 60, nature: 'Serious', subSkills: MID, ingredient: 'AAC' }));
+    expect(ev.main!.name).toBe('mushroom');
+    expect(carrierOf(ev)!.name).toBe('soy');
+    const as = asCarrier(ev, 'soy', sel)!;
+    expect(as.roleOneIn).toBe(ev.ings.find((x) => x.name === 'soy')!.oneIn);
+    expect(as.roleOneIn).toBeLessThan(ev.roleOneIn);
+    expect(asCarrier(ev, 'egg', sel)).toBeNull();
+  });
+  test('総合力が高くても、ポテトの多い子が上になる', () => {
+    const strong = bl('AAB', ['Helping Speed M', 'Skill Trigger S', 'Ingredient Finder S', null, null], 'Brave');
+    const potato = bl('ABB', ['Sleep EXP Bonus', 'Ingredient Finder S', 'Dream Shard Bonus', null, null], 'Serious');
+    const list = rows([strong, potato, bl('AAA')]);
+    expect(list[0].ev.grade).toBe('settle');
+    expect(list[1].ev.grade).toBe('go');
+    const g = carrierGroups(list, sel)!.find((x) => x.ing === 'potato')!;
+    expect(g.list.map((r) => [r.id, r.ev.grade])).toEqual([[potato.id, 'go'], [strong.id, 'go']]);
+  });
+});
+
+describe('別のポケモンの同じ食材の要員', () => {
+  test('ほかの系統で、その食材をいちばん多く集める子だけを、進化後・同じLvの多い順に出す', () => {
+    const cat = newIvEntry('Sprigatito', { currentLv: 20, ingredient: 'AAA', nature: 'Serious' });
+    const whale = newIvEntry('Cetitan', { currentLv: 65, ingredient: 'AAA', nature: 'Quiet', subSkills: GOOD });
+    const notPotato = newIvEntry('Cetitan', { ingredient: 'ABB' });
+    const sameFamily = newIvEntry('Blissey', { ingredient: 'ABB' });
+    const waiting = newIvEntry('Cetitan', { candidate: true });
+    const box = boxGathers([cat, whale, notPotato, sameFamily, waiting], 60, defaultExpectSettings());
+    expect(rivalsOf(box, pickGroups([newIvEntry('Blissey', { candidate: true })], 60)[0].family, 'potato').map((g) => [g.entry.id, g.form]))
+      .toEqual([[whale.id, 'Cetitan'], [cat.id, 'Meowscarada']]);
+    // 判定に使う数と同じ
+    expect(box[1].counts.potato).toBeCloseTo(run(compareForm(whale, 60, null)).ings.find((x) => x.name === 'potato')!.count, 6);
   });
 });

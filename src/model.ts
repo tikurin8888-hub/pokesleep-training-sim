@@ -193,6 +193,8 @@ export interface SelectSettings {
   rankSkillMax?: boolean;
   /** 厳選で、きのみを全員好物（true）か、全員好物でない（false）としてそろえる。なければ「設定」のフィールドのまま */
   rankFav?: boolean;
+  /** 厳選で、食材得意を食材ごとに分けず、同じ系統の全員で1つの順位にする */
+  rankMixed?: boolean;
 }
 
 export const defaultSelectSettings = (): SelectSettings => ({

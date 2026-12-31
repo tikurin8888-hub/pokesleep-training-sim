@@ -482,6 +482,20 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .rank-verdict.k-take.g-stop > b { color: var(--ok); }
 .rank-verdict.k-take.g-settle { border-color: var(--mini); }
 .rank-verdict.k-take.g-settle > b { color: var(--mini); }
+.rivals { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--cell); font-size: .85rem; line-height: 1.5; }
+.rivals h3 { margin: 0; font-size: .9rem; }
+.rivals h3 small { font-weight: normal; }
+.rivals p { margin: 2px 0 8px; }
+.rivals ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rivals li { display: flex; align-items: baseline; gap: 8px; }
+.rivals-who { flex: 1; min-width: 0; }
+.rivals-who i { display: block; height: 5px; margin-top: 3px; border-radius: 3px; background: var(--field-line); }
+.rivals .new i { background: var(--brand); }
+.rivals-n { white-space: nowrap; font-family: var(--num-font); }
+.rivals-none { margin: 0 0 10px; }
+.rank-split { margin: 8px 0 0; }
+.rank-section + .rank-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.rank-section .rank-ing { display: flex; align-items: center; gap: 6px; margin: 12px 0 0; font-size: 1rem; }
 .rank-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .rank-row { border: 2px solid transparent; border-radius: 12px; background: var(--field); }
 .rank-row.on { border-color: var(--brand); background: var(--hi); }

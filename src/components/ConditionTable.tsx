@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { AppData, ExpectSettings, IvEntry } from '../model';
-import { bestAt, byPower, conditionLevels, decidedBy, favExpect, pickGroups, sameBest, skillLvMatters, type Condition, type PickGroup } from '../lib/rank';
+import { bestAt, byPower, compareCarriers, conditionLevels, decidedBy, favExpect, pickGroups, sameBest, skillLvMatters, type Condition, type PickGroup } from '../lib/rank';
+import { asCarrier } from '../lib/select';
 import { useJudged } from '../lib/useJudged';
 import { FAV_LABEL, GRADE } from './Judge';
 
@@ -13,22 +14,24 @@ interface Props {
   favNow: (e: IvEntry) => boolean;
   /** 個体の印（A・B…）。順位と違い、条件を変えても同じ子に付く */
   marks: Map<string, string>;
+  /** 同じ食材の要員だけで比べるときの、その食材 */
+  ing?: string;
 }
 
 interface Cell extends Condition { key: string; forms: IvEntry[] }
 
 /** 好物・スキルLv・Lvを変えたときに、いちばん良い子と判定がどう変わるか */
-export function ConditionTable({ data, group, lv, skillMax, favNow, marks }: Props) {
+export function ConditionTable({ data, group, lv, skillMax, favNow, marks, ing }: Props) {
   const { ivEntries, expect, select } = data;
   const maxes = useMemo(() => (group.candidates.some(skillLvMatters) ? [false, true] : [skillMax]), [group, skillMax]);
-  const levels = conditionLevels(lv);
+  const ids = useMemo(() => new Set(group.forms.map((f) => f.id)), [group.forms]);
   const cells = useMemo(() => conditionLevels(lv).flatMap((x) => maxes.flatMap((max) => {
-    const forms = pickGroups(ivEntries, x, max).find((g) => g.family === group.family)?.forms ?? [];
+    const forms = pickGroups(ivEntries, x, max).find((g) => g.family === group.family)?.forms.filter((f) => ids.has(f.id)) ?? [];
     return [true, false].map((fav): Cell => {
       const key = `${x}|${fav}|${max}`;
       return { key, lv: x, fav, skillMax: max, forms: forms.map((f) => ({ ...f, id: `${key}|${f.id}` })) };
     });
-  })), [ivEntries, group.family, lv, maxes]);
+  })), [ivEntries, group.family, ids, lv, maxes]);
   const entries = useMemo(() => cells.flatMap((c) => c.forms), [cells]);
   const expectOf = useMemo(() => {
     const cache = new Map<string, ExpectSettings>();
@@ -45,22 +48,26 @@ export function ConditionTable({ data, group, lv, skillMax, favNow, marks }: Pro
   if (!done) return <p className="muted small-note">ほかの条件での結果を計算中…</p>;
   const evs = (c: Cell) => c.forms.flatMap((f) => {
     const ev = states.get(f.id)?.judged?.ev;
-    return ev ? [{ id: f.id.slice(c.key.length + 1), ev }] : [];
+    const as = ev && ing ? asCarrier(ev, ing, select) : ev;
+    return as ? [{ id: f.id.slice(c.key.length + 1), ev: as }] : [];
   });
-  const results = new Map(cells.flatMap((c) => { const b = bestAt(evs(c)); return b ? [[c.key, b] as const] : []; }));
+  // その食材の枠がまだ開いていない子がいるLv（Lv60で開く食材の要員の、Lv50など）は比べない
+  const levels = conditionLevels(lv).filter((x) => cells.every((c) => c.lv !== x || !ing || evs(c).length === c.forms.length));
+  const shown = cells.filter((c) => levels.includes(c.lv));
+  const results = new Map(shown.flatMap((c) => { const b = bestAt(evs(c), ing ? compareCarriers : undefined); return b ? [[c.key, b] as const] : []; }));
   const all = [...results.values()];
   if (all.length === 0) return null;
 
-  const single = marks.size < 2;
+  const single = ids.size < 2;
   const mark = (id: string) => marks.get(id) ?? '';
   const range = `Lv${levels[0]}〜${levels[levels.length - 1]}・好物かどうか${maxes.length > 1 ? '・スキルLv' : ''}`;
   if (sameBest(all)) {
     const { id, grade, close } = all[0];
     return <p className="small-note cond-same">{range}を変えても、{single ? '' : close ? '上位の子はほぼ互角で、' : `いちばん良いのは${mark(id)}で、`}「{GRADE[grade].short}」のままです。</p>;
   }
-  const power = byPower(evs(cells[0]).map((x) => x.ev));
+  const power = byPower(evs(shown[0]).map((x) => x.ev));
   const isFav = group.forms.length > 0 && favNow(group.forms[0]);
-  const key = decidedBy(cells.flatMap((c) => { const best = results.get(c.key); return best ? [{ ...c, best }] : []; }));
+  const key = decidedBy(shown.flatMap((c) => { const best = results.get(c.key); return best ? [{ ...c, best }] : []; }));
   const summary = single || !key ? null
     : key.by === 'skillMax' ? `たねでスキルLvを最大まで上げるなら${mark(key.yes)}、上げないなら${mark(key.no)}が良いです。`
       : `きのみが好物の島なら${mark(key.yes)}、好物でない島なら${mark(key.no)}が良いです。`;
