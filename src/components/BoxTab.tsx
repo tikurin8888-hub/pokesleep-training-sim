@@ -171,7 +171,7 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan, o
 
         <div className="col-side">
           <section className={'view-result' + (view === 'swap' ? ' active' : '')}>
-            <h2>編成 <small>5匹を探す・入れ替えて比べる・足りない食材を見る</small></h2>
+            <h2>編成 <small>好きなきのみに合う5匹を探す・入れ替えて比べる</small></h2>
             <TeamView data={data} box={box} update={update} setS={setS} active={view === 'swap'} />
           </section>
           <section className={'view-result' + (view === 'compare' ? ' active' : '')}>

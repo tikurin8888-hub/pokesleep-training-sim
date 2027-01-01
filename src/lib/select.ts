@@ -51,7 +51,7 @@ const quickValue = (r: QuickResult, role: Role): number =>
   role.kind === 'ing' ? r.counts[r.names.indexOf(role.ing as IngredientName)] ?? 0 : earned(r, role.kind);
 
 const COMMON: SubSkillType[] = ['Helping Speed M', 'Helping Speed S', 'Helping Bonus', 'Energy Recovery Bonus', 'Inventory Up L', 'Inventory Up M'];
-const IDEAL_SUBS: Record<Role['kind'], SubSkillType[]> = {
+export const IDEAL_SUBS: Record<Role['kind'], SubSkillType[]> = {
   ing: ['Ingredient Finder M', 'Ingredient Finder S', ...COMMON],
   berry: ['Berry Finding S', ...COMMON],
   skill: ['Skill Trigger M', 'Skill Trigger S', ...COMMON],
@@ -96,7 +96,7 @@ export function findIdeal(iv: PokemonIv, role: Role, s: ExpectSettings, calc = q
 
 export const POOL_SIZE = 2000;
 /** サブスキル1つあたりの出やすさ（攻略・検証Wikiの検証値。金2.3% 青5.7% 白12.5%） */
-const SUB_WEIGHT = { gold: 2.3, blue: 5.7, white: 12.5 };
+export const SUB_WEIGHT = { gold: 2.3, blue: 5.7, white: 12.5 };
 
 /** 毎回同じ結果になるよう、種を固定した乱数（mulberry32） */
 function rng(seed: number) {
@@ -317,7 +317,7 @@ export interface HeavyResult extends Results { specialty: Role['kind']; ideals: 
 /** 厳選では食材を料理に使う前提で総合を出す */
 export const withRecipe = (s: ExpectSettings): ExpectSettings => ({ ...s, useRecipe: true });
 
-function specialtyOf(iv: PokemonIv): Role['kind'] {
+export function specialtyOf(iv: PokemonIv): Role['kind'] {
   const { specialty, skill } = iv.pokemon;
   if (specialty === 'Ingredients') return 'ing';
   if (specialty !== 'Skills') return 'berry';
