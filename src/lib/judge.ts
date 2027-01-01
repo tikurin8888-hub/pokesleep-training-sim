@@ -35,8 +35,13 @@ export function* judgeSteps(e: IvEntry, key: string, s: ExpectSettings, sel: Sel
   return judged;
 }
 
-/** 期待値だけを出す。判定が済んでいれば計算しない */
+const ivResults = new WeakMap<IvEntry, { key: string; result: IvResult }>();
+/** 期待値だけを出す。判定が済んでいれば計算しない。同じ個体・同じ条件なら同じオブジェクトを返す（一覧を描き直さないため） */
 export function ivResultOf(e: IvEntry, key: string, s: ExpectSettings): IvResult {
+  const known = ivResults.get(e);
+  if (known?.key === key) return known.result;
   const hit = judgedOf(key);
-  return hit ? { ...hit.iv, entry: e } : computeIv(e, s);
+  const result = hit ? { ...hit.iv, entry: e } : computeIv(e, s);
+  ivResults.set(e, { key, result });
+  return result;
 }

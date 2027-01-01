@@ -107,9 +107,9 @@ export function CandyPlan({ row, expMode, incenseOnGsd, napTickets, onChange, fa
       )}
 
       <div className="entry-grid">
-        {!compact && <NumberInput label="現在Lv" value={e.currentLv} min={1} max={MAX_LEVEL - 1}
-          onChange={(v) => onChange({ currentLv: v ?? 1, targetLv: Math.max(e.targetLv, (v ?? 1) + 1), expToNext: null })} />}
-        {!compact && <NumberInput label="目標Lv" value={e.targetLv} min={2} max={MAX_LEVEL} onChange={(v) => onChange({ targetLv: v ?? 2 })} />}
+        {!compact && <NumberInput label="現在Lv" value={e.currentLv} min={1} max={MAX_LEVEL}
+          onChange={(v) => onChange({ currentLv: v ?? 1, targetLv: Math.min(MAX_LEVEL, Math.max(e.targetLv, (v ?? 1) + 1)), expToNext: null })} />}
+        {!compact && <NumberInput label="目標Lv" value={e.targetLv} min={e.currentLv} max={MAX_LEVEL} onChange={(v) => onChange({ targetLv: v ?? e.currentLv })} />}
         <NumberInput label={`次Lvまで残りEXP（最大${levelExp}）`} value={e.expToNext} min={1} max={levelExp || 99999} allowEmpty
           placeholder={String(levelExp)} onChange={(v) => onChange({ expToNext: v })} />
         <NumberInput label={familyNames.length ? `手持ちアメ（${familyNames.join('・')}と共通）` : '手持ちアメ'} value={e.ownCandy} min={0} max={99999} onChange={(v) => onChange({ ownCandy: v ?? 0 })} />

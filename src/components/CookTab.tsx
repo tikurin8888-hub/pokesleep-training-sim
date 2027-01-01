@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { boxOf, type Act, type AppData, type CookPlan, type IvEntry } from '../model';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { boxOf, ivSnapshot, type Act, type AppData, type CookPlan, type ExpectSettings, type IvEntry } from '../model';
 import { DISHES, type Dish } from '../data/recipes';
 import { INGREDIENT_JA, INGREDIENT_SHORT } from '../data/expectLabels';
 import { jaName, pokemonInfo } from '../lib/expect';
-import { INGREDIENTS, PARTY_SIZE, cookOnce, findParty, membersOf, needsOf, type Party, type Phase } from '../lib/party';
+import { INGREDIENTS, PARTY_SIZE, cookOnce, membersOf, needsOf, searchParty, type Party, type Phase } from '../lib/party';
 import { prepPlan, togglePrep } from '../lib/prep';
+import { getResult, hash, setResult } from '../lib/results';
 import { MAX_STOCK } from '../lib/screenshot';
 import type { PokemonType } from '../data/types';
 import { DishTiles, Ing, toggled } from './DishTiles';
@@ -32,6 +33,36 @@ interface Props {
   onOpenBox: (id?: string) => void;
 }
 
+interface Found { key: string; party: Party | null; failed?: boolean }
+
+/** 編成を探す。長くかかるので、操作を止めないように少しずつ進め、同じ条件の結果は端末に覚えておく。計算中は前の結果を返す */
+function useParty(box: IvEntry[], s: ExpectSettings, plan: CookPlan): { party: Party | null; failed: boolean; busy: boolean } {
+  const key = useMemo(() => 'party|' + hash(JSON.stringify([box.map((e) => [e.id, ivSnapshot(e)]), { ...s, sortBy: '', sortLevel: '' }, { ...plan, prep: undefined }])), [box, s, plan]);
+  const live = useRef({ box, s, plan });
+  useEffect(() => { live.current = { box, s, plan }; });
+  const [done, setDone] = useState<Found | null>(null);
+  const found = getResult<Found>(key) ?? done;
+  useEffect(() => {
+    if (getResult(key)) return;
+    let run: ReturnType<typeof searchParty> | null = null;
+    let t = window.setTimeout(function step() {
+      try {
+        const now = live.current;
+        run ??= searchParty(membersOf(now.box, now.s, now.plan.level), now.plan);
+        const until = performance.now() + 30;
+        for (;;) {
+          const r = run.next();
+          if (r.done) { const next = { key, party: r.value }; setResult(key, next); setDone(next); return; }
+          if (performance.now() > until) break;
+        }
+      } catch { setDone({ key, party: null, failed: true }); return; }
+      t = window.setTimeout(step, 0);
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [key]);
+  return { party: found?.party ?? null, failed: !!found?.failed, busy: found?.key !== key };
+}
+
 function Step({ no, title, children }: { no: number; title: string; children?: ReactNode }) {
   return <h2 className="cook-step"><span aria-hidden="true">{no}</span>{title}{children}</h2>;
 }
@@ -43,7 +74,6 @@ export function CookTab({ data, update, act, onOpenBox }: Props) {
 
   const box = useMemo(() => boxOf(data.ivEntries), [data.ivEntries]);
   const byId = useMemo(() => new Map(box.map((e) => [e.id, e])), [box]);
-  const members = useMemo(() => membersOf(box, data.expect, plan.level), [box, data.expect, plan.level]);
   const needs = useMemo(() => needsOf(plan), [plan]);
   const [mode, setMode] = useState<'cook' | 'prep'>('cook');
   const prep = useMemo(() => prepPlan(plan), [plan]);
@@ -53,8 +83,8 @@ export function CookTab({ data, update, act, onOpenBox }: Props) {
     const t = window.setTimeout(() => setLater(plan), 250);
     return () => window.clearTimeout(t);
   }, [plan]);
-  const party = useMemo(() => findParty(members, later), [members, later]);
-  const busy = later !== plan;
+  const { party, failed, busy: searching } = useParty(box, data.expect, later);
+  const busy = searching || later !== plan;
 
   const dishes = plan.dishes.filter((x) => byKey.has(x.key));
 
@@ -173,6 +203,10 @@ export function CookTab({ data, update, act, onOpenBox }: Props) {
                 onFix={(id) => set({ fixed: fixed.includes(id) ? fixed.filter((x) => x !== id) : [...fixed, id] })}
                 onExclude={(id) => set({ excluded: [...excluded, id] })} />
             </div>
+          ) : busy ? (
+            <div className="card box-hint"><p className="muted">計算中…</p></div>
+          ) : failed ? (
+            <div className="card box-hint"><p className="warn">データが足りず計算できません。</p></div>
           ) : (
             <div className="card box-hint"><p className="warn">候補の子がいません。下の「条件を変える」で「使わない」にした子を戻してください。</p></div>
           )}

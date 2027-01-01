@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { readNumber } from '../lib/readNumber';
 
 interface Props {
   value: number | null;
@@ -28,20 +29,24 @@ export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, 
 
   const clamp = (n: number) => Math.max(min, Math.min(max, n));
   const commit = (t: string) => {
-    const z = t.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[^0-9-]/g, '');
-    if (z === '') {
-      if (allowEmpty) { if (value != null) onChange(null); }
+    // 欄を通り過ぎただけなら変更にしない（現在Lvの欄は、変更すると残りEXPを消すため）
+    if (t === (value == null ? '' : String(value))) return;
+    const read = readNumber(t);
+    if (read === null) {
+      if (allowEmpty && t.trim() === '') { if (value != null) onChange(null); }
       else setText(value == null ? '' : String(value));
       return;
     }
-    const n = clamp(parseInt(z, 10));
-    // 欄を通り過ぎただけなら変更にしない（現在Lvの欄は、変更すると残りEXPを消すため）
+    const n = clamp(read);
     if (n !== value) onChange(n);
     setText(String(n));
   };
   const bump = (d: number) => {
-    const cur = value ?? from;
-    onChange(clamp(cur + d));
+    // iPhone ではボタンを押しても欄の確定が起きないので、入力途中の数字から増減する
+    const typed = text !== (value == null ? '' : String(value)) ? readNumber(text) : value;
+    const n = clamp((typed ?? from) + d);
+    if (n !== value) onChange(n);
+    setText(String(n));
   };
 
   return (

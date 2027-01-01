@@ -102,7 +102,9 @@ export function createSync(io: SyncIO) {
       }
       const v = remote.updatedAt;
       if (v === local.updatedAt) { clearTimeout(timer); setMeta({ base: v, pushed: null }); io.onState('synced'); return; }
-      if (v === meta.base || v === meta.pushed) {
+      // この端末のデータだけが消えた・読めなかったとき（一度も保存していない空のデータ）。空のデータを送ってクラウドを消さない
+      const lost = local.updatedAt === 0 && isEmpty(local);
+      if (!lost && (v === meta.base || v === meta.pushed)) {
         // クラウドは自分が知っている版のまま。この端末の続きを送る
         setMeta({ base: v, pushed: null });
         schedule(SAVE_DELAY);

@@ -32,7 +32,10 @@ export function DetailPanel({ open, active, label, hint, items, currentId, onSel
     setShownId(currentId);
     setTall(currentId !== null);
   }
-  const step = (id: string) => { setShownId(id); onSelect(id); };
+  /** 入力途中の数字を確定してから移る・閉じる */
+  const settle = () => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); };
+  const close = () => { settle(); onSelect(null); };
+  const step = (id: string) => { settle(); setShownId(id); onSelect(id); };
   // 別のポケモンに変わったら一番上から見せる。スクロールするのはPCでは列全体、スマホでは中身だけ
   const panelRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -58,16 +61,14 @@ export function DetailPanel({ open, active, label, hint, items, currentId, onSel
     swiped.current = true; // 直後の click で元に戻さない
     if (dy < 0) setTall(true);
     else if (tall) setTall(false);
-    else onSelect(null);
+    else close();
   };
   // 開いた直後の自動スクロールや、シートの中のスクロールでは閉じないよう、ページの scroll ではなく外側での指の動きを見る
   const outsideY = useRef<number | null>(null);
   const outsideMove = (y: number) => {
     if (outsideY.current === null || Math.abs(y - outsideY.current) < SCROLL) return;
     outsideY.current = null;
-    // 入力途中の数字を確定してから閉じる
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    onSelect(null);
+    close();
   };
   const toggle = () => {
     if (swiped.current) swiped.current = false;
@@ -77,7 +78,7 @@ export function DetailPanel({ open, active, label, hint, items, currentId, onSel
   return (
     <>
     {open && active && (
-      <div className="sheet-backdrop" aria-hidden="true" onClick={() => onSelect(null)} onWheel={() => onSelect(null)}
+      <div className="sheet-backdrop" aria-hidden="true" onClick={close} onWheel={close}
         onTouchStart={(e) => { outsideY.current = e.touches[0].clientY; }} onTouchMove={(e) => outsideMove(e.touches[0].clientY)} />
     )}
     <aside ref={panelRef} className={'col-detail' + (open ? ' open' : '') + (active ? ' active' : '') + (tall ? ' tall' : '')} aria-label={label}>

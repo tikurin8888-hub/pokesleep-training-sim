@@ -1,4 +1,5 @@
 import { toPng } from 'html-to-image';
+import { localDate } from './localDate';
 
 /** 要素をPNGにして保存（スマホは共有シート、PCはダウンロード） */
 export async function saveNodeAsPng(node: HTMLElement, prefix = 'pokesleep') {
@@ -6,7 +7,7 @@ export async function saveNodeAsPng(node: HTMLElement, prefix = 'pokesleep') {
   node.classList.add('capturing');
   try {
     const url = await toPng(node, { pixelRatio: 2, backgroundColor: '#172730', skipFonts: true });
-    const name = `${prefix}-${new Date().toISOString().slice(0, 10)}.png`;
+    const name = `${prefix}-${localDate()}.png`;
     const blob = await (await fetch(url)).blob();
     const file = new File([blob], name, { type: 'image/png' });
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };

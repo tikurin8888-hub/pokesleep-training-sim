@@ -157,7 +157,7 @@ export function sleepDays(
   if (exp <= 0) return { days: 0, withGsd: false, incense: 0 };
   const base = Math.round(100 * (1 + 0.14 * Math.max(0, Math.min(5, settings.sleepExpBonus))));
   const rate = NATURE_SLEEP_RATE[nature];
-  const perDay = (mul: number) => Math.floor(base * mul * rate);
+  const perDay = (mul: number) => Math.floor(base * mul * rate + 1e-9); // 300×0.82 が 245.99… になる誤差を除く
 
   const plainMul = incense === 'everyday' ? 2 : 1;
   const plainDays = Math.ceil(exp / perDay(plainMul));

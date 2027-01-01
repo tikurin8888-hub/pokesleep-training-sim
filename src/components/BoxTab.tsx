@@ -1,11 +1,11 @@
-import { useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useViewScroll } from '../lib/useViewScroll';
-import { boxOf, newIvEntry, syncEntriesFromIv, type Act, type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
+import { boxOf, newIvEntry, openOnly, syncEntriesFromIv, type Act, type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
 import { TYPE_COLOR } from '../data/types';
 import { FIELDS, favoriteBerries, jaName, pokemonInfo, sortValue } from '../lib/expect';
 import { lookalikes } from '../lib/rank';
 import { ivResultOf, judgeKey, settingsKey } from '../lib/judge';
-import { gradeRank, type Grade } from '../lib/select';
+import { gradeRank, type Evaluation, type Grade } from '../lib/select';
 import { useJudged } from '../lib/useJudged';
 import { byLevel, sendIvToTraining, type ExpMode } from '../lib/compute';
 import { saveNodeAsPng } from '../lib/saveImage';
@@ -38,6 +38,33 @@ const SORT_LABEL: Record<ExpectSettings['sortBy'], string> = {
 // 個体を直したら、そこから取り込んだ育成リストの1匹にも反映する項目
 const SYNC_KEYS: (keyof IvEntry)[] = ['pokemon', 'currentLv', 'targetLv', 'nature', 'evolveTo'];
 
+interface TileProps {
+  entry: IvEntry; ev: Evaluation | null; failed: boolean; on: boolean; training: boolean;
+  /** 同じポケモンがほかにもいる */
+  alike: boolean;
+  onSelect: (id: string | null) => void;
+}
+
+/** ボックスの1匹。数が多いので、中身が変わったものだけ描き直す */
+const BoxTile = memo(function BoxTile({ entry, ev, failed, on, training, alike, onSelect }: TileProps) {
+  return (
+    <button type="button" role="option" aria-selected={on}
+      className={'iv-tile' + (on ? ' on' : '') + (ev?.grade === 'go' ? ' dim' : '')}
+      title={[ev && `厳選${GRADE[ev.grade].short}・神個体比${fPct(godOf(ev))}・総合力 上位${fTop(ev.topPct)}`, training && '育成リストに入っています', entry.memo].filter(Boolean).join('・')}
+      onClick={(e) => { onSelect(on ? null : entry.id); if (!on) revealTile(e.currentTarget); }}>
+      <span className="t-lv">{entry.currentLv === entry.targetLv ? `Lv.${entry.currentLv}` : `${entry.currentLv}→${entry.targetLv}`}</span>
+      <Moon type={pokemonInfo(entry.evolveTo || entry.pokemon)?.type} ratio={ev ? godOf(ev) / 100 : 0} badge={ev ? GRADE[ev.grade].mark : null} badgeClass={ev ? 'g-' + ev.grade : ''} />
+      <span className="t-name">{jaName(entry.evolveTo || entry.pokemon)}</span>
+      {ev ? <TileScore ev={ev} /> : <span className="t-total">{failed ? 'データなし' : '計算中…'}</span>}
+      {entry.check ? <span className="t-short warn">要確認</span> : ev?.missingSubs && <span className="t-short warn">未入力あり</span>}
+      {training && <span className="t-train">育成中</span>}
+      {/* 同じポケモンが何匹もいるときは、開かなくても見分けられるようにする。目標Lvまでに開くものだけ */}
+      {alike && <SubTags openOnly subSkills={entry.subSkills} lv={entry.targetLv} />}
+      {entry.memo && <span className="t-memo">{entry.memo}</span>}
+    </button>
+  );
+});
+
 /** 登録した個体の一覧。1匹を開くと、判定・期待値・育成のアメをまとめて見られる */
 export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan, onOpenPick }: Props) {
   const [view, setView] = useViewScroll<View>('list');
@@ -48,8 +75,9 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan, o
   const patch = (id: string, p: Partial<IvEntry>) => update((d) => {
     const ivEntries = d.ivEntries.map((e) => (e.id === id ? { ...e, ...p } : e));
     const iv = ivEntries.find((e) => e.id === id);
-    const sync = iv && SYNC_KEYS.some((k) => k in p);
-    return { ...d, ivEntries, entries: sync ? syncEntriesFromIv(d.entries, iv) : d.entries };
+    const before = d.ivEntries.find((e) => e.id === id);
+    const sync = iv && before && SYNC_KEYS.some((k) => k in p);
+    return { ...d, ivEntries, entries: sync ? syncEntriesFromIv(d.entries, iv, before) : d.entries };
   });
   const setS = (p: Partial<ExpectSettings>) => update((d) => ({ ...d, expect: { ...d.expect, ...p } }));
   const setSel = (p: Partial<SelectSettings>) => update((d) => ({ ...d, select: { ...d.select, ...p } }));
@@ -80,7 +108,7 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan, o
 
   // 開いている個体（collapsed: false の1匹）
   const selected = rows.find((r) => !r.entry.collapsed) ?? null;
-  const select = (id: string | null) => setIv((es) => es.map((e) => ({ ...e, collapsed: e.id !== id })));
+  const select = useCallback((id: string | null) => update((d) => ({ ...d, ivEntries: openOnly(d.ivEntries, id) })), [update]);
 
   const sorted = useMemo(() => {
     const shown = results.filter((r) => !r.entry.hidden);
@@ -123,25 +151,9 @@ export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan, o
                   <span className="muted small-note" aria-live="polite">{waiting > 0 ? `計算中… 残り${waiting}匹` : ''}</span>
                 </div>
                 <div className="iv-box pick-box" role="listbox" aria-label="ボックス">
-                  {rows.map(({ entry, ev, failed }) => {
-                    const on = entry.id === selected?.entry.id;
-                    return (
-                      <button key={entry.id} type="button" role="option" aria-selected={on}
-                        className={'iv-tile' + (on ? ' on' : '') + (ev?.grade === 'go' ? ' dim' : '')}
-                        title={[ev && `厳選${GRADE[ev.grade].short}・神個体比${fPct(godOf(ev))}・総合力 上位${fTop(ev.topPct)}`, inTraining.has(entry.id) && '育成リストに入っています', entry.memo].filter(Boolean).join('・')}
-                        onClick={(e) => { select(on ? null : entry.id); if (!on) revealTile(e.currentTarget); }}>
-                        <span className="t-lv">{entry.currentLv === entry.targetLv ? `Lv.${entry.currentLv}` : `${entry.currentLv}→${entry.targetLv}`}</span>
-                        <Moon type={pokemonInfo(entry.evolveTo || entry.pokemon)?.type} ratio={ev ? godOf(ev) / 100 : 0} badge={ev ? GRADE[ev.grade].mark : null} badgeClass={ev ? 'g-' + ev.grade : ''} />
-                        <span className="t-name">{jaName(entry.evolveTo || entry.pokemon)}</span>
-                        {ev ? <TileScore ev={ev} /> : <span className="t-total">{failed ? 'データなし' : '計算中…'}</span>}
-                        {entry.check ? <span className="t-short warn">要確認</span> : ev?.missingSubs && <span className="t-short warn">未入力あり</span>}
-                        {inTraining.has(entry.id) && <span className="t-train">育成中</span>}
-                        {/* 同じポケモンが何匹もいるときは、開かなくても見分けられるようにする。目標Lvまでに開くものだけ */}
-                        {alike.has(entry.id) && <SubTags openOnly subSkills={entry.subSkills} lv={entry.targetLv} />}
-                        {entry.memo && <span className="t-memo">{entry.memo}</span>}
-                      </button>
-                    );
-                  })}
+                  {rows.map(({ entry, ev, failed }) => (
+                    <BoxTile key={entry.id} entry={entry} ev={ev} failed={failed} on={entry.id === selected?.entry.id} training={inTraining.has(entry.id)} alike={alike.has(entry.id)} onSelect={select} />
+                  ))}
                 </div>
                 <ul className="pick-legend">
                   <li className="box-legend">輪の長さは神個体比</li>

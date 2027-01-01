@@ -1,6 +1,6 @@
 import { POKEMON } from '../data/pokemon';
 import type { PokemonData } from '../data/types';
-import { entryFromIv, syncIvFromEntry, type AppData, type Entry, type Inventory, type IvEntry, type Settings } from '../model';
+import { entryFromIv, syncEntriesFromIv, syncIvFromEntry, type AppData, type Entry, type Inventory, type IvEntry, type Settings } from '../model';
 import { defaultEvolutionTarget, evolutionPath, type EvoStep } from '../data/evolution';
 import { addExp, allocate, calcCandy, napDays, sleepDays, type Allocation, type CandyResult, type SleepResult } from './calc';
 
@@ -186,6 +186,23 @@ export function previewTraining(d: AppData, iv: IvEntry, lv: number, draft?: Tra
     ? { ...d, entries: d.entries.map((e) => (e.id === linked.id ? { ...e, targetLv: lv } : e)) }
     : sendIvToTraining(d, { ...iv, targetLv: lv }, draft);
   return compute(next).rows.find((r) => r.entry.fromIv === iv.id) ?? null;
+}
+
+/** 育成リストの1匹を直す。手持ちアメは同じ系統（例: ヨーギラスとバンギラス）で共通にし、Lvなどはボックスの個体にも反映する */
+export function patchTraining(d: AppData, id: string, patch: Partial<Entry>): AppData {
+  const target = d.entries.find((e) => e.id === id);
+  if (!target) return d;
+  const changed = { ...target, ...patch };
+  const fam = patch.ownCandy !== undefined ? candyFamily(target.pokemon) : null;
+  const entries = d.entries.map((e) => (e.id === id ? changed : fam && candyFamily(e.pokemon) === fam ? { ...e, ownCandy: patch.ownCandy! } : e));
+  if (!changed.fromIv || !('currentLv' in patch || 'targetLv' in patch || 'pokemon' in patch)) return { ...d, entries };
+  const ivEntries = syncIvFromEntry(d.ivEntries, changed);
+  const iv = ivEntries.find((x) => x.id === changed.fromIv);
+  const before = d.ivEntries.find((x) => x.id === changed.fromIv);
+  if (!iv || !before) return { ...d, entries };
+  // 複製して同じ個体につながっている、ほかの行のLvもそろえる（目標Lvは行ごとに違ってよい）
+  const others = new Map(syncEntriesFromIv(entries.filter((e) => e.id !== id), iv, { ...before, targetLv: iv.targetLv }).map((e) => [e.id, e]));
+  return { ...d, ivEntries, entries: entries.map((e) => others.get(e.id) ?? e) };
 }
 
 /** おひるね島や睡眠でもらったEXPを足す。同じ個体につながっている行とボックスのLvにも反映する */

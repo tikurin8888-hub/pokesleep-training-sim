@@ -1,4 +1,5 @@
 import type { PokemonType } from './data/types';
+import { MAX_LEVEL } from './lib/calc';
 import type { BonusEffects, TargetPokemon } from './vendor/nitoyon/data/events';
 
 export type Nature = 'up' | 'none' | 'down';
@@ -339,6 +340,10 @@ export const newEntry = (pokemon: string): Entry => ({
   memo: '',
 });
 
+/** id の1匹だけを開いた状態にする。変わらない個体は同じオブジェクトのまま（描き直しを減らすため） */
+export const openOnly = <T extends { id: string; collapsed?: boolean }>(list: T[], id: string | null): T[] =>
+  list.map((e) => (e.collapsed === (e.id !== id) ? e : { ...e, collapsed: e.id !== id }));
+
 /** ボックスに登録済みの個体（厳選中のものを除く） */
 export const boxOf = (ivs: IvEntry[]) => ivs.filter((e) => !e.candidate);
 
@@ -353,11 +358,14 @@ const EXP_UP = ['Timid', 'Hasty', 'Jolly', 'Naive'];
 const EXP_DOWN = ['Relaxed', 'Brave', 'Sassy', 'Quiet'];
 export const expNatureOf = (nature: string): Nature => (EXP_UP.includes(nature) ? 'up' : EXP_DOWN.includes(nature) ? 'down' : 'none');
 
+/** 育成リストでの目標Lv。今のLvより上にするが、上限は超えない */
+const aimLv = (target: number, current: number) => Math.min(MAX_LEVEL, Math.max(target, current + 1));
+
 /** 個体期待値の個体 → 育成リストの1匹 */
 export const entryFromIv = (iv: IvEntry): Entry => ({
   ...newEntry(iv.pokemon),
   currentLv: iv.currentLv,
-  targetLv: Math.max(iv.targetLv, iv.currentLv + 1),
+  targetLv: aimLv(iv.targetLv, iv.currentLv),
   nature: expNatureOf(iv.nature),
   memo: iv.memo,
   ...(iv.evolveTo ? { evolve: true, evolveTo: iv.evolveTo } : {}),
@@ -367,8 +375,10 @@ export const entryFromIv = (iv: IvEntry): Entry => ({
 /**
  * 個体期待値の個体を直したとき、そこから取り込んだ育成リストの1匹（Entry.fromIv）にも反映する。
  * 対象: ポケモン・現在Lv・目標Lv・性格のEXP補正・進化先。
+ * before は直す前の個体。目標Lvと進化は育成リストの側でも変えられるので、個体で変えていなければ育成リストの値を残す。
  */
-export function syncEntriesFromIv(entries: Entry[], iv: IvEntry): Entry[] {
+export function syncEntriesFromIv(entries: Entry[], iv: IvEntry, before: IvEntry): Entry[] {
+  const evolve = iv.pokemon !== before.pokemon || (iv.evolveTo ?? null) !== (before.evolveTo ?? null);
   return entries.map((e) => {
     if (e.fromIv !== iv.id) return e;
     const lvChanged = e.currentLv !== iv.currentLv;
@@ -376,12 +386,11 @@ export function syncEntriesFromIv(entries: Entry[], iv: IvEntry): Entry[] {
       ...e,
       pokemon: iv.pokemon,
       currentLv: iv.currentLv,
-      targetLv: Math.max(iv.targetLv, iv.currentLv + 1),
+      targetLv: aimLv(iv.targetLv !== before.targetLv ? iv.targetLv : e.targetLv, iv.currentLv),
       // Lvが変わったら「次Lvまで残りEXP」は前のLvの値なので空に戻す
       expToNext: lvChanged ? null : e.expToNext,
       nature: expNatureOf(iv.nature),
-      evolve: !!iv.evolveTo,
-      evolveTo: iv.evolveTo ?? null,
+      ...(evolve ? { evolve: !!iv.evolveTo, evolveTo: iv.evolveTo ?? null, evolveCandy: null } : {}),
     };
   });
 }
@@ -393,7 +402,7 @@ export function syncIvFromEntry(ivs: IvEntry[], e: Entry): IvEntry[] {
     ...iv,
     pokemon: e.pokemon,
     currentLv: e.currentLv,
-    targetLv: e.targetLv,
+    targetLv: Math.max(e.targetLv, e.currentLv),
     ...(e.pokemon !== iv.pokemon ? { evolveTo: null } : {}),
   }));
 }

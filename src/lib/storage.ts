@@ -1,30 +1,64 @@
-import { emptyData, defaultSettings, defaultExpectSettings, defaultSelectSettings, defaultCookPlan, defaultSwapPlan, defaultBestPlan, defaultEventPlan, type AppData } from '../model';
+import { emptyData, defaultSettings, defaultExpectSettings, defaultSelectSettings, defaultCookPlan, defaultSwapPlan, defaultBestPlan, defaultEventPlan, type AppData, type Entry, type IvEntry } from '../model';
 import { firebaseConfig } from '../firebase-config';
 import type { SyncMeta } from './sync';
 
-const LOCAL_KEY = 'pokesleep-training-sim:v1';
+export const LOCAL_KEY = 'pokesleep-training-sim:v1';
+/** 読めなかったデータをそのまま残しておく場所 */
+const BROKEN_KEY = 'pokesleep-training-sim:broken';
 
 export function loadLocal(): AppData {
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(LOCAL_KEY);
+    raw = localStorage.getItem(LOCAL_KEY);
     if (!raw) return emptyData();
     return normalize(JSON.parse(raw));
   } catch {
+    // 次の保存で消えてしまわないように、読めなかった中身を別の場所に残す
+    try { if (raw) localStorage.setItem(BROKEN_KEY, raw); } catch { /* 残せなくても起動は続ける */ }
     return emptyData();
   }
 }
 
-export function saveLocal(data: AppData) {
-  localStorage.setItem(LOCAL_KEY, JSON.stringify(data));
+/** この端末に保存する。空きが足りなければ古い控えを減らす。それでも保存できなければ false */
+export function saveLocal(data: AppData): boolean {
+  const json = JSON.stringify(data);
+  for (;;) {
+    try { localStorage.setItem(LOCAL_KEY, json); return true; } catch { if (!dropOldestBackup()) return false; }
+  }
 }
+
+/** 同じブラウザの別の画面（タブ）が保存したデータ。今のデータより新しいときだけ返す */
+export function newerFromOtherTab(ev: Pick<StorageEvent, 'key' | 'newValue'>, now: AppData): AppData | null {
+  if (ev.key !== LOCAL_KEY || !ev.newValue) return null;
+  try {
+    const d = normalize(JSON.parse(ev.newValue));
+    return d.updatedAt > now.updatedAt ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+const num = (x: unknown, or: number) => (typeof x === 'number' && Number.isFinite(x) ? x : or);
+/** 画面が開けなくなるような壊れた行を捨て、欠けた数字や配列を補う。正しい行はそのまま返す */
+function usableRows<T extends { id: string; pokemon: string; currentLv: number; targetLv: number }>(list: unknown, fix: (e: T) => T): T[] {
+  if (!Array.isArray(list)) return [];
+  return list.filter((e) => isObject(e) && typeof e.id === 'string' && typeof e.pokemon === 'string').map((e: T) => {
+    const currentLv = num(e.currentLv, 1);
+    return fix(currentLv === e.currentLv && num(e.targetLv, NaN) === e.targetLv ? e : { ...e, currentLv, targetLv: num(e.targetLv, currentLv) });
+  });
+}
+const fixEntry = (e: Entry): Entry => (num(e.ownCandy, NaN) === e.ownCandy ? e : { ...e, ownCandy: 0 });
+const fixIv = (e: IvEntry): IvEntry => (Array.isArray(e.subSkills) && num(e.skillLevel, NaN) === e.skillLevel
+  ? e : { ...e, subSkills: Array.isArray(e.subSkills) ? e.subSkills : [null, null, null, null, null], skillLevel: num(e.skillLevel, 1) });
 
 export function normalize(d: Partial<AppData> | null | undefined): AppData {
   const base = emptyData();
   if (!d) return base;
   return {
     version: 1,
-    entries: Array.isArray(d.entries) ? d.entries : [],
-    ivEntries: Array.isArray(d.ivEntries) ? d.ivEntries : [],
+    entries: usableRows(d.entries, fixEntry),
+    ivEntries: usableRows(d.ivEntries, fixIv),
     expect: (() => {
       const ex = { ...defaultExpectSettings(), ...(d.expect ?? {}) };
       if (!(ex.tapMinutes > 0)) ex.tapMinutes = 180; // 「タップしない」は廃止
@@ -59,6 +93,18 @@ export function loadLocalBackups(): Backup[] {
   }
 }
 
+/** 一番古い控えを1つ消す。控えがなければ false */
+function dropOldestBackup(): boolean {
+  try {
+    const list = JSON.parse(localStorage.getItem(BACKUP_KEY) ?? '[]') as unknown[];
+    if (!Array.isArray(list) || list.length === 0) return false;
+    if (list.length === 1) localStorage.removeItem(BACKUP_KEY); else localStorage.setItem(BACKUP_KEY, JSON.stringify(list.slice(0, -1)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** 今のデータを置き換える前に、この端末に控えを残す。容量が足りなければ古い控えから減らす */
 export function addLocalBackup(data: AppData, reason: string) {
   const savedAt = Date.now();
@@ -80,7 +126,10 @@ export function loadSyncMeta(uid: string): SyncMeta | null {
     return null;
   }
 }
-export const storeSyncMeta = (uid: string, m: SyncMeta) => localStorage.setItem(SYNC_KEY, JSON.stringify({ uid, ...m }));
+export const storeSyncMeta = (uid: string, m: SyncMeta) => {
+  // 書けなくても同期は続ける（次に開いたとき、初めての端末として確かめ直すだけ）
+  try { localStorage.setItem(SYNC_KEY, JSON.stringify({ uid, ...m })); } catch { /* 空きがない */ }
+};
 
 // ---------------------------------------------------------------- クラウド（Firebase）
 

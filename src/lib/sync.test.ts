@@ -135,4 +135,15 @@ describe('クラウド同期', () => {
     expect(sameContent(d, { ...d, ivEntries: [{ ...iv, collapsed: true }], updatedAt: 9 })).toBe(true);
     expect(sameContent(d, { ...d, ivEntries: [{ ...iv, currentLv: 11 }] })).toBe(false);
   });
+
+  it('端末のデータだけが消えていたら、空のデータを送らず、クラウドから戻す', async () => {
+    const cloud = new Cloud();
+    const phone = new Device(cloud);
+    phone.open(); phone.receive(); phone.memo('大事なデータ'); await settle();
+    phone.close();
+    phone.data = emptyData(); // 同期の記録は残っているが、本体が読めなかった
+    phone.open(); phone.receive(); await settle();
+    expect(phone.text).toBe('大事なデータ');
+    expect(cloud.doc?.entries[0].memo).toBe('大事なデータ');
+  });
 });

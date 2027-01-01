@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { boxOf, type AppData } from '../model';
+import { localDate } from '../lib/localDate';
 import { cloudAvailable, loadCloudBackups, loadLocalBackups, normalize, type Backup, type CloudUser } from '../lib/storage';
 
 interface Props {
@@ -21,8 +22,9 @@ export function DataTab({ data, user, onReplace }: Props) {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `pokesleep-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `pokesleep-backup-${localDate()}.json`;
     a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   };
   const importJson = async (f: File) => {
     let d: AppData;
@@ -96,7 +98,7 @@ export function DataTab({ data, user, onReplace }: Props) {
         <div className="row-btns">
           <button type="button" className="btn" onClick={exportJson}>書き出す</button>
           <button type="button" className="btn ghost" onClick={() => fileRef.current?.click()}>読み込む</button>
-          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
+          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; /* 同じファイルをもう一度選べるように */ if (f) void importJson(f); }} />
         </div>
       </section>
     </main>
