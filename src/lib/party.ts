@@ -281,19 +281,26 @@ function guideOf(team: Member[], needs: Lack[], power: number): number {
   return sum ** (1 / power);
 }
 
+/** 途中で yield して、画面を止めずに少しずつ進める計算 */
+type Steps<T> = Generator<undefined, T>;
+
 /** 1匹ずつ・2匹ずつの入れ替えで良くならなくなるまで直す */
-function improve(start: Member[], fixed: number, pool: Member[], score: (t: Member[]) => number, pairs: boolean) {
+function* improve(start: Member[], fixed: number, pool: Member[], score: (t: Member[]) => number, pairs: boolean): Steps<{ team: Member[]; score: number }> {
   let team = start, best = score(start);
   for (let again = true; again;) {
     again = false;
     let next = team;
     const consider = (t: Member[]) => { const v = score(t); if (v < best - 1e-9) { best = v; next = t; } };
     const free = pool.filter((m) => !team.includes(m));
-    for (let a = fixed; a < team.length; a++) for (const m of free) consider(team.map((x, k) => (k === a ? m : x)));
+    for (let a = fixed; a < team.length; a++) {
+      for (const m of free) consider(team.map((x, k) => (k === a ? m : x)));
+      yield;
+    }
     if (next === team && pairs) {
       for (let a = fixed; a < team.length; a++) for (let b = a + 1; b < team.length; b++) {
-        for (let i = 0; i < free.length; i++) for (let j = i + 1; j < free.length; j++) {
-          consider(team.map((x, k) => (k === a ? free[i] : k === b ? free[j] : x)));
+        for (let i = 0; i < free.length; i++) {
+          for (let j = i + 1; j < free.length; j++) consider(team.map((x, k) => (k === a ? free[i] : k === b ? free[j] : x)));
+          yield;
         }
       }
     }
@@ -343,7 +350,7 @@ const simpler = (days: number) => Math.max(days * 1.05, days + 0.2);
  * 5匹を途中で入れ替えて、全部そろうまでを一番短くする。
  * 「どの編成で何日集めるか」を線形計画で解き、今の重さで一番かせげる編成を足して解き直す、をくり返す
  */
-function findRotation(first: Member[][], fixed: Member[], pool: Member[], size: number, lacking: Lack[]): { team: Member[]; days: number }[] | null {
+function* findRotation(first: Member[][], fixed: Member[], pool: Member[], useful: Member[], size: number, lacking: Lack[]): Steps<{ team: Member[]; days: number }[] | null> {
   const teams: Member[][] = [];
   const rates: number[][] = [];
   const known = new Set<string>();
@@ -357,22 +364,22 @@ function findRotation(first: Member[][], fixed: Member[], pool: Member[], size: 
     return true;
   };
   /** 重さ y の食材を1日に一番多く集める編成 */
-  const richest = (y: number[], from?: Member[]) => {
+  function* richest(y: number[], from?: Member[]) {
     const score = (t: Member[]) => {
       const all = partyDaily(t);
       return -lacking.reduce((a, { i }, k) => a + y[k] * all.reduce((b, d) => b + d[i], 0), 0);
     };
-    return improve(from ?? fillTeam(fixed, pool, size, score), fixed.length, pool, score, false);
-  };
+    return yield* improve(from ?? fillTeam(fixed, pool, size, score), fixed.length, useful, score, false);
+  }
   first.forEach(add);
-  lacking.forEach((_, k) => add(richest(lacking.map((x, j) => (j === k ? 1 : 1e-4) / x.short)).team));
+  for (const k of lacking.keys()) add((yield* richest(lacking.map((x, j) => (j === k ? 1 : 1e-4) / x.short))).team);
 
   const value = lacking.map((x) => x.short);
   let sol = solveTimes(rates, value);
   for (let round = 0; sol && round < 30; round++) {
     const { y } = sol;
     const busiest = teams[sol.times.indexOf(Math.max(...sol.times))];
-    const found = [richest(y), richest(y, busiest)].filter((x) => -x.score > 1 + 1e-3).map((x) => add(x.team));
+    const found = [yield* richest(y), yield* richest(y, busiest)].filter((x) => -x.score > 1 + 1e-3).map((x) => add(x.team));
     if (!found.some(Boolean)) break;
     sol = solveTimes(rates, value);
   }
@@ -407,8 +414,17 @@ function fillTeam(from: Member[], pool: Member[], size: number, score: (t: Membe
   return t;
 }
 
-/** 不足が一番早くそろう5匹（入れ替えるなら、その順番も）を探す。不足がない・候補がいないなら null */
+/** 最後まで続けて計算する */
 export function findParty(members: Member[], plan: CookPlan): Party | null {
+  const g = searchParty(members, plan);
+  for (;;) { const r = g.next(); if (r.done) return r.value; }
+}
+
+/**
+ * 不足が一番早くそろう5匹（入れ替えるなら、その順番も）を探す。不足がない・候補がいないなら null。
+ * 画面が固まらないように、呼ぶ側で少しずつ進められる（途中は undefined を渡す）
+ */
+export function* searchParty(members: Member[], plan: CookPlan): Steps<Party | null> {
   const needs = needsOf(plan);
   const short = needs.filter((n) => n.short > 0).map((n) => ({ i: INDEX.get(n.ing)!, short: n.short }));
   if (short.length === 0) return null;
@@ -421,6 +437,9 @@ export function findParty(members: Member[], plan: CookPlan): Party | null {
   const noSource = new Set(short.filter((x) => !sourced.includes(x)).map((x) => INGREDIENTS[x.i]));
   const score = (t: Member[]) => scoreOf(t, lacking);
   const size = Math.min(PARTY_SIZE, fixed.length + pool.length);
+  // 不足の食材を集めず、仲間も助けない子は、入れ替えても良くならないので試さない
+  const useful = pool.filter((m) => m.helpBonus > 0 || m.recoveryBonus > 0 || m.teamHeal > 0 || lacking.some(({ i }) => m.gathers(i)));
+  yield;
 
   // 出発点: 1匹ずつ足していく編成と、食材ごとに一番集める子から始める編成
   const firsts: Member[][] = [[]];
@@ -432,13 +451,14 @@ export function findParty(members: Member[], plan: CookPlan): Party | null {
   for (const power of [1, 3]) {
     const guide = (t: Member[]) => guideOf(t, lacking, power);
     for (const f of firsts) {
-      const near = improve(fillTeam([...fixed, ...f], pool, size, guide), fixed.length, pool, guide, false).team;
-      const r = improve(near, fixed.length, pool, score, false);
+      const near = (yield* improve(fillTeam([...fixed, ...f], pool, size, guide), fixed.length, useful, guide, false)).team;
+      const r = yield* improve(near, fixed.length, useful, score, false);
       found.set(r.team.map((m) => m.entry.id).sort().join(), r);
     }
   }
-  const best = [...found.values()].sort((a, b) => a.score - b.score).slice(0, 3)
-    .map((r) => improve(r.team, fixed.length, pool, score, true)).sort((a, b) => a.score - b.score);
+  const best: { team: Member[]; score: number }[] = [];
+  for (const r of [...found.values()].sort((a, b) => a.score - b.score).slice(0, 3)) best.push(yield* improve(r.team, fixed.length, useful, score, true));
+  best.sort((a, b) => a.score - b.score);
 
   const daysOf = (t: Member[]) => { const p = paceOf(t, lacking); return p.missing > 0 ? Infinity : p.worst; };
   const sumOf = (t: Member[]) => { const all = partyDaily(t); return INGREDIENTS.map((_, i) => all.reduce((a, d) => a + d[i], 0)); };
@@ -456,6 +476,7 @@ export function findParty(members: Member[], plan: CookPlan): Party | null {
     for (const t of near) {
       const days = daysOf(t);
       if (days > limitDays && best[0].team !== t) continue;
+      yield;
       const r = bagOf(t)!;
       const v = [Math.round((days + r.delay) * 10), r.spareIn];
       if (v[0] < pick[0] || (v[0] === pick[0] && v[1] < pick[1] - 0.5)) { pick = v; team = t; }
@@ -472,7 +493,7 @@ export function findParty(members: Member[], plan: CookPlan): Party | null {
 
   // ---- 途中で入れ替えたほうが早いなら、集める順に並べる
   const single = daysOf(team);
-  const turns = plan.rotate && size === PARTY_SIZE && pool.length > size - fixed.length ? findRotation([team], fixed, pool, size, lacking) : null;
+  const turns = plan.rotate && size === PARTY_SIZE && pool.length > size - fixed.length ? yield* findRotation([team], fixed, pool, useful, size, lacking) : null;
   const total = turns?.reduce((a, x) => a + x.days, 0) ?? Infinity;
   if (turns && turns.length > 1 && simpler(total) < single) {
     // 手持ちの割合が少ない食材を多く集める編成から先にする

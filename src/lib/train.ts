@@ -106,7 +106,7 @@ export function applyTraining(d: AppData, id: string, t: Trained): AppData {
     };
     ivEntries = ivEntries.map((x) => (x.id === iv.id ? changed : x));
     // 複製などで同じ個体につながっている、ほかの行にも反映する
-    const others = new Map(syncEntriesFromIv(entries.filter((x) => x.id !== id), changed).map((x) => [x.id, x]));
+    const others = new Map(syncEntriesFromIv(entries.filter((x) => x.id !== id), changed, iv).map((x) => [x.id, x]));
     entries = entries.map((x) => others.get(x.id) ?? x);
   }
   return { ...d, entries, ivEntries, inventory, settings };

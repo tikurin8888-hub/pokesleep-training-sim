@@ -31,7 +31,7 @@ export function PokemonPicker({ onPick, placeholder = 'ポケモンを追加（�
         onChange={(e) => { setQ(e.target.value); setOpen(true); if (inline) requestAnimationFrame(() => inputRef.current?.scrollIntoView({ block: 'start' })); }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && list[0]) pick(list[0].key); }}
+        onKeyDown={(e) => { /* 変換を確定する Enter（Safari は keyCode 229）では選ばない */ if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229 && list[0]) pick(list[0].key); }}
       />
       {open && list.length > 0 && (
         <ul className="picker-list">

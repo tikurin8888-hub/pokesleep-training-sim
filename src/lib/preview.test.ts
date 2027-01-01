@@ -22,7 +22,7 @@ describe('previewTraining', () => {
     const row = previewTraining(d, iv, 50)!;
     expect(row.entry.method).toBe('boost');
     expect(row.candy.shortage).toBe(row.candy.candy - 100);
-    const synced = compute({ ...d, entries: syncEntriesFromIv(d.entries, { ...iv, targetLv: 50 }) }).rows[0];
+    const synced = compute({ ...d, entries: syncEntriesFromIv(d.entries, { ...iv, targetLv: 50 }, iv) }).rows[0];
     expect(row.candy).toEqual(synced.candy);
   });
 });

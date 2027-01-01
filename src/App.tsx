@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useViewScroll } from './lib/useViewScroll';
-import { boxOf, newEntry, syncIvFromEntry, type Act, type AppData, type Entry, type Method, type Settings } from './model';
-import { boostLeft, candyFamily, compute, EXP_MODE_LABEL, fmt, sendIvsToTraining, type ExpMode } from './lib/compute';
-import { addLocalBackup, cloudAvailable, loadLocal, loadSyncMeta, saveCloud, saveLocal, signIn, signOutCloud, storeSyncMeta, watchCloud, watchUser, type CloudUser } from './lib/storage';
-import { createSync, sameContent, type SyncState } from './lib/sync';
+import { boxOf, newEntry, openOnly, type Act, type AppData, type Entry, type Method, type Settings } from './model';
+import { boostLeft, candyFamily, compute, EXP_MODE_LABEL, fmt, patchTraining, sendIvsToTraining, type ExpMode } from './lib/compute';
+import { addLocalBackup, cloudAvailable, loadLocal, loadSyncMeta, newerFromOtherTab, saveCloud, saveLocal, signIn, signOutCloud, storeSyncMeta, watchCloud, watchUser, type CloudUser } from './lib/storage';
+import { createSync, keepView, sameContent, type SyncState } from './lib/sync';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { DataTab } from './components/DataTab';
 import { BoostLimit } from './components/BoostLimit';
 import { BoxImport } from './components/BoxImport';
@@ -71,10 +72,25 @@ export default function App() {
   /** ほかの端末のデータに切り替わり、この端末だけの変更を控えに残したときのお知らせ */
   const [replaced, setReplaced] = useState(false);
 
+  /** 空き容量がないなどで、この端末に保存できなかった */
+  const [saveFailed, setSaveFailed] = useState(false);
+
   const setData = useCallback((next: AppData) => {
     dataRef.current = next;
     setDataRaw(next);
-    saveLocal(next);
+    setSaveFailed(!saveLocal(next));
+  }, []);
+
+  // 同じブラウザで2つ開いているとき、もう一方で保存した新しいデータに合わせる（古いデータで上書きしないように）
+  useEffect(() => {
+    const onStorage = (ev: StorageEvent) => {
+      const next = newerFromOtherTab(ev, dataRef.current);
+      if (!next) return;
+      dataRef.current = keepView(next, dataRef.current);
+      setDataRaw(dataRef.current);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   const update = useCallback((fn: (d: AppData) => AppData) => {
@@ -134,17 +150,7 @@ export default function App() {
 
   // ---- 操作
   const setEntries = (fn: (es: Entry[]) => Entry[]) => update((d) => ({ ...d, entries: fn(d.entries) }));
-  const patchEntry = (id: string, patch: Partial<Entry>) => update((d) => {
-    const es = d.entries;
-    const target = es.find((e) => e.id === id);
-    // 手持ちアメは同じ系統（例: ヨーギラスとバンギラス）で共通にする
-    const fam = target && patch.ownCandy !== undefined ? candyFamily(target.pokemon) : null;
-    const entries = es.map((e) => (e.id === id ? { ...e, ...patch } : fam && candyFamily(e.pokemon) === fam ? { ...e, ownCandy: patch.ownCandy! } : e));
-    // 個体期待値から取り込んだものは、Lv・ポケモンを元の個体にも反映
-    const changed = entries.find((e) => e.id === id);
-    const sync = changed?.fromIv && ('currentLv' in patch || 'targetLv' in patch || 'pokemon' in patch);
-    return { ...d, entries, ivEntries: sync ? syncIvFromEntry(d.ivEntries, changed) : d.ivEntries };
-  });
+  const patchEntry = (id: string, patch: Partial<Entry>) => update((d) => patchTraining(d, id, patch));
   const moveTo = (i: number, to: number) => setEntries((es) => moveItem(es, i, to));
   const setSettings = (patch: Partial<Settings>) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
   const bulk = (m: Method | 'all' | 'none') =>
@@ -154,7 +160,7 @@ export default function App() {
   const selectedIdx = computed.rows.findIndex((r) => !r.entry.collapsed);
   const selectEntry = (id: string | null) => {
     awayId.current = null;
-    setEntries((es) => es.map((e) => ({ ...e, collapsed: e.id !== id })));
+    setEntries((es) => openOnly(es, id));
   };
 
   const toggleIvImport = () => {
@@ -180,19 +186,19 @@ export default function App() {
     if (!from || from.tab === to) return;
     if (to === 'box') {
       awayId.current = null;
-      if (from.id !== openIv) update((d) => ({ ...d, ivEntries: d.ivEntries.map((e) => ({ ...e, collapsed: e.id !== from.id })) }));
+      if (from.id !== openIv) update((d) => ({ ...d, ivEntries: openOnly(d.ivEntries, from.id) }));
     }
     if (to === 'plan') {
       const target = (from.id && data.entries.find((e) => e.fromIv === from.id)?.id) || null;
       awayId.current = target ? null : from.id;
-      if (target !== (openEntry?.id ?? null)) setEntries((es) => es.map((e) => ({ ...e, collapsed: e.id !== target })));
+      if (target !== (openEntry?.id ?? null)) setEntries((es) => openOnly(es, target));
     }
   };
 
   /** ボックスを開く。id を渡すとその個体を開いておく */
   const openBox = (id?: string) => {
     if (id) {
-      update((d) => ({ ...d, ivEntries: d.ivEntries.map((e) => ({ ...e, collapsed: e.id !== id })) }));
+      update((d) => ({ ...d, ivEntries: openOnly(d.ivEntries, id) }));
       focus.current = { tab: 'box', id };
       awayId.current = null;
     }
@@ -258,6 +264,12 @@ export default function App() {
         </nav>
       </header>
 
+      {saveFailed && (
+        <div className="card act-bar" role="alert">
+          <span className="warn">この端末の空き容量が足りず、変更を保存できませんでした。{user ? 'クラウドの「同期済み」を確かめてから閉じてください。' : '閉じる前に「データ」タブで書き出してください。'}</span>
+        </div>
+      )}
+
       {replaced && (
         <div className="card act-bar" role="status">
           <span>ほかの端末で保存された新しいデータに切り替えました。この端末だけの変更は、控えに残しています。</span>
@@ -274,6 +286,7 @@ export default function App() {
         </div>
       )}
 
+      <ErrorBoundary key={tab}>
       {tab === 'plan' && (
         <>
           <nav className="views">
@@ -443,6 +456,7 @@ export default function App() {
       )}
 
       {tab === 'data' && <DataTab data={data} user={user} onReplace={(d, reason) => { addLocalBackup(dataRef.current, reason); update(() => d); }} />}
+      </ErrorBoundary>
 
       <footer className="foot">
         データ出典: <a href="https://github.com/nitoyon/pokesleep-tool" target="_blank" rel="noreferrer">nitoyon/pokesleep-tool</a>

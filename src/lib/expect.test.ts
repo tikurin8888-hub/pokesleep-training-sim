@@ -149,7 +149,7 @@ describe('個体と育成リストの同期', () => {
     const t = { ...entryFromIv(iv), expToNext: 100 };
     const other = entryFromIv(newIvEntry('Pikachu'));
     const iv2 = { ...iv, currentLv: 22, nature: 'Serious', evolveTo: 'Luxray' };
-    const [a, b] = syncEntriesFromIv([t, { ...other, fromIv: 'x' }], iv2);
+    const [a, b] = syncEntriesFromIv([t, { ...other, fromIv: 'x' }], iv2, iv);
     expect(a.currentLv).toBe(22);
     expect(a.expToNext).toBeNull();
     expect(a.nature).toBe('none');

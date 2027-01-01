@@ -22,6 +22,37 @@ function IvDetail({ r }: { r: IvResult }) {
   );
 }
 
+/** 比較表の1匹。数が多いので、中身が変わったものだけ描き直す */
+const CompareRow = memo(function CompareRow({ r, sortBy, sortLevel }: { r: IvResult } & Pick<ExpectSettings, 'sortBy' | 'sortLevel'>) {
+  const levels = !r.current || !r.target ? [] : r.target === r.current ? [r.current] : [r.current, r.target];
+  if (levels.length === 0) {
+    return <tr><td colSpan={5} className="name-row">{r.name} <span className="warn">{r.error}</span></td></tr>;
+  }
+  const key = sortLevel === 'current' ? 0 : levels.length - 1;
+  // 名前と個体の詳細は横いっぱいの行に出し、数値の列を狭い画面でも見切れないようにする
+  return (
+    <>
+    <tr className="name-tr">
+      <td colSpan={5} className="name-row">
+        {r.type && <span className="type-dot" style={{ background: TYPE_COLOR[r.type] }} />}
+        <b>{r.name}</b>
+        <span className="muted"> {r.specialty}・{r.skillLabel}{r.entry.memo ? `・${r.entry.memo}` : ''}</span>
+        <IvDetail r={r} />
+      </td>
+    </tr>
+    {levels.map((lv, i) => (
+    <tr key={i} className={i === 0 && levels.length > 1 ? 'iv-first' : ''}>
+      <td className="r nowrap">{lv.level}{lv.pokemon !== r.entry.pokemon && <span className="memo-mini">{lv.name}</span>}</td>
+      <td className={'r' + (i === key && sortBy === 'total' ? ' sortkey' : '')}><b>{f0(lv.total)}</b></td>
+      <td className={'r' + (i === key && sortBy === 'berry' ? ' sortkey' : '')}>{f0(lv.berryEnergy)}<span className="memo-mini">{f1(lv.berryCount)}個</span></td>
+      <td className={'r' + (i === key && sortBy === 'ing' ? ' sortkey' : '')}>{f0(lv.ingEnergy)}<span className="memo-mini"><IngList items={lv.ingredients} /></span></td>
+      <td className={'r' + (i === key && sortBy === 'skill' ? ' sortkey' : '')}>{f1(lv.skillCount)}回<span className="memo-mini">{lv.convertible ? f0(lv.skillEnergy) : '換算なし'}</span></td>
+    </tr>
+    ))}
+    </>
+  );
+});
+
 interface TableProps { rows: IvResult[]; s: ExpectSettings; fieldName: string; favs: PokemonType[] }
 
 /** 行が多いので、判定の計算が進むたびには描き直さない */
@@ -41,33 +72,7 @@ export const CompareTable = memo(function CompareTable({ ref, rows, s, fieldName
           </thead>
           <tbody>
             {rows.length === 0 && <tr><td colSpan={5} className="muted center">個体がまだありません</td></tr>}
-            {rows.map((r) => {
-              const levels = !r.current || !r.target ? [] : r.target === r.current ? [r.current] : [r.current, r.target];
-              if (levels.length === 0) {
-                return <tr key={r.entry.id}><td colSpan={5} className="name-row">{r.name} <span className="warn">{r.error}</span></td></tr>;
-              }
-              const key = s.sortLevel === 'current' ? 0 : levels.length - 1;
-              // 名前と個体の詳細は横いっぱいの行に出し、数値の列を狭い画面でも見切れないようにする
-              return [
-                <tr key={r.entry.id + 'n'} className="name-tr">
-                  <td colSpan={5} className="name-row">
-                    {r.type && <span className="type-dot" style={{ background: TYPE_COLOR[r.type] }} />}
-                    <b>{r.name}</b>
-                    <span className="muted"> {r.specialty}・{r.skillLabel}{r.entry.memo ? `・${r.entry.memo}` : ''}</span>
-                    <IvDetail r={r} />
-                  </td>
-                </tr>,
-                ...levels.map((lv, i) => (
-                <tr key={r.entry.id + i} className={i === 0 && levels.length > 1 ? 'iv-first' : ''}>
-                  <td className="r nowrap">{lv.level}{lv.pokemon !== r.entry.pokemon && <span className="memo-mini">{lv.name}</span>}</td>
-                  <td className={'r' + (i === key && s.sortBy === 'total' ? ' sortkey' : '')}><b>{f0(lv.total)}</b></td>
-                  <td className={'r' + (i === key && s.sortBy === 'berry' ? ' sortkey' : '')}>{f0(lv.berryEnergy)}<span className="memo-mini">{f1(lv.berryCount)}個</span></td>
-                  <td className={'r' + (i === key && s.sortBy === 'ing' ? ' sortkey' : '')}>{f0(lv.ingEnergy)}<span className="memo-mini"><IngList items={lv.ingredients} /></span></td>
-                  <td className={'r' + (i === key && s.sortBy === 'skill' ? ' sortkey' : '')}>{f1(lv.skillCount)}回<span className="memo-mini">{lv.convertible ? f0(lv.skillEnergy) : '換算なし'}</span></td>
-                </tr>
-                )),
-              ];
-            })}
+            {rows.map((r) => <CompareRow key={r.entry.id} r={r} sortBy={s.sortBy} sortLevel={s.sortLevel} />)}
           </tbody>
         </table>
       </div>

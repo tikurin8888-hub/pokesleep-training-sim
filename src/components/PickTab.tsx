@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { newIvEntry, registerIv, type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
+import { newIvEntry, openOnly, registerIv, type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
 import { evolutionTargets, getPokemon } from '../data/evolution';
 import { NATURE_JA, SUBSKILL_SHORT } from '../data/expectLabels';
 import { NATURE_LIST, computeIv, defaultSkillLevel, favoriteBerries, jaName, pokemonInfo } from '../lib/expect';
@@ -109,7 +109,7 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
   // ---- 開いている個体
   const flat = ranked.flatMap((g) => g.sections.flatMap((x) => x.rows).filter((r) => !r.owned).map((r) => r.entry));
   const selected = flat.find((e) => !e.collapsed) ?? null;
-  const select = (id: string | null) => setIv((es) => es.map((e) => ({ ...e, collapsed: e.id !== id })));
+  const select = (id: string | null) => setIv((es) => openOnly(es, id));
   const result = useMemo(() => (selected ? computeIv(selected, expectOf(selected)) : null), [selected, expectOf]);
   const sheetData = useMemo(() => (selected ? { ...data, expect: expectOf(selected) } : data), [data, selected, expectOf]);
   const one = useMemo(() => (selected ? [selected] : []), [selected]);
