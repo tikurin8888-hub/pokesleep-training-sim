@@ -3,12 +3,14 @@ import { newIvEntry, type AppData, type ExpectSettings, type IvEntry, type Selec
 import { ALL_TYPES, TYPE_LABEL, type PokemonType } from '../data/types';
 import { INGREDIENT_JA } from '../data/expectLabels';
 import pokemons, { type IngredientName } from '../vendor/nitoyon/data/pokemons';
+import Nature from '../vendor/nitoyon/util/Nature';
 import type { IngredientType } from '../vendor/nitoyon/util/PokemonIv';
 import type { SubSkillType } from '../vendor/nitoyon/util/SubSkill';
 import { candyFamily } from './compute';
-import { buildIv, calcLevel, defaultSkillLevel, maxSkillLevel, pokemonInfo, favoriteBerries, targetIv, withFavorite, SUBSKILL_LIST } from './expect';
+import { buildIv, calcLevel, defaultSkillLevel, maxSkillLevel, pokemonInfo, favoriteBerries, targetIv, withFavorite, SUBSKILL_LEVELS, SUBSKILL_LIST } from './expect';
 import { quickCalc, type Build } from './quick';
 import { compareForm, finalForm, boxGathers } from './rank';
+import { applySeed, seedSlots } from './items';
 import { settingsKey } from './judge';
 import { getResult, setResult } from './results';
 import { BETTER, IDEAL_SUBS, MEALS_PER_DAY, SUB_WEIGHT, asCarrier, dishFor, evaluate, friendPoints, gradeRank, heavySteps, resultsOf, specialtyOf, withRecipe, type Grade, type Role } from './select';
@@ -27,9 +29,9 @@ const HARD_FP = 30;
 /** 候補にするのは、食材がこの2つの並びのとき。ほかの並びは、狙って集める数が少なくなる */
 const COMPS: IngredientType[] = ['AAA', 'ABB'];
 
-/** none: 担当がいない / weak: 合格ラインに届く子がいない / grow: 育てれば届く / ok: 今のままで届いている */
-export type State = 'none' | 'weak' | 'grow' | 'ok';
-const ORDER: State[] = ['none', 'weak', 'grow', 'ok'];
+/** none: 担当がいない / weak: 合格ラインに届く子がいない / item: 育てて、サブスキルのたね・まっしろミントを使えば届く / grow: 育てれば届く / ok: 今のままで届いている */
+export type State = 'none' | 'weak' | 'item' | 'grow' | 'ok';
+const ORDER: State[] = ['none', 'weak', 'item', 'grow', 'ok'];
 export const isLack = (x: { state: State }) => x.state === 'none' || x.state === 'weak';
 
 /** 個体の条件。サブスキルと、性格で上がる能力 */
@@ -139,7 +141,7 @@ function speciesList(s: ExpectSettings): Species[] {
 // ---------------------------------------------------------------- 食材ごと・タイプごとの過不足
 
 /** ボックスの担当。now は今のLv、grown はLv60・最終進化まで育てたときの1日の数（きのみはエナジー） */
-export interface Carrier { entry: IvEntry; form: string; now: number; grown: number }
+export interface Carrier { entry: IvEntry; form: string; now: number; grown: number; /** 育てても届かない子が、道具を使えば届く使い方。いちばん道具の少ないもの。なければ空 */ items: ItemPlan[] }
 /** 候補の、食材の並びごとの数と、合格ラインに届く条件 */
 export interface CompOption { comp: IngredientType; count: number; reach: Cond[] }
 export interface Catch { form: string; base: string; type: PokemonType; fp: number; owned: number; kind: Role['kind']; /** 良いサブスキル2つのときの数 */ value: number; comps: CompOption[] }
@@ -159,9 +161,76 @@ export interface IngLack extends Lack {
   lowered: boolean;
 }
 
+/** 道具の使い方1つ。value は、うまくいったときの1日の数（きのみはエナジー） */
+export interface ItemPlan {
+  seeds: number; mint: boolean; value: number;
+  /** 届く確率。たねはどのサブスキルが上がるかを選べないので、1 でないことがある */
+  chance: number;
+  /** たねを使うLv。確率がいちばん高くなるところ（同じなら早いほう） */
+  lv: number;
+  /** たねが1個のとき、上がれば届くサブスキル（上がる前の名前） */
+  hits: string[];
+}
+/** 使う道具の数の上限 */
+const MAX_SEEDS = 2;
+
+/** 道具を使えば line に届く使い方。value は、その姿を Lv60・最終進化まで育てたときの数 */
+export function itemPlans(e: IvEntry, line: number, value: (e: IvEntry) => number): ItemPlan[] {
+  const top = Math.max(ADOPT_LV, e.currentLv);
+  const times = [...new Set([e.currentLv, ...SUBSKILL_LEVELS.filter((x) => x > e.currentLv && x <= top)])];
+  const slots = (x: IvEntry, lv: number) => seedSlots(x.subSkills).filter((o) => SUBSKILL_LEVELS[o.slot] <= lv);
+  /** lv でたねを n 個使ったときに届く確率と、届いた中での最大の数 */
+  const roll = (x: IvEntry, lv: number, n: number): { chance: number; best: number } => {
+    if (n === 0) { const v = value(x); return v >= line ? { chance: 1, best: v } : { chance: 0, best: 0 }; }
+    const os = slots(x, lv);
+    const rs = os.map((o) => roll(applySeed(x, o.slot, o.to), lv, n - 1));
+    return { chance: rs.reduce((a, r) => a + r.chance, 0) / (os.length || 1), best: Math.max(0, ...rs.map((r) => r.best)) };
+  };
+  const mints = new Nature(e.nature || 'Serious').isNeautral ? [false] : [false, true];
+  for (let total = 1; total <= MAX_SEEDS + 1; total++) {
+    const found = mints.flatMap((mint): ItemPlan[] => {
+      const seeds = total - Number(mint);
+      if (seeds > MAX_SEEDS) return [];
+      const x = mint ? { ...e, nature: 'Serious' } : e;
+      let plan: ItemPlan | null = null;
+      for (const lv of seeds > 0 ? times : [e.currentLv]) {
+        const { chance, best } = roll(x, lv, seeds);
+        if (chance > (plan?.chance ?? 0) + 1e-9) plan = { seeds, mint, value: best, chance, lv, hits: seeds === 1 ? slots(x, lv).filter((o) => value(applySeed(x, o.slot, o.to)) >= line).map((o) => o.from) : [] };
+      }
+      return plan ? [plan] : [];
+    });
+    if (found.length > 0) return found;
+  }
+  return [];
+}
+/** 育てた数が合格ラインのこの割合に届かない子は、道具を使っても届かないので調べない */
+const ITEM_NEAR = 0.4;
+/** 育てても届かない子に、道具の使い方を付ける。届く子がほかにいれば、出す人数の分だけ調べる */
+function withItems(carriers: Carrier[], line: number, value: (e: IvEntry) => number): Carrier[] {
+  const reached = (carriers[0]?.grown ?? 0) >= line;
+  return carriers.map((c, i) => (c.grown >= line || c.grown < line * ITEM_NEAR || (reached && i >= TOP) ? c : { ...c, items: itemPlans(c.entry, line, value) }));
+}
+/** 出す担当。道具を使えば届く子が後ろにいるときは、いちばん近い1匹を必ず入れる */
+function shownCarriers(carriers: Carrier[], state: State): Carrier[] {
+  const head = carriers.slice(0, TOP);
+  const item = state === 'item' && !head.some((c) => c.items.length > 0) ? carriers.find((c) => c.items.length > 0) : undefined;
+  return item ? [...head.slice(0, TOP - 1), item] : head;
+}
+
 const stateOf = (carriers: Carrier[], line: number): State =>
-  carriers.length === 0 ? 'none' : carriers.some((c) => c.now >= line) ? 'ok' : carriers[0].grown >= line ? 'grow' : 'weak';
+  carriers.length === 0 ? 'none' : carriers.some((c) => c.now >= line) ? 'ok' : carriers[0].grown >= line ? 'grow' : carriers.some((c) => c.items.length > 0) ? 'item' : 'weak';
 const byGrown = (a: Carrier, b: Carrier) => b.grown - a.grown || b.now - a.now;
+/** 捕まえる候補を出す状態 */
+const wants = (state: State) => state === 'none' || state === 'weak' || state === 'item';
+/** 同じ姿の計算を、食材が違っても使い回す */
+function memo<T>(f: (e: IvEntry) => T): (e: IvEntry) => T {
+  const seen = new Map<string, T>();
+  return (e) => {
+    const key = [e.id, e.nature, e.skillLevel, ...e.subSkills].join('|');
+    if (!seen.has(key)) seen.set(key, f(e));
+    return seen.get(key)!;
+  };
+}
 const byState = (a: Lack, b: Lack) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || Number(b.hot) - Number(a.hot);
 /** 同じ系統は、先に出てきた1つだけにする */
 function oncePerFamily<T extends { sp: Species }>(list: T[]): T[] {
@@ -178,9 +247,9 @@ const ownedCount = (box: IvEntry[]) => {
 export function ingredientLacks(box: IvEntry[], pct: number, s: ExpectSettings, sel: SelectSettings, planned: Set<string>): IngLack[] {
   const all = speciesList(s);
   const owned = ownedCount(box);
-  const gathers = boxGathers(box, ADOPT_LV, s).map((g) => ({
-    ...g, now: Object.fromEntries(calcLevel(buildIv(g.entry), s).ingredients.map((x) => [x.name as string, x.count])),
-  }));
+  const nowOf = memo((e) => Object.fromEntries(calcLevel(buildIv(e), s).ingredients.map((x) => [x.name as string, x.count])));
+  const grownOf = memo((e) => boxGathers([e], ADOPT_LV, s)[0]);
+  const gathers = box.map((e) => ({ ...grownOf(e), entry: e, now: nowOf(e) }));
   return Object.keys(INGREDIENT_JA).filter((n) => n !== 'unknown').flatMap((ing): IngLack[] => {
     const able = all.flatMap((sp) => (sp.ings[ing] ? [{ sp, ys: sp.ings[ing] }] : []));
     if (able.length === 0) return [];
@@ -189,12 +258,13 @@ export function ingredientLacks(box: IvEntry[], pct: number, s: ExpectSettings, 
     const normal = need * pct / 100;
     const lowered = normal === 0 || !able.some((x) => x.ys.some((y) => y.best >= normal));
     const line = lowered ? Math.max(...able.flatMap((x) => x.ys.map((y) => y.good))) * pct / 100 : normal;
-    const carriers = gathers
-      .map((g): Carrier => { const now = g.now[ing] ?? 0; return { entry: g.entry, form: g.form, now, grown: Math.max(now, g.counts[ing] ?? 0) }; })
-      .filter((c) => c.grown > 0).sort(byGrown);
+    const grown = (e: IvEntry) => Math.max(nowOf(e)[ing] ?? 0, grownOf(e).counts[ing] ?? 0);
+    const carriers = withItems(gathers
+      .map((g): Carrier => { const now = g.now[ing] ?? 0; return { entry: g.entry, form: g.form, now, grown: Math.max(now, g.counts[ing] ?? 0), items: [] }; })
+      .filter((c) => c.grown > 0).sort(byGrown), line, grown);
     const state = stateOf(carriers, line);
     const top = (ys: IngYield[]) => Math.max(...ys.map((y) => y.good));
-    const catches = state === 'none' || state === 'weak' ? oncePerFamily(able
+    const catches = wants(state) ? oncePerFamily(able
       .map((x) => ({ ...x, ys: x.ys.filter((y) => y.best >= line) })).filter((x) => x.ys.length > 0)
       .sort((a, b) => top(b.ys) - top(a.ys))).slice(0, TOP).map(({ sp, ys }): Catch => ({
       form: sp.form, base: sp.base, type: sp.type, fp: sp.fp, kind: 'ing', owned: owned.get(sp.family) ?? 0, value: top(ys),
@@ -203,7 +273,7 @@ export function ingredientLacks(box: IvEntry[], pct: number, s: ExpectSettings, 
         reach: easiest('ing', (c) => (sp.calc({ nature: natureOf(c, 'ing'), subSkills: c.subs, ingredient: y.comp })[ing] ?? 0) >= line),
       })),
     })) : [];
-    return [{ id: ing, kind: 'ing', label: INGREDIENT_JA[ing], state, line, carriers: carriers.slice(0, TOP), catches, hot: planned.has(ing), need, dish: dish?.name ?? '', lowered }];
+    return [{ id: ing, kind: 'ing', label: INGREDIENT_JA[ing], state, line, carriers: shownCarriers(carriers, state), catches, hot: planned.has(ing), need, dish: dish?.name ?? '', lowered }];
   }).sort(byState);
 }
 
@@ -212,24 +282,25 @@ export function berryLacks(box: IvEntry[], pct: number, s: ExpectSettings): Lack
   const all = speciesList(s).filter((x) => x.earn > 0);
   const owned = ownedCount(box);
   const favs = favoriteBerries(s);
+  const formOf = (e: IvEntry) => e.evolveTo || finalForm(e.pokemon) || e.pokemon;
+  const nowOf = memo((e) => (isEarner(e.pokemon) ? earnOf({ ...e, targetLv: e.currentLv, evolveTo: null }, s) : 0));
+  const grown = memo((e) => Math.max(nowOf(e), earnOf(compareForm(e, ADOPT_LV, formOf(e) === e.pokemon ? null : formOf(e)), s)));
   const earners = box.flatMap((e) => {
-    const form = e.evolveTo || finalForm(e.pokemon) || e.pokemon;
-    if (!isEarner(form)) return [];
-    const now = isEarner(e.pokemon) ? earnOf({ ...e, targetLv: e.currentLv, evolveTo: null }, s) : 0;
-    return [{ type: pokemonInfo(form)!.type, c: { entry: e, form, now, grown: Math.max(now, earnOf(compareForm(e, ADOPT_LV, form === e.pokemon ? null : form), s)) } satisfies Carrier }];
+    const form = formOf(e);
+    return isEarner(form) ? [{ type: pokemonInfo(form)!.type, c: { entry: e, form, now: nowOf(e), grown: grown(e), items: [] } satisfies Carrier }] : [];
   });
   return ALL_TYPES.flatMap((type): Lack[] => {
     const able = oncePerFamily(all.filter((x) => x.type === type).sort((a, b) => b.earn - a.earn).map((sp) => ({ sp })));
     const usual = able.find(({ sp }) => sp.fp < HARD_FP) ?? able[0];
     if (!usual) return [];
     const line = usual.sp.earn * pct / 100;
-    const carriers = earners.filter((x) => x.type === type).map((x) => x.c).sort(byGrown);
+    const carriers = withItems(earners.filter((x) => x.type === type).map((x) => x.c).sort(byGrown), line, grown);
     const state = stateOf(carriers, line);
     const beat = Math.max(line, (carriers[0]?.grown ?? 0) * BETTER);
-    const catches = state === 'none' || state === 'weak' ? able.filter(({ sp }) => sp.earn >= beat).slice(0, TOP).map(({ sp }): Catch => ({
+    const catches = wants(state) ? able.filter(({ sp }) => sp.earn >= beat).slice(0, TOP).map(({ sp }): Catch => ({
       form: sp.form, base: sp.base, type: sp.type, fp: sp.fp, kind: sp.kind, owned: owned.get(sp.family) ?? 0, value: sp.earn, comps: [],
     })) : [];
-    return [{ id: type, kind: 'berry', label: `${TYPE_LABEL[type]}のきのみ`, state, line, carriers: carriers.slice(0, TOP), catches, hot: favs.includes(type) }];
+    return [{ id: type, kind: 'berry', label: `${TYPE_LABEL[type]}のきのみ`, state, line, carriers: shownCarriers(carriers, state), catches, hot: favs.includes(type) }];
   }).sort(byState);
 }
 
@@ -246,7 +317,7 @@ export function wantedList(lacks: Lack[]): Wanted[] {
     for (const [i, pick] of lack.catches.entries()) {
       const w = by.get(pick.form) ?? { form: pick.form, base: pick.base, type: pick.type, fp: pick.fp, owned: pick.owned, reasons: [], score: 0 };
       w.reasons.push({ lack, pick });
-      w.score += (lack.state === 'none' ? 2 : 1) * (lack.hot ? 1.5 : 1) * (pick.value / lack.catches[0].value) / (i + 1) * (pick.fp >= HARD_FP ? 0.5 : 1);
+      w.score += (lack.state === 'none' ? 2 : lack.state === 'weak' ? 1 : 0.5) * (lack.hot ? 1.5 : 1) * (pick.value / lack.catches[0].value) / (i + 1) * (pick.fp >= HARD_FP ? 0.5 : 1);
       by.set(pick.form, w);
     }
   }
