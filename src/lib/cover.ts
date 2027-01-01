@@ -3,6 +3,7 @@ import { newIvEntry, type AppData, type ExpectSettings, type IvEntry, type Selec
 import type { PokemonType } from '../data/types';
 import { INGREDIENT_JA } from '../data/expectLabels';
 import pokemons, { type IngredientName } from '../vendor/nitoyon/data/pokemons';
+import type { SubSkillType } from '../vendor/nitoyon/util/SubSkill';
 import { candyFamily } from './compute';
 import { buildIv, calcLevel, pokemonInfo } from './expect';
 import { compositions, quickCalc } from './quick';
@@ -12,7 +13,7 @@ import { BETTER, dishFor, friendPoints } from './select';
 /** 同じ食材で出す候補・担当の数 */
 const TOP = 3;
 /** いちばん多く集める種族の、この割合に届かない種族は候補に出さない */
-const WORTH = 0.5;
+const WORTH = 0.7;
 /** 季節のイベントでしか出会えない姿 */
 const SEASONAL = /\((Holiday|Halloween)\)/;
 
@@ -22,8 +23,15 @@ const ORDER: CoverState[] = ['none', 'weak', 'grow', 'ok'];
 
 /** その食材を集めるボックスの子。1日の数 */
 export interface Carrier { entry: IvEntry; form: string; now: number; grown: number }
-/** 捕まえる候補。数は、性格の補正もサブスキルもない個体を lv まで育てて、最後まで進化させたとき */
-export interface Catch { form: string; base: string; type: PokemonType; ingredient: string; count: number; fp: number; /** ボックスにいる同じ系統の数 */ owned: number }
+/**
+ * 捕まえる候補の選び方。
+ * abb: 食材の並びがABBで、良いサブスキル（GOOD_SUBS）を持つ子 / plain: サブスキルなしで、並びは一番多く集まるもの（ほとんどAAA）
+ */
+export type CatchBy = 'abb' | 'plain';
+/** AAAはなかなか出会えないので、ABBでもこの2つがあれば十分集まる、という目安にする */
+export const GOOD_SUBS: SubSkillType[] = ['Ingredient Finder M', 'Helping Speed M'];
+/** 捕まえる候補。数は、性格の補正がない個体を lv まで育てて、最後まで進化させたとき。bare は、同じ並びでサブスキルがない場合 */
+export interface Catch { form: string; base: string; type: PokemonType; ingredient: string; count: number; bare: number; fp: number; /** ボックスにいる同じ系統の数 */ owned: number }
 export interface Cover {
   ing: string; label: string; state: CoverState;
   /** 育てた後に多く集める順 */
@@ -35,7 +43,8 @@ export interface Cover {
   planned: boolean;
 }
 
-interface Plain { form: string; family: string; type: PokemonType; best: Record<string, { ingredient: string; count: number }> }
+interface Yield { ingredient: string; count: number; bare: number }
+interface Plain { form: string; family: string; type: PokemonType; best: Record<string, Yield>; abb: Record<string, Yield> }
 const plainCache = new Map<string, Plain[]>();
 
 /** 最後まで進化したポケモン全員の、補正なしの個体が集める数。食材ごとに一番良い食材構成を選ぶ */
@@ -49,9 +58,13 @@ function plainGathers(lv: number, s: ExpectSettings): Plain[] {
     const best: Plain['best'] = {};
     for (const ingredient of compositions(iv)) {
       const r = calc({ nature: 'Serious', subSkills: [], ingredient });
-      r.names.forEach((n, i) => { if (r.counts[i] > (best[n]?.count ?? 0)) best[n] = { ingredient, count: r.counts[i] }; });
+      r.names.forEach((n, i) => { if (r.counts[i] > (best[n]?.count ?? 0)) best[n] = { ingredient, count: r.counts[i], bare: r.counts[i] }; });
     }
-    return { form: p.name, family: candyFamily(p.name), type: p.type as PokemonType, best };
+    const abb: Plain['abb'] = {};
+    const good = calc({ nature: 'Serious', subSkills: GOOD_SUBS, ingredient: 'ABB' });
+    const bare = calc({ nature: 'Serious', subSkills: [], ingredient: 'ABB' });
+    good.names.forEach((n, i) => { abb[n] = { ingredient: 'ABB', count: good.counts[i], bare: bare.counts[bare.names.indexOf(n)] ?? 0 }; });
+    return { form: p.name, family: candyFamily(p.name), type: p.type as PokemonType, best, abb };
   });
   if (plainCache.size > 20) plainCache.clear();
   plainCache.set(key, list);
@@ -67,7 +80,7 @@ function baseForm(key: string): string {
 const INGS = Object.keys(INGREDIENT_JA).filter((n) => n !== 'unknown');
 
 /** box はボックスに登録済みの個体。足りない食材から順に並べる */
-export function coverage(box: IvEntry[], lv: number, s: ExpectSettings, sel: SelectSettings, planned: Set<string>): Cover[] {
+export function coverage(box: IvEntry[], lv: number, s: ExpectSettings, sel: SelectSettings, planned: Set<string>, by: CatchBy = 'abb'): Cover[] {
   const plain = plainGathers(lv, s);
   const owned = new Map<string, number>();
   for (const e of box) owned.set(candyFamily(e.pokemon), (owned.get(candyFamily(e.pokemon)) ?? 0) + 1);
@@ -76,12 +89,13 @@ export function coverage(box: IvEntry[], lv: number, s: ExpectSettings, sel: Sel
   }));
 
   return INGS.flatMap((ing): Cover[] => {
+    const top = Math.max(0, ...plain.map((p) => p.best[ing]?.count ?? 0));
+    if (top === 0) return [];
+    const yields = (p: Plain): Yield | undefined => (by === 'abb' ? p.abb : p.best)[ing];
     const seen = new Set<string>();
-    const all = plain.filter((p) => p.best[ing]).sort((a, b) => b.best[ing].count - a.best[ing].count)
+    const all = plain.flatMap((p) => { const y = yields(p); return y ? [{ p, y }] : []; }).sort((a, b) => b.y.count - a.y.count)
       // 大きさや姿が違うだけのものは、いちばん多く集める1つにする
-      .filter((p) => !seen.has(p.family) && seen.add(p.family));
-    if (all.length === 0) return [];
-    const top = all[0].best[ing].count;
+      .filter(({ p }) => !seen.has(p.family) && seen.add(p.family));
     const carriers = gathers
       .map((g): Carrier => { const now = g.now[ing] ?? 0; return { entry: g.entry, form: g.form, now, grown: Math.max(now, g.counts[ing] ?? 0) }; })
       .filter((c) => c.grown > 0)
@@ -92,8 +106,8 @@ export function coverage(box: IvEntry[], lv: number, s: ExpectSettings, sel: Sel
         : enough(carriers[0].grown) ? 'grow' : 'weak';
     const beat = (carriers[0]?.grown ?? 0) * BETTER;
     const catches = state === 'none' || state === 'weak'
-      ? all.filter((p) => p.best[ing].count >= Math.max(beat, top * WORTH)).slice(0, TOP).map((p): Catch => ({
-        form: p.form, base: baseForm(p.form), type: p.type, ...p.best[ing], fp: friendPoints(p.form), owned: owned.get(p.family) ?? 0,
+      ? all.filter(({ y }) => y.count >= Math.max(beat, all[0].y.count * WORTH)).slice(0, TOP).map(({ p, y }): Catch => ({
+        form: p.form, base: baseForm(p.form), type: p.type, ...y, fp: friendPoints(p.form), owned: owned.get(p.family) ?? 0,
       })) : [];
     const dish = dishFor(ing, sel);
     return [{
@@ -104,13 +118,13 @@ export function coverage(box: IvEntry[], lv: number, s: ExpectSettings, sel: Sel
 }
 
 /** 次に捕まえたいポケモン。足りない食材を多く埋められる順、同じなら仲間にしやすい順 */
-export interface Wanted { form: string; base: string; type: PokemonType; fp: number; owned: number; ings: { ing: string; label: string; ingredient: string; count: number }[] }
+export interface Wanted { form: string; base: string; type: PokemonType; fp: number; owned: number; ings: { ing: string; label: string; ingredient: string; count: number; bare: number }[] }
 export function wantedList(covers: Cover[]): Wanted[] {
   const by = new Map<string, Wanted & { score: number }>();
   for (const c of covers) {
     for (const x of c.catches) {
       const w = by.get(x.base) ?? { form: x.form, base: x.base, type: x.type, fp: x.fp, owned: x.owned, ings: [], score: 0 };
-      w.ings.push({ ing: c.ing, label: c.label, ingredient: x.ingredient, count: x.count });
+      w.ings.push({ ing: c.ing, label: c.label, ingredient: x.ingredient, count: x.count, bare: x.bare });
       // 一番多く集める子を1として足す。料理で使う食材は2倍に数える
       w.score += (x.count / c.catches[0].count) * (c.planned ? 2 : 1);
       by.set(x.base, w);

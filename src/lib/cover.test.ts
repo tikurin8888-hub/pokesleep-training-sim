@@ -2,10 +2,11 @@ import { describe, expect, test } from 'vitest';
 import { defaultCookPlan, defaultExpectSettings, defaultSelectSettings, newIvEntry, type IvEntry } from '../model';
 import { DISHES } from '../data/recipes';
 import { buildIv, calcLevel } from './expect';
-import { coverage, plannedIngredients, wantedList } from './cover';
+import { GOOD_SUBS, coverage, plannedIngredients, wantedList } from './cover';
 
 const s = defaultExpectSettings(), sel = defaultSelectSettings();
-const run = (box: IvEntry[], planned: string[] = []) => coverage(box, 60, s, sel, new Set(planned));
+const run = (box: IvEntry[], planned: string[] = []) => coverage(box, 60, s, sel, new Set(planned), 'plain');
+const abb = (box: IvEntry[]) => coverage(box, 60, s, sel, new Set());
 const of = (box: IvEntry[], ing: string) => run(box).find((c) => c.ing === ing)!;
 const mk = (pokemon: string, currentLv: number, p: Partial<IvEntry> = {}) => newIvEntry(pokemon, { currentLv, targetLv: currentLv, ...p });
 
@@ -30,6 +31,18 @@ describe('食材要員の過不足', () => {
     expect(c.state).toBe('weak');
     expect(c.catches[0]).toMatchObject({ base: 'Bulbasaur', ingredient: 'AAA', owned: 1 });
     expect(c.catches.every((x) => x.count >= c.carriers[0].grown * 1.1)).toBe(true);
+  });
+  test('ABBの候補は、良いサブスキル付きの1匹の計算と同じ。足りない食材の判定は変わらない', () => {
+    const all = abb([]);
+    for (const c of all) for (const x of c.catches) {
+      const at = (subs: string[]) => calcLevel(buildIv(mk(x.form, 60, { ingredient: 'ABB', subSkills: [subs[0] ?? null, subs[1] ?? null, null, null, null] })), s).ingredients.find((i) => i.name === c.ing)!.count;
+      expect(x.ingredient).toBe('ABB');
+      expect(x.count).toBeCloseTo(at(GOOD_SUBS), 6);
+      expect(x.bare).toBeCloseTo(at([]), 6);
+    }
+    const box = [mk('Venusaur', 60), mk('Charizard', 40, { ingredient: 'ABC' })];
+    const state = (cs: { ing: string; state: string }[]) => cs.map((c) => c.ing + c.state);
+    expect(state(abb(box))).toEqual(state(run(box)));
   });
   test('大きさ違いは1つにまとめ、季節限定の姿は出さない', () => {
     const all = run([]);
