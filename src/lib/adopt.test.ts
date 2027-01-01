@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { defaultCookPlan, defaultExpectSettings, defaultSelectSettings, newIvEntry, type IvEntry } from '../model';
 import { DISHES } from '../data/recipes';
 import { buildIv, calcLevel } from './expect';
-import { GOOD_ING, berryLacks, condsOf, goalKey, goalSteps, goalsOf, ingredientLacks, plannedIngredients, wantedList, type GoalAsk } from './adopt';
+import { itemPlans, GOOD_ING, berryLacks, condsOf, goalKey, goalSteps, goalsOf, ingredientLacks, plannedIngredients, wantedList, type GoalAsk } from './adopt';
 
 const s = defaultExpectSettings(), sel = defaultSelectSettings();
 const ings = (box: IvEntry[], planned: string[] = [], pct = 70) => ingredientLacks(box, pct, s, sel, new Set(planned));
@@ -36,6 +36,35 @@ describe('食材の担当', () => {
     expect(ing([mk('Bulbasaur', 10, GOOD_ING)], 'honey')).toMatchObject({ state: 'grow', catches: [] });
     expect(ing([mk('Venusaur', 60)], 'honey')).toMatchObject({ state: 'weak' });
     expect(ing([mk('Venusaur', 60)], 'honey').catches[0]).toMatchObject({ base: 'Bulbasaur', owned: 1 });
+  });
+});
+
+describe('銀種・ミント', () => {
+  const at = (e: IvEntry, id: string) => calcLevel(buildIv({ ...e, currentLv: 60 }), s).ingredients.find((i) => i.name === id)!.count;
+  test('確実に届く・確率で届く・ミントで届くを見分ける', () => {
+    const sure = ing([mk('Venusaur', 60, ['Ingredient Finder S'], { nature: 'Serious' })], 'honey');
+    expect(sure.state).toBe('item');
+    expect(sure.carriers[0].items).toMatchObject([{ seeds: 1, mint: false, chance: 1, hits: ['Ingredient Finder S'] }]);
+    expect(sure.carriers[0].items[0].value).toBeCloseTo(at(mk('Venusaur', 60, ['Ingredient Finder M']), 'honey'), 6);
+    expect(sure.catches.length).toBeGreaterThan(0);
+    const half = ing([mk('Venusaur', 60, ['Ingredient Finder S', 'Skill Trigger S'])], 'honey').carriers[0].items;
+    expect(half).toMatchObject([{ seeds: 1, chance: 0.5 }]);
+    // 先に開く枠だけのうちに使えば確実
+    const early = ing([mk('Bulbasaur', 12, ['Ingredient Finder S', 'Skill Trigger S'])], 'honey').carriers[0].items;
+    expect(early).toMatchObject([{ seeds: 1, chance: 1, lv: 12 }]);
+    const mint = ing([mk('Venusaur', 60, ['Ingredient Finder M'], { nature: 'Adamant' })], 'honey');
+    expect(mint.carriers[0].items).toMatchObject([{ seeds: 0, mint: true, chance: 1 }]);
+  });
+  test('道具を使っても届かなければ弱いまま。育てるだけで届く子には出さない', () => {
+    expect(ing([mk('Venusaur', 60, ['Skill Trigger S'])], 'honey')).toMatchObject({ state: 'weak', carriers: [{ items: [] }] });
+    expect(ing([mk('Bulbasaur', 10, GOOD_ING)], 'honey').carriers[0].items).toEqual([]);
+  });
+  test('銀種2個は、2個とも当たる確率になる', () => {
+    const e = mk('Venusaur', 60, ['Ingredient Finder S', 'Helping Speed S', 'Skill Trigger S']);
+    const score = (x: IvEntry) => Number(x.subSkills.includes('Ingredient Finder M')) + Number(x.subSkills.includes('Helping Speed M'));
+    const [p] = itemPlans(e, 2, score);
+    expect(p.seeds).toBe(2);
+    expect(p.chance).toBeCloseTo(1 / 3);
   });
 });
 

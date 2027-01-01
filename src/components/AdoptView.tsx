@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { boxOf, type AppData, type SelectSettings } from '../model';
 import { SUBSKILL_SHORT } from '../data/expectLabels';
 import { DISHES } from '../data/recipes';
-import { ADOPT_LV, ADOPT_PCTS, DEFAULT_PCT, berryLacks, ingredientLacks, isLack, plannedIngredients, wantedList, type Cond, type GoalAsk, type Goals, type IngLack, type Lack, type NatureUp, type Reason, type State, type Wanted } from '../lib/adopt';
+import { ADOPT_LV, ADOPT_PCTS, DEFAULT_PCT, berryLacks, ingredientLacks, isLack, plannedIngredients, wantedList, type Cond, type GoalAsk, type Goals, type IngLack, type ItemPlan, type Lack, type NatureUp, type Reason, type State, type Wanted } from '../lib/adopt';
 import { jaName, pokemonInfo } from '../lib/expect';
 import { useGoals } from '../lib/useGoals';
 import type { PokemonType } from '../data/types';
@@ -15,10 +15,27 @@ const FIRST = 6;
 const STATE: Record<State, { label: string; cls: string }> = {
   none: { label: 'いない', cls: 'warn' },
   weak: { label: '弱い', cls: 'warn' },
+  item: { label: '道具で届く', cls: 'mid' },
   grow: { label: '育てれば届く', cls: 'mid' },
   ok: { label: '足りている', cls: 'ok' },
 };
 const NATURE: Record<NatureUp, string> = { ing: '食材↑', speed: 'おてスピ↑', skill: 'スキル↑' };
+
+/** その担当のうち、いちばん少ない道具で届く使い方をまとめた短い言葉 */
+function stateLabel(x: Lack): string {
+  if (x.state !== 'item') return STATE[x.state].label;
+  const plans = x.carriers.flatMap((c) => c.items);
+  const least = Math.min(...plans.map((p) => p.seeds + Number(p.mint)));
+  const names = [...new Set(plans.filter((p) => p.seeds + Number(p.mint) === least).map((p) => [p.seeds > 0 && '銀種', p.mint && 'ミント'].filter(Boolean).join('＋')))];
+  return `${names.join('か')}で届く`;
+}
+const chanceText = (p: number) => (p > 0.999 ? '' : `確率${Math.round(p * 100)}%`);
+/** 「銀種1個（食材S→M）で84.2個・確率50%・Lv25で使う」 */
+function planText(p: ItemPlan, now: number, value: string): string {
+  const hits = p.hits.map((x) => SUBSKILL_SHORT[x] ?? x).join('か');
+  const name = [p.seeds > 0 && `銀種${p.seeds}個${hits && `（${hits}が${p.chance > 0.999 ? '上がる' : '上がれば'}）`}`, p.mint && 'ミント'].filter(Boolean).join('＋');
+  return [`${name}で${value}`, p.seeds > 0 && chanceText(p.chance), p.seeds > 0 && p.lv > now && `Lv${p.lv}で使う`].filter(Boolean).join('・');
+}
 type Show = 'all' | 'ing' | 'berry';
 const SHOW: Record<Show, string> = { all: '全部', ing: '食材', berry: 'きのみ' };
 
@@ -75,7 +92,7 @@ export function AdoptView({ data, setSel }: { data: AppData; setSel: (p: Partial
 
       <Lacks title="食材の担当" list={ings} unit="個" />
       <Lacks title="きのみの担当" list={berries} unit="" />
-      <p className="note rank-note">きのみの担当は、きのみ得意と、スキル得意のうちきのみバースト系・エナジーチャージ系です。好きなきのみとして、きのみとスキルの1日のエナジーで比べます。エナジーチャージ系のスキル得意は、スキルLv最大で計算します。メインスキルで集まる食材は数えません。</p>
+      <p className="note rank-note">きのみの担当は、きのみ得意と、スキル得意のうちきのみバースト系・エナジーチャージ系です。好きなきのみとして、きのみとスキルの1日のエナジーで比べます。エナジーチャージ系のスキル得意は、スキルLv最大で計算します。メインスキルで集まる食材は数えません。「銀種」はサブスキルのたねです。どのサブスキルが上がるかは選べないので、届く確率がいちばん高いLvで使う場合を出しています。銀種は2個までで、ミントと合わせて調べます。</p>
     </div>
   );
 }
@@ -96,7 +113,7 @@ function WantedRow({ w, pct, goals }: { w: Wanted; pct: number; goals: (a: GoalA
           const asks = askOf(r);
           return (
             <div key={r.lack.kind + r.lack.id} className="adopt-why">
-              <div className="adopt-head"><Mark lack={r.lack} /><b>{r.lack.label}</b><Hot lack={r.lack} /><span className={'nowrap ' + STATE[r.lack.state].cls}>{STATE[r.lack.state].label}</span></div>
+              <div className="adopt-head"><Mark lack={r.lack} /><b>{r.lack.label}</b><Hot lack={r.lack} /><span className={'nowrap ' + STATE[r.lack.state].cls}>{stateLabel(r.lack)}</span></div>
               {r.lack.kind === 'berry'
                 ? <>{line('妥協', goal(asks[0], 'settle'))}{line('終了', goal(asks[0], 'stop'))}</>
                 : r.pick.comps.map((c, i) => (
@@ -116,11 +133,11 @@ function WantedRow({ w, pct, goals }: { w: Wanted; pct: number; goals: (a: GoalA
 }
 
 function Lacks({ title, list, unit }: { title: string; list: Lack[]; unit: string }) {
-  const lack = list.filter(isLack), grow = list.filter((x) => x.state === 'grow'), ok = list.filter((x) => x.state === 'ok');
+  const lack = list.filter(isLack), item = list.filter((x) => x.state === 'item'), grow = list.filter((x) => x.state === 'grow'), ok = list.filter((x) => x.state === 'ok');
   return (
     <div className="card">
-      <h3>{title} <small>足りない{lack.length}・育てれば届く{grow.length}・足りている{ok.length}</small></h3>
-      <Rows list={[...lack, ...grow]} unit={unit} />
+      <h3>{title} <small>足りない{lack.length}・{item.length > 0 && `銀種やミントで届く${item.length}・`}育てれば届く{grow.length}・足りている{ok.length}</small></h3>
+      <Rows list={[...lack, ...item, ...grow]} unit={unit} />
       {ok.length > 0 && <details className="cook-more"><summary>足りている（{ok.length}）</summary><Rows list={ok} unit={unit} /></details>}
     </div>
   );
@@ -130,11 +147,13 @@ const Rows = ({ list, unit }: { list: Lack[]; unit: string }) => (
   <ul className="adopt-rows">
     {list.map((x) => (
       <li key={x.id}>
-        <div className="adopt-head"><Mark lack={x} /><b>{x.label}</b><Hot lack={x} /><span className={'nowrap ' + STATE[x.state].cls}>{STATE[x.state].label}</span></div>
-        {x.carriers.map(({ entry: e, form, now, grown }) => (
-          <div key={e.id} className="adopt-who">
+        <div className="adopt-head"><Mark lack={x} /><b>{x.label}</b><Hot lack={x} /><span className={'nowrap ' + STATE[x.state].cls}>{stateLabel(x)}</span></div>
+        {x.carriers.map(({ entry: e, form, now, grown, items }) => (
+          <div key={e.id}><div className="adopt-who">
             <span>{jaName(e.pokemon)}{form !== e.pokemon && <span className="evo-to"> → {jaName(form)}</span>} <small className="muted">Lv{e.currentLv}{e.memo && `・${e.memo}`}</small></span>
             <span className="nowrap">{x.kind === 'ing' ? f1(now) : f0(now)}{grown > now * 1.001 && <> → <b>{x.kind === 'ing' ? f1(grown) : f0(grown)}</b></>}{unit}<small className="muted">（合格の{f0(grown / x.line * 100)}%）</small></span>
+          </div>
+          {items.map((p) => <p key={String(p.mint)} className="adopt-item">{planText(p, e.currentLv, (x.kind === 'ing' ? f1(p.value) : f0(p.value)) + unit)}</p>)}
           </div>
         ))}
         {isLack(x) && x.carriers.length === 0 && x.catches.length > 0 && <p className="note">候補: {x.catches.map((c) => jaName(c.base)).join('・')}</p>}
