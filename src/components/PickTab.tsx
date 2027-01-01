@@ -8,6 +8,7 @@ import { carrierOf, gradeRank, type Evaluation } from '../lib/select';
 import { RANK_LEVELS, boxGathers, carrierGroups, compareEvals, favExpect, finalForm, groupVerdict, marksOf, pickGroups, rarestOf, rivalsOf, skillLvMatters, type Gathers, type GroupVerdict, type PickGroup } from '../lib/rank';
 import { MAX_LEVEL } from '../lib/calc';
 import { sendIvToTraining, type ExpMode } from '../lib/compute';
+import { AdoptView } from './AdoptView';
 import { AddRow } from './AddRow';
 import { ConditionTable } from './ConditionTable';
 import { DetailPanel, revealTile } from './DetailPanel';
@@ -31,6 +32,9 @@ interface Props {
 /** 直前の登録・見送り。タブを移っても元に戻せるように覚えておく */
 interface Action { text: string; registered: string[]; removed: IvEntry[]; to?: 'box' | 'plan' }
 let lastAction: Action | null = null;
+/** judge: 採用判定 / first: 採用優先。タブを移っても、見ていたほうを開く */
+type Mode = 'judge' | 'first';
+let lastMode: Mode = 'judge';
 
 const NATURE_LABEL = Object.fromEntries(NATURE_LIST.map((n) => [n.key, n.label]));
 
@@ -57,6 +61,8 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
       return byType.get(type)!;
     };
   }, [data.expect, sel.rankFav]);
+  const [mode, setModeState] = useState<Mode>(lastMode);
+  const setMode = (m: Mode) => { lastMode = m; setModeState(m); };
   const lv = sel.rankLv;
   /** ゲームで未実装のLv。順位だけに使い、個体の目標Lvには入れない */
   const future = lv > MAX_LEVEL;
@@ -139,11 +145,32 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
     setAction(null);
   };
 
+  const modes = (
+    <div className="seg team-mode">
+      <button type="button" className={mode === 'judge' ? 'on' : ''} aria-pressed={mode === 'judge'} onClick={() => setMode('judge')}>採用判定</button>
+      <button type="button" className={mode === 'first' ? 'on' : ''} aria-pressed={mode === 'first'} onClick={() => setMode('first')}>採用優先</button>
+    </div>
+  );
+  if (mode === 'first') {
+    return (
+      <main className="layout pick-layout">
+        <div className="col-main">
+          <section className="view-list active">
+            {modes}
+            <h2 className="list-title">採用優先 <small>足りない食材・きのみと、次に捕まえたい子</small></h2>
+            <AdoptView data={data} setSel={setSel} />
+          </section>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="layout pick-layout">
       <div className="col-main">
         <section className="view-list active">
-          <h2 className="list-title">厳選 <small>捕まえた子を入れて順位を見る。良い子だけボックスに登録</small></h2>
+          {modes}
+          <h2 className="list-title">採用判定 <small>捕まえた子を入れて順位を見る。良い子だけボックスに登録</small></h2>
           <AddRow onPick={add} onShot={(iv, total) => push(iv, total === 1)} />
           {action && (
             <div className="card act-bar" role="status">

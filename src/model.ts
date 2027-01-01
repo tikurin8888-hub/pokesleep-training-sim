@@ -196,6 +196,8 @@ export interface SelectSettings {
   rankFav?: boolean;
   /** 厳選で、食材得意を食材ごとに分けず、同じ系統の全員で1つの順位にする */
   rankMixed?: boolean;
+  /** 採用優先の合格ライン（%）。なければ70 */
+  adoptPct?: number;
 }
 
 export const defaultSelectSettings = (): SelectSettings => ({

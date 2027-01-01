@@ -8,7 +8,6 @@ import { getResult, hash, setResult } from '../lib/results';
 import { DISHES } from '../data/recipes';
 import { INGREDIENT_JA, INGREDIENT_SHORT } from '../data/expectLabels';
 import { DishTiles, Ing, toggled } from './DishTiles';
-import { CoverView } from './CoverView';
 import { EventInput, useTeamSettings } from './EventInput';
 import { Icon } from './Icon';
 import { f0, f1 } from './IvCard';
@@ -25,20 +24,19 @@ interface Props {
   active: boolean;
 }
 
-/** 編成: 今週のおすすめ、2匹の入れ替え比較、食材要員の過不足 */
+/** 編成: 今週のおすすめと、2匹の入れ替え比較 */
 export function TeamView(props: Props) {
-  const [mode, setMode] = useState<'best' | 'swap' | 'cover'>('best');
+  const [mode, setMode] = useState<'best' | 'swap'>('best');
   const { update } = props;
   return (
     <>
       <div className="seg small team-mode">
         <button type="button" className={mode === 'best' ? 'on' : ''} aria-pressed={mode === 'best'} onClick={() => setMode('best')}>今週のおすすめ</button>
         <button type="button" className={mode === 'swap' ? 'on' : ''} aria-pressed={mode === 'swap'} onClick={() => setMode('swap')}>入れ替え比較</button>
-        <button type="button" className={mode === 'cover' ? 'on' : ''} aria-pressed={mode === 'cover'} onClick={() => setMode('cover')}>食材要員</button>
       </div>
       {mode === 'best'
         ? <BestView {...props} onCompare={(p) => { update((d) => ({ ...d, swap: { ...d.swap, ...p } })); setMode('swap'); }} />
-        : mode === 'swap' ? <SwapView {...props} /> : <CoverView data={props.data} box={props.box} />}
+        : <SwapView {...props} />}
     </>
   );
 }

@@ -929,18 +929,24 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .event-input .seg { margin: 4px 0; }
 .event-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; margin-top: 8px; }
 
-/* 食材要員 */
-.cover h3 { margin: 0 0 8px; font-size: 1rem; }
-.cover h3 small { font-weight: normal; color: var(--muted); }
-.cover .mid { color: var(--mini); }
-.cover .cook-hero small { font-size: .8rem; color: var(--muted); }
-.cover-list, .cover-rows { list-style: none; margin: 0; padding: 0; font-size: .85rem; }
-.cover-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
-.cover-list li > div { flex: 1; min-width: 0; line-height: 1.5; }
-.cover-list li + li, .cover-rows li + li { border-top: 1px solid var(--line); }
-.cover-rows li { padding: 8px 0; }
-.cover-head { display: flex; align-items: center; gap: 6px; }
-.cover-head > .nowrap { margin-left: auto; font-size: .8rem; }
-.cover-who { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 4px; }
-.cover-list .ing-list { display: flex; justify-content: flex-start; }
-.cover-rows .note { margin: 4px 0 0; }
+/* 採用優先 */
+.adopt h3 { margin: 0 0 8px; font-size: 1rem; }
+.adopt h3 small { font-weight: normal; color: var(--muted); }
+.adopt .mid { color: var(--mini); }
+.adopt-sum { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-bottom: 10px; font-size: .85rem; }
+.adopt-sum b { font-family: var(--num-font); font-size: 1.5rem; color: var(--warn); }
+.adopt-sum small { color: var(--muted); }
+.adopt-list, .adopt-rows { list-style: none; margin: 0; padding: 0; font-size: .85rem; }
+.adopt-list > li { display: flex; gap: 10px; padding: 12px 0; }
+.adopt-list > li > div { flex: 1; min-width: 0; line-height: 1.5; }
+.adopt-list > li + li, .adopt-rows li + li { border-top: 1px solid var(--line); }
+.adopt-rows li { padding: 8px 0; }
+.adopt-why { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--cell); }
+.adopt-head { display: flex; align-items: center; gap: 6px; }
+.adopt-head > .nowrap { margin-left: auto; font-size: .8rem; font-weight: bold; }
+.adopt-comp { display: block; margin-top: 4px; }
+.adopt-cond { display: grid; grid-template-columns: 2.6em 1fr; gap: 6px; font-size: .8rem; }
+.adopt-who { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 4px; }
+.adopt .note { margin: 6px 0 0; }
+.adopt-head .chip { flex: none; white-space: nowrap; font-size: .7rem; }
+.adopt .rank-lv > span { flex: none; }

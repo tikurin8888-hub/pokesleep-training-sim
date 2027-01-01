@@ -1,0 +1,82 @@
+import { describe, expect, test } from 'vitest';
+import { defaultCookPlan, defaultExpectSettings, defaultSelectSettings, newIvEntry, type IvEntry } from '../model';
+import { DISHES } from '../data/recipes';
+import { buildIv, calcLevel } from './expect';
+import { GOOD_ING, berryLacks, condsOf, goalKey, goalSteps, goalsOf, ingredientLacks, plannedIngredients, wantedList, type GoalAsk } from './adopt';
+
+const s = defaultExpectSettings(), sel = defaultSelectSettings();
+const ings = (box: IvEntry[], planned: string[] = [], pct = 70) => ingredientLacks(box, pct, s, sel, new Set(planned));
+const ing = (box: IvEntry[], id: string, pct = 70) => ings(box, [], pct).find((c) => c.id === id)!;
+const berry = (box: IvEntry[], id: string) => berryLacks(box, 70, s).find((c) => c.id === id)!;
+const mk = (pokemon: string, currentLv: number, subs: string[] = [], p: Partial<IvEntry> = {}) =>
+  newIvEntry(pokemon, { currentLv, targetLv: currentLv, subSkills: [0, 1, 2, 3, 4].map((i) => subs[i] ?? null), ...p });
+const count = (form: string, comp: string, subs: string[], nature: string, id: string) =>
+  calcLevel(buildIv(mk(form, 60, subs, { ingredient: comp, nature })), s).ingredients.find((i) => i.name === id)!.count;
+
+describe('食材の担当', () => {
+  test('合格ラインは、一番使う料理の1日3食分の70%。候補の条件は、どれもラインに届く', () => {
+    const honey = ing([], 'honey');
+    expect(honey).toMatchObject({ state: 'none', need: 38 * 3, lowered: false });
+    expect(honey.line).toBeCloseTo(38 * 3 * 0.7);
+    for (const l of ings([])) {
+      expect(l.catches.length, l.id).toBeGreaterThan(0);
+      for (const c of l.catches) for (const o of c.comps) {
+        expect(o.count).toBeCloseTo(count(c.form, o.comp, GOOD_ING, 'Serious', l.id), 6);
+        expect(o.reach.length).toBeGreaterThan(0);
+        for (const r of o.reach) expect(count(c.form, o.comp, r.subs, r.nature === 'ing' ? 'Quiet' : r.nature === 'speed' ? 'Brave' : 'Serious', l.id)).toBeGreaterThanOrEqual(l.line - 1e-9);
+      }
+    }
+  });
+  test('誰も届かない食材は、一番多く集める子を基準にする', () => {
+    expect(ing([], 'tail').lowered).toBe(true);
+    expect(ing([], 'tail').line).toBeLessThan(ing([], 'tail').need * 0.7);
+  });
+  test('育っていれば足りている、育てていないだけなら育てれば届く、素質が足りなければ弱い', () => {
+    expect(ing([mk('Venusaur', 60, GOOD_ING)], 'honey')).toMatchObject({ state: 'ok', catches: [] });
+    expect(ing([mk('Bulbasaur', 10, GOOD_ING)], 'honey')).toMatchObject({ state: 'grow', catches: [] });
+    expect(ing([mk('Venusaur', 60)], 'honey')).toMatchObject({ state: 'weak' });
+    expect(ing([mk('Venusaur', 60)], 'honey').catches[0]).toMatchObject({ base: 'Bulbasaur', owned: 1 });
+  });
+});
+
+describe('きのみの担当', () => {
+  test('水がいなければオーダイル、ひこうがいなければドードリオが一番上の候補', () => {
+    expect(berry([], 'water').catches[0]).toMatchObject({ base: 'Totodile', form: 'Feraligatr' });
+    expect(berry([], 'flying').catches[0]).toMatchObject({ base: 'Doduo', form: 'Dodrio' });
+    expect(berryLacks([], 70, s)).toHaveLength(18);
+  });
+  test('食材得意は担当に数えず、エナジーチャージ系・きのみバースト系は数える', () => {
+    expect(berry([mk('Blastoise', 60)], 'water').state).toBe('none');
+    expect(berry([mk('Golduck', 60, ['Skill Trigger M', 'Helping Speed M'])], 'water').state).toBe('ok');
+    expect(berry([mk('Sceptile', 60, ['Skill Trigger M', 'Helping Speed M'], { skillLevel: 3 })], 'grass').state).toBe('ok');
+    expect(berry([mk('Totodile', 10, ['Berry Finding S'])], 'water').state).toBe('grow');
+  });
+});
+
+describe('捕まえたい順と、妥協・終了ライン', () => {
+  test('1匹で複数を補える子をまとめ、作る料理で使う食材を先に並べる', () => {
+    const planned = plannedIngredients({ ...defaultCookPlan(), dishes: [{ key: 'FANCY_APPLE_CURRY', meals: 7 }] }, DISHES);
+    const list = ings([], [...planned]);
+    expect(list[0].id).toBe('apple');
+    const w = wantedList([...list, ...berryLacks([], 70, s)]);
+    expect(new Set(w.map((x) => x.form)).size).toBe(w.length);
+    expect(w[0].reasons.length).toBeGreaterThan(1);
+    const berries = wantedList(berryLacks([], 70, s)).slice(0, 18).map((x) => x.type);
+    expect(new Set(berries).size).toBe(18); // 先に全部のタイプが1匹ずつ並ぶ
+    expect(w.some((x) => /Holiday|Halloween|Captain|Low Key/.test(x.form))).toBe(false);
+  });
+  test('条件は少ない順に並び、終了は妥協より条件が少なくならない', () => {
+    const size = (c: { subs: string[]; nature: unknown }) => c.subs.length + (c.nature ? 1 : 0);
+    expect(condsOf('ing').map(size)).toEqual(condsOf('ing').map(size).sort((a, b) => a - b));
+    const asks: GoalAsk[] = [{ form: 'Feraligatr', kind: 'berry', type: 'water' }, { form: 'Golem', kind: 'ing', type: 'rock', ing: 'potato', comp: 'ABB' }];
+    for (const a of asks) {
+      const key = goalKey(a, s, sel);
+      const g = goalSteps(a, key, s, sel);
+      while (!g.next().done);
+      const { settle, stop } = goalsOf(key)!;
+      expect(settle.length).toBeGreaterThan(0);
+      expect(size(stop[0])).toBeGreaterThanOrEqual(size(settle[0]));
+    }
+    expect(goalsOf(goalKey(asks[0], s, sel))!.settle[0].subs).toEqual(['Berry Finding S']);
+  });
+});
