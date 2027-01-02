@@ -12,6 +12,7 @@ import { DishTiles, Ing, toggled } from './DishTiles';
 import { EventInput, useTeamSettings } from './EventInput';
 import { Icon } from './Icon';
 import { f0, f1 } from './IvCard';
+import { NumberInput } from './NumberInput';
 import { Moon } from './Moon';
 import { FieldInputs } from './SettingsTab';
 import { SwapView } from './SwapView';
@@ -94,6 +95,7 @@ function BestView({ data, box, update, setS, active, onCompare }: Props & { onCo
   }, [key, noDish, shown]);
   const busy = found?.key !== key;
   const [openDishes, setOpenDishes] = useState(noDish);
+  const setMeals = (key: string, meals: number) => update((d) => ({ ...d, cook: { ...d.cook, dishes: d.cook.dishes.map((x) => (x.key === key ? { ...x, meals } : x)) } }));
   const toggleDish = (key: string) => update((d) => ({ ...d, cook: { ...d.cook, dishes: toggled(d.cook.dishes, key) } }));
   const team = found?.team ?? null;
 
@@ -124,14 +126,20 @@ function BestView({ data, box, update, setS, active, onCompare }: Props & { onCo
         </div>
         {plan.cook && (
           <div className="team-dishes">
-            <span className="num-label">作る料理（「料理」タブと共通）</span>
+            <span className="num-label">作る料理{dishes.length > 1 && '（食数の割合で食材を混ぜます）'}</span>
             {dishes.length > 0 && (
-              <div className="cook-chips">
+              <ul className="cook-dishes">
                 {dishes.map((x) => {
                   const name = DISHES.find((d) => d.key === x.key)!.name;
-                  return <button key={x.key} type="button" className="chip" aria-label={`${name}を外す`} onClick={() => toggleDish(x.key)}>{name}{dishes.length > 1 && ` ${x.meals}食`}<Icon name="close" size={14} /></button>;
+                  return (
+                    <li key={x.key}>
+                      <b>{name}</b>
+                      {dishes.length > 1 && <><NumberInput ariaLabel={`${name}の食数`} value={x.meals} min={1} max={99} onChange={(v) => setMeals(x.key, v ?? 1)} /><span>食</span></>}
+                      <button type="button" className="icon" aria-label={`${name}を外す`} onClick={() => toggleDish(x.key)}><Icon name="close" /></button>
+                    </li>
+                  );
                 })}
-              </div>
+              </ul>
             )}
             <details open={openDishes} onToggle={(ev) => setOpenDishes(ev.currentTarget.open)}>
               <summary>{dishes.length > 0 ? '料理を変える・足す' : '料理を選ぶ'}</summary>

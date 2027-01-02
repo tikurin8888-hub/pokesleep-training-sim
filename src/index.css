@@ -882,12 +882,19 @@ input[type='checkbox'] { accent-color: var(--brand); }
 /* ---- 来週の備蓄 */
 .cook-mode { padding: 10px 12px 0; }
 .cook-mode .seg { max-width: 640px; }
-.ing-list.prep-free { display: flex; justify-content: flex-start; margin-top: 4px; }
-.prep-rows, .prep-now { list-style: none; margin: 4px 0 0; padding: 0; font-size: .85rem; }
-.prep-rows li { display: grid; grid-template-columns: minmax(0, 1fr) 52px 76px 60px; align-items: center; gap: 8px; padding: 6px 0; }
-.prep-rows li + li, .prep-now li + li { border-top: 1px solid var(--line); }
-.prep-rows b, .prep-rows small, .prep-now b { font-family: var(--num-font); text-align: right; }
-.prep-now li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.prep-week h3 { display: flex; justify-content: space-between; margin: 0 2px 6px; font-size: .85rem; }
+.prep-week h3 small { font-family: var(--num-font); }
+/* バッグの残り */
+.bag-room { margin: 0 0 12px; font-size: .8rem; line-height: 1.5; }
+.pot-now { margin: 0 0 6px; font-size: .85rem; }
+.pot-now b { color: var(--brand); font-family: var(--num-font); }
+.pot-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; max-width: 420px; margin-bottom: 8px; }
+.pot-inputs .ticket { margin: 0; }
+.pot-inputs .ticket-name small { display: block; margin: 0; }
+.pot-ups { display: block; font-weight: normal; color: var(--muted); }
+.pot-ups > span { margin-left: 8px; font-weight: bold; }
+.pot-ups > .up { color: var(--brand); }
+.stock-need { display: block; margin-top: 2px; text-align: right; font-family: var(--num-font); color: var(--muted); }
 @media (min-width: 900px) { .cook-mode { max-width: 1200px; margin: 0 auto; padding: 14px 24px 0; } }
 
 /* ---- アメとEXPをまとめて入力 */

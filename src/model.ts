@@ -229,11 +229,20 @@ export interface CookPlan {
   excluded: string[];
   /** 今のLvで計算するか、目標Lv（進化後）で計算するか */
   level: 'current' | 'target';
-  /** 来週の備蓄: 種類ごとに作りたい料理（recipes.ts の key）と、残しておく食数。null ならバッグに入るだけ */
-  prep: { dishes: string[]; meals: number | null };
+  /**
+   * 来週の備蓄。dishes は作りたい料理（recipes.ts の key）、split は料理ごとの食数。
+   * meals は食数を全部の料理で共通にしていたころの値で、split にない料理にだけ使う
+   */
+  prep: { dishes: string[]; meals: number | null; split: Record<string, number> };
+  /** 今の鍋の容量と、鍋拡張（料理パワーアップ）1回で増える数。null なら未入力 */
+  pot: number | null;
+  potUp: number | null;
+  /** いいキャンプチケットを使う（鍋1.5倍）。イベントの鍋容量の倍率（なければ1） */
+  potTicket: boolean;
+  potEvent: number;
 }
 
-export const defaultCookPlan = (): CookPlan => ({ dishes: [], stock: {}, bagLimit: null, rotate: true, fixed: [], excluded: [], level: 'current', prep: { dishes: [], meals: null } });
+export const defaultCookPlan = (): CookPlan => ({ dishes: [], stock: {}, bagLimit: null, rotate: true, fixed: [], excluded: [], level: 'current', prep: { dishes: [], meals: null, split: {} }, pot: null, potUp: null, potTicket: false, potEvent: 1 });
 
 /** 入れ替え比較: 残り4匹を同じにして、2匹のどちらを入れるとチームが強いかを比べる */
 export interface SwapPlan {
