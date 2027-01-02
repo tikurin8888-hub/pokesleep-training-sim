@@ -230,8 +230,8 @@ export interface CookPlan {
   /** 今のLvで計算するか、目標Lv（進化後）で計算するか */
   level: 'current' | 'target';
   /**
-   * 来週の備蓄。dishes は残したい料理（recipes.ts の key）で、同じ種類の中では先にあるものが本命、後が控え。
-   * meals は1週に残す食数で、null ならバッグに入るだけ。split は手で決めた料理ごとの食数（なければ自動で分ける）
+   * 来週の備蓄。dishes は作りたい料理（recipes.ts の key）、split は料理ごとの食数。
+   * meals は食数を全部の料理で共通にしていたころの値で、split にない料理にだけ使う
    */
   prep: { dishes: string[]; meals: number | null; split: Record<string, number> };
   /** 今の鍋の容量と、鍋拡張（料理パワーアップ）1回で増える数。null なら未入力 */

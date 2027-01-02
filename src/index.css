@@ -884,9 +884,6 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .cook-mode .seg { max-width: 640px; }
 .prep-week h3 { display: flex; justify-content: space-between; margin: 0 2px 6px; font-size: .85rem; }
 .prep-week h3 small { font-family: var(--num-font); }
-.prep-role { margin-right: 6px; padding: 1px 7px; border-radius: 999px; background: var(--track); font-size: .7rem; }
-.prep-role.main { background: var(--brand); color: var(--on-brand); }
-.prep-over { margin-bottom: 12px; }
 .pot-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 420px; margin-bottom: 6px; }
 .pot-ups { display: block; font-weight: normal; color: var(--muted); }
 .pot-ups > span { margin-left: 8px; font-weight: bold; }
