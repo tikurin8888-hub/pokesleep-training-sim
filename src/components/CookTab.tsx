@@ -4,6 +4,7 @@ import type { Act, AppData, CookPlan } from '../model';
 import { DISH_CATEGORY_JA, type DishCategory } from '../data/recipes';
 import { POT_STEPS, POT_UP_MAX, POT_UP_STEPS, WEEK_MEALS, editMeals, potSize, prepPlan, togglePrep, type Pot, type Prep } from '../lib/prep';
 import { DishTiles, PotUps } from './DishTiles';
+import { GatherCard } from './GatherCard';
 import { Icon } from './Icon';
 import { NumberInput } from './NumberInput';
 import { StockCard, Step } from './StockCard';
@@ -39,7 +40,7 @@ export function CookTab(props: Props) {
 }
 
 /** 来週の備蓄: 選んだ料理と食数から、要る食材の数と鍋拡張の回数を出す */
-function PrepView({ data, update }: Props) {
+function PrepView({ data, update, onOpenBox }: Props) {
   useScrollMemory('cook:prep');
   const plan = data.cook;
   const prep = useMemo(() => prepPlan(plan), [plan]);
@@ -85,6 +86,8 @@ function PrepView({ data, update }: Props) {
       <div className="cook-col">
         <StockCard plan={plan} update={update} list={prep.rows.map((r) => ({ ing: r.ing, need: r.keep, note: r.have < r.keep ? `あと${r.keep - r.have}` : '足りる' }))} />
         {prep.rows.length > 0 && <p className="note">「必要」は、1の食数を作るための数です。同じ種類の料理で使う分は足します。来週作るのは1種類だけなので、カレー・サラダ・デザートの間では一番多い数にします。</p>}
+        <Step no={3} title="優先して集める食材" />
+        <GatherCard data={data} rows={prep.rows} onOpenBox={() => onOpenBox()} />
       </div>
     </main>
   );

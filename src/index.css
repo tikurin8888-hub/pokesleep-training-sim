@@ -884,6 +884,13 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .cook-mode .seg { max-width: 640px; }
 .prep-week h3 { display: flex; justify-content: space-between; margin: 0 2px 6px; font-size: .85rem; }
 .prep-week h3 small { font-family: var(--num-font); }
+.gather h3 { margin: 0 0 2px; font-size: .9rem; }
+.gather :is(ol, ul) { margin: 0 0 14px; padding: 0; list-style: none; counter-reset: gather; }
+.gather li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 7px 0; font-size: .85rem; }
+.gather li + li { border-top: 1px solid var(--line); }
+.gather ol li { grid-template-columns: 20px auto minmax(0, 1fr) auto; }
+.gather ol li::before { counter-increment: gather; content: counter(gather); font: bold 1rem var(--num-font); color: var(--brand); text-align: center; }
+.gather li b { font-family: var(--num-font); }
 /* バッグの残り */
 .bag-room { margin: 0 0 12px; font-size: .8rem; line-height: 1.5; }
 .pot-now { margin: 0 0 6px; font-size: .85rem; }
