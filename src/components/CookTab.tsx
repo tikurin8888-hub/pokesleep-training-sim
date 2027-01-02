@@ -55,7 +55,7 @@ function PrepView({ data, update }: Props) {
           <PrepPicks prep={prep} pot={plan}
             onMeals={(key, meals) => set((c) => ({ prep: editMeals(c.prep, key, meals) }))}
             onRemove={(key) => set((c) => ({ prep: togglePrep(c.prep, key) }))} />
-          {prep.over > 0 && <p className="note warn">この食数だと、食材が{prep.keep}個になり、バッグの上限{plan.bagLimit}より{prep.over}個多いです。</p>}
+          {prep.over > 0 && <p className="warn prep-over">この食数だと、食材が{prep.keep}個になり、バッグの上限{plan.bagLimit}より{prep.over}個多いです。</p>}
           <DishTiles dishes={prep.picks.map((p) => ({ key: p.dish.key, meals: p.meals }))} stock={plan.stock} pot={plan} onToggle={(key) => set((c) => ({ prep: togglePrep(c.prep, key) }))} />
         </div>
       </div>
