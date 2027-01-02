@@ -1,7 +1,8 @@
 import { forwardRef } from 'react';
 import { TYPE_COLOR } from '../data/types';
 import { Icon } from './Icon';
-import type { CandyCounts } from '../lib/calc';
+import type { Method } from '../model';
+import { METHOD_INFO, type CandyCounts } from '../lib/calc';
 import { gainText, type Gain } from '../lib/useGains';
 import { EXP_MODE_LABEL, expModeText, fmt, type Computed, type ExpMode } from '../lib/compute';
 
@@ -16,17 +17,19 @@ interface Props {
   napTickets: number;
   /** 行を押したとき。集計に含める/含めないを切り替える */
   onToggle: (id: string, enabled: boolean) => void;
+  /** 方法の欄で育成方法を選び直したとき */
+  onMethod: (id: string, method: Method) => void;
 }
 
 const METHOD_SHORT = { normal: '通常', mini: 'ミニ', boost: 'アメブ' } as const;
 const short = (c: CandyCounts, p: string) => (['L', 'M', 'S'] as const).filter((s) => c[s] > 0).map((s) => `${p}${s}${c[s]}`);
 
-export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTable({ computed, gains, expMode, showOff, ownedShards, showAlloc, napTickets, onToggle }, ref) {
+export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTable({ computed, gains, expMode, showOff, ownedShards, showAlloc, napTickets, onToggle, onMethod }, ref) {
   const rows = computed.rows.filter((r) => showOff || r.entry.enabled);
   const t = computed.totals;
   return (
     <div className="summary" ref={ref}>
-      <div className="summary-title">ポケスリ育成リスト <small>{new Date().toLocaleDateString('ja-JP')}</small>{rows.length > 0 && <small className="tap-hint">タップでオン/オフ</small>}</div>
+      <div className="summary-title">ポケスリ育成リスト <small>{new Date().toLocaleDateString('ja-JP')}</small>{rows.length > 0 && <small className="tap-hint">タップでオン/オフ・方法変更</small>}</div>
       <div className="table-wrap">
         <table>
           <thead>
@@ -61,7 +64,13 @@ export const SummaryTable = forwardRef<HTMLDivElement, Props>(function SummaryTa
                     {r.entry.memo && <small className="memo-mini">{r.entry.memo}</small>}
                   </td>
                   <td className="nowrap">{r.entry.currentLv}→{r.entry.targetLv}{gains.has(r.entry.id) && <small className="memo-mini gain">{gainText(gains.get(r.entry.id)!)}</small>}</td>
-                  <td className={'nowrap m-' + r.entry.method}>{METHOD_SHORT[r.entry.method]}</td>
+                  <td className={'nowrap method-cell m-' + r.entry.method} onClick={(ev) => ev.stopPropagation()}>
+                    <span className="method-chip" aria-hidden="true">{METHOD_SHORT[r.entry.method]}</span>
+                    {/* 見た目は上の枠。透明の選択欄をマス全体に重ねて、押しやすくする */}
+                    <select aria-label={`${r.pokemon?.name ?? r.entry.pokemon}の育成方法`} value={r.entry.method} onChange={(ev) => onMethod(r.entry.id, ev.target.value as Method)}>
+                      {(Object.keys(METHOD_INFO) as Method[]).map((m) => <option key={m} value={m}>{METHOD_INFO[m].short}</option>)}
+                    </select>
+                  </td>
                   <td className="r">{fmt(r.candy.candy)}</td>
                   <td className="r opt">{fmt(r.entry.ownCandy)}</td>
                   {showAlloc && <td className="alloc">{parts.join(' ') || '-'}</td>}
