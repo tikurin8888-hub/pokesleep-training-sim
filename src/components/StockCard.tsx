@@ -12,13 +12,15 @@ export function Step({ no, title, children }: { no: number; title: string; child
 }
 
 /** 手持ちの食材とバッグの上限を入れる。list は先に見せる食材と、その横に出す過不足 */
-export function StockCard({ plan, update, list }: { plan: CookPlan; update: (fn: (d: AppData) => AppData) => void; list: { ing: string; note: string }[] }) {
+export function StockCard({ plan, update, list }: { plan: CookPlan; update: (fn: (d: AppData) => AppData) => void; list: { ing: string; note: string; /** 要る数。渡すと、手持ちが未入力でも出す */ need?: number }[] }) {
   const set = (p: Partial<CookPlan>) => update((d) => ({ ...d, cook: { ...d.cook, ...p } }));
   const held = Object.values(plan.stock).reduce((a, x) => a + x, 0);
-  const stockInput = (ing: string, note?: string) => (
+  const first = held > 0 || list.some((x) => x.need !== undefined) ? list : [];
+  const stockInput = (ing: string, note?: string, need?: number) => (
     <div key={ing} className="stock-cell">
       <span className="stock-name"><Ing name={ing} />{INGREDIENT_SHORT[ing]}{note && <small className={note === '足りる' ? 'ok' : 'warn'}>{note}</small>}</span>
       <NumberInput value={plan.stock[ing] ?? 0} max={MAX_STOCK} onChange={(v) => set({ stock: { ...plan.stock, [ing]: v ?? 0 } })} />
+      {need !== undefined && <small className="stock-need">必要{need}</small>}
     </div>
   );
   return (
@@ -27,11 +29,11 @@ export function StockCard({ plan, update, list }: { plan: CookPlan; update: (fn:
       <div className="card">
         <p className="note cook-how">ゲームの「バッグ → 食材」の画面をスクショして入れます。入れると、足りない分だけを計算します。</p>
         <StockShot stock={plan.stock} onChange={(fn) => update((d) => ({ ...d, cook: { ...d.cook, stock: fn(d.cook.stock) } }))} onLimit={(bagLimit) => set({ bagLimit })} />
-        {held > 0 && list.length > 0 && <div className="stock-grid">{list.map((x) => stockInput(x.ing, x.note))}</div>}
+        {first.length > 0 && <div className="stock-grid">{first.map((x) => stockInput(x.ing, x.note, x.need))}</div>}
         <details>
-          <summary>{held > 0 && list.length > 0 ? 'ほかの食材とバッグの上限' : '手で入れる・直す'}</summary>
+          <summary>{first.length > 0 ? 'ほかの食材とバッグの上限' : '手で入れる・直す'}</summary>
           <NumberInput className="bag-limit" label="バッグの上限（スクショから自動で入ります）" value={plan.bagLimit} min={1} max={MAX_STOCK} step={10} allowEmpty placeholder="例: 800" onChange={(v) => set({ bagLimit: v })} />
-          <div className="stock-grid">{(held > 0 ? INGREDIENTS.filter((x) => !list.some((n) => n.ing === x)) : INGREDIENTS).map((x) => stockInput(x))}</div>
+          <div className="stock-grid">{INGREDIENTS.filter((x) => !first.some((n) => n.ing === x)).map((x) => stockInput(x))}</div>
         </details>
       </div>
     </>

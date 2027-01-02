@@ -234,9 +234,12 @@ export interface CookPlan {
    * meals は1週に残す食数で、null ならバッグに入るだけ。split は手で決めた料理ごとの食数（なければ自動で分ける）
    */
   prep: { dishes: string[]; meals: number | null; split: Record<string, number> };
+  /** 今の鍋の容量と、鍋拡張（料理パワーアップ）1回で増える数。null なら未入力 */
+  pot: number | null;
+  potUp: number | null;
 }
 
-export const defaultCookPlan = (): CookPlan => ({ dishes: [], stock: {}, bagLimit: null, rotate: true, fixed: [], excluded: [], level: 'current', prep: { dishes: [], meals: null, split: {} } });
+export const defaultCookPlan = (): CookPlan => ({ dishes: [], stock: {}, bagLimit: null, rotate: true, fixed: [], excluded: [], level: 'current', prep: { dishes: [], meals: null, split: {} }, pot: null, potUp: null });
 
 /** 入れ替え比較: 残り4匹を同じにして、2匹のどちらを入れるとチームが強いかを比べる */
 export interface SwapPlan {

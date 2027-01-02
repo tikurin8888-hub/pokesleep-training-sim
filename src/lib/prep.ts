@@ -12,32 +12,17 @@ const CATEGORIES = Object.keys(DISH_CATEGORY_JA) as DishCategory[];
 type PrepInput = CookPlan['prep'];
 /** 残したい料理。main: 本命（同じ種類の中で先頭） */
 export interface PrepPick { dish: Dish; main: boolean; /** 残す食数 */ meals: number }
-export interface PrepRow {
-  ing: string;
-  /** 残す数 */
-  keep: number;
-  have: number;
-  /** 一番多く使う種類と、その料理ごとの内訳 */
-  category: DishCategory | null;
-  parts: { dish: Dish; count: number }[];
-}
+export interface PrepRow { ing: string; /** 来週のために要る数 */ keep: number; have: number }
 
 export interface Prep {
   picks: PrepPick[];
-  /** 残しておく食数。どの種類の週になっても、この数だけ作れる */
-  meals: number;
-  /** 料理ごとの食数を手で変えている */
+  /** 食数が自動でない（手で変えているか、前の版で決めた食数が残っている） */
   edited: boolean;
-  /** 残す分がバッグに入りきらない */
-  over: boolean;
+  /** 要る数の合計が、バッグの上限より多い分。上限が未入力なら0 */
+  over: number;
   rows: PrepRow[];
-  /** 残す数の合計と、手持ちの合計 */
+  /** 要る数の合計 */
   keep: number;
-  held: number;
-  /** 残す分に入らない手持ち（今週使ってよい） */
-  free: PrepRow[];
-  /** 今の手持ちだけで作れる食数 */
-  now: { dish: Dish; meals: number }[];
 }
 
 const dishOf = (key: string) => DISHES.find((d) => d.key === key);
@@ -68,18 +53,10 @@ function picksFor(prep: PrepInput, meals: number): PrepPick[] {
   return dishes.map((d) => by.get(d.key)!);
 }
 
-/** 食材ごとに、一番多く使う種類の合計と内訳 */
-function keepOf(picks: PrepPick[], ing: string): Pick<PrepRow, 'keep' | 'category' | 'parts'> {
-  let best: Pick<PrepRow, 'keep' | 'category' | 'parts'> = { keep: 0, category: null, parts: [] };
-  for (const category of CATEGORIES) {
-    const parts = picks.filter((p) => p.dish.category === category)
-      .map((p) => ({ dish: p.dish, count: ((p.dish.ingredients as Record<string, number>)[ing] ?? 0) * p.meals })).filter((p) => p.count > 0);
-    const keep = sum(parts.map((p) => p.count));
-    if (keep > best.keep) best = { keep, category, parts };
-  }
-  return best;
-}
-const keepTotal = (picks: PrepPick[]) => sum(INGREDIENTS.map((ing) => keepOf(picks, ing).keep));
+/** 食材ごとに、種類の中では足し、種類の間では一番多い数 */
+const keepOf = (picks: PrepPick[], ing: string): number => Math.max(...CATEGORIES.map((c) =>
+  sum(picks.filter((p) => p.dish.category === c).map((p) => ((p.dish.ingredients as Record<string, number>)[ing] ?? 0) * p.meals))));
+const keepTotal = (picks: PrepPick[]) => sum(INGREDIENTS.map((ing) => keepOf(picks, ing)));
 
 function currentPicks({ prep, bagLimit }: Pick<CookPlan, 'bagLimit' | 'prep'>): PrepPick[] {
   if (prep.meals !== null) return picksFor(prep, prep.meals);
@@ -94,19 +71,28 @@ function currentPicks({ prep, bagLimit }: Pick<CookPlan, 'bagLimit' | 'prep'>): 
 
 export function prepPlan(plan: Pick<CookPlan, 'stock' | 'bagLimit' | 'prep'>): Prep {
   const picks = currentPicks(plan);
-  const all: PrepRow[] = INGREDIENTS.map((ing) => ({ ing, have: plan.stock[ing] ?? 0, ...keepOf(picks, ing) }));
-  const keep = sum(all.map((r) => r.keep));
-  const weeks = CATEGORIES.map((c) => picks.filter((p) => p.dish.category === c)).filter((list) => list.length > 0);
+  const rows = INGREDIENTS.map((ing) => ({ ing, keep: keepOf(picks, ing), have: plan.stock[ing] ?? 0 })).filter((r) => r.keep > 0);
+  const keep = sum(rows.map((r) => r.keep));
   return {
-    picks,
-    meals: weeks.length === 0 ? 0 : Math.min(...weeks.map((list) => sum(list.map((p) => p.meals)))),
-    edited: picks.some((p) => p.dish.key in plan.prep.split),
-    over: plan.bagLimit !== null && keep > plan.bagLimit,
-    rows: all.filter((r) => r.keep > 0),
-    keep, held: sum(Object.values(plan.stock)),
-    free: all.filter((r) => r.have > r.keep),
-    now: picks.map(({ dish }) => ({ dish, meals: Math.min(...Object.entries(dish.ingredients).map(([k, n]) => Math.floor((plan.stock[k] ?? 0) / n))) })),
+    picks, rows, keep,
+    edited: picks.length > 0 && (plan.prep.meals !== null || picks.some((p) => p.dish.key in plan.prep.split)),
+    over: plan.bagLimit === null ? 0 : Math.max(0, keep - plan.bagLimit),
   };
+}
+
+// ---------------------------------------------------------------- 鍋
+
+/** 料理パワーアップで鍋に足せる数の上限（重ねても、ここまで） */
+export const POT_UP_MAX = 200;
+export const dishSize = (d: Dish) => sum(Object.values(d.ingredients));
+
+/** その料理を作るのに要る鍋拡張の回数。0ならそのまま作れる。Infinity なら上限まで拡張しても入らない。鍋の容量か、要るのに1回の数が未入力なら null */
+export function potUps(d: Dish, pot: number | null, up: number | null): number | null {
+  if (pot === null) return null;
+  const lack = dishSize(d) - pot;
+  if (lack <= 0) return 0;
+  if (lack > POT_UP_MAX) return Infinity;
+  return up === null ? null : Math.ceil(lack / up);
 }
 
 // ---------------------------------------------------------------- 操作
