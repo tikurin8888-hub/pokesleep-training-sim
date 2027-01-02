@@ -39,6 +39,20 @@ describe('食材の担当', () => {
   });
 });
 
+describe('リージョンフォームと分岐進化', () => {
+  const clod = (box: IvEntry[]) => ing(box, 'cacao').catches.find((c) => c.form === 'Clodsire');
+  test('ヌオーやふつうのウパーは、ドオーの数に入れない', () => {
+    expect(clod([mk('Quagsire', 40), mk('Wooper', 10)])).toMatchObject({ base: 'Wooper (Paldea)', owned: 0 });
+    expect(clod([mk('Quagsire', 40), mk('Wooper (Paldea)', 10)])).toMatchObject({ owned: 1 });
+  });
+  test('同じ系統でも、別の姿に進化した子・進化させる子は数えない', () => {
+    const grass = (box: IvEntry[]) => berryLacks(box, 90, s).flatMap((l) => l.catches).find((c) => c.form === 'Leafeon' || c.form === 'Espeon' || c.form === 'Sylveon' || c.form === 'Jolteon' || c.form === 'Umbreon');
+    const target = grass([])!.form;
+    expect(grass([mk('Vaporeon', 30), mk('Eevee', 10, [], { evolveTo: 'Vaporeon' })])!.owned).toBe(0);
+    expect(grass([mk('Eevee', 10, [], { evolveTo: target })])!.owned).toBe(1);
+  });
+});
+
 describe('銀種・ミント', () => {
   const at = (e: IvEntry, id: string) => calcLevel(buildIv({ ...e, currentLv: 60 }), s).ingredients.find((i) => i.name === id)!.count;
   test('確実に届く・確率で届く・ミントで届くを見分ける', () => {

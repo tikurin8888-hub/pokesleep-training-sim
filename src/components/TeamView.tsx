@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useKept } from '../lib/useViewScroll';
 import { ivSnapshot, type AppData, type BestPlan, type ExpectSettings, type IvEntry, type SwapPlan } from '../model';
 import type { PokemonType } from '../data/types';
 import { favoriteBerries, isSkillConvertible, jaName, pokemonInfo } from '../lib/expect';
@@ -26,7 +27,7 @@ interface Props {
 
 /** 編成: 今週のおすすめと、2匹の入れ替え比較 */
 export function TeamView(props: Props) {
-  const [mode, setMode] = useState<'best' | 'swap'>('best');
+  const [mode, setMode] = useKept<'best' | 'swap'>('team', 'best');
   const { update } = props;
   return (
     <>

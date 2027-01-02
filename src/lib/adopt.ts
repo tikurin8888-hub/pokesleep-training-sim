@@ -6,7 +6,7 @@ import pokemons, { type IngredientName } from '../vendor/nitoyon/data/pokemons';
 import Nature from '../vendor/nitoyon/util/Nature';
 import type { IngredientType } from '../vendor/nitoyon/util/PokemonIv';
 import type { SubSkillType } from '../vendor/nitoyon/util/SubSkill';
-import { candyFamily } from './compute';
+import { canBecome, evoLine, firstForm } from '../data/evolution';
 import { buildIv, calcLevel, defaultSkillLevel, maxSkillLevel, pokemonInfo, favoriteBerries, targetIv, withFavorite, SUBSKILL_LEVELS, SUBSKILL_LIST } from './expect';
 import { quickCalc, type Build } from './quick';
 import { compareForm, finalForm, boxGathers } from './rank';
@@ -92,15 +92,6 @@ const GOOD_ROLE: Partial<Record<Role['kind'], SubSkillType[]>> = {
 interface IngYield { comp: IngredientType; good: number; best: number }
 interface Species { form: string; base: string; family: string; type: PokemonType; fp: number; kind: Role['kind']; ings: Record<string, IngYield[]>; earn: number; calc: (b: Build) => Record<string, number> }
 
-/** 系統のいちばん初めの姿（捕まえるときに探す名前）。大きさなどの違う姿があれば、同じ姿のもの */
-function baseForm(key: string): string {
-  const p = pokemonInfo(key);
-  if (!p?.ancestor) return key;
-  const first = pokemons.filter((x) => x.id === p.ancestor);
-  const suffix = key.match(/ \(.+\)$/)?.[0];
-  return (first.find((x) => suffix && x.name.endsWith(suffix)) ?? first[0])?.name ?? key;
-}
-
 /** きのみの役割での1日のエナジー: きのみ＋スキル。エナジーチャージ持ちのスキル得意は、採用判定と同じくスキルLv最大で見る */
 function earnOf(e: IvEntry, s: ExpectSettings): number {
   const iv = targetIv(e);
@@ -130,7 +121,7 @@ function speciesList(s: ExpectSettings): Species[] {
     }
     const subs = GOOD_ROLE[kind];
     return {
-      form: p.name, base: baseForm(p.name), family: candyFamily(p.name), type: p.type as PokemonType, fp: friendPoints(p.name), kind, ings, calc,
+      form: p.name, base: firstForm(p.name), family: evoLine(p.name), type: p.type as PokemonType, fp: friendPoints(p.name), kind, ings, calc,
       earn: subs && isEarner(p.name) ? earnOf({ ...e, subSkills: [subs[0], subs[1], null, null, null] }, s) : 0,
     };
   });
@@ -237,16 +228,12 @@ function oncePerFamily<T extends { sp: Species }>(list: T[]): T[] {
   const seen = new Set<string>();
   return list.filter(({ sp }) => !seen.has(sp.family) && seen.add(sp.family));
 }
-const ownedCount = (box: IvEntry[]) => {
-  const n = new Map<string, number>();
-  for (const e of box) n.set(candyFamily(e.pokemon), (n.get(candyFamily(e.pokemon)) ?? 0) + 1);
-  return n;
-};
+/** ボックスにいる、その姿か、その姿に進化させる（進化先を決めていなければ、進化できる）子の数。ヌオーがいても、ドオーには数えない */
+const ownedOf = (box: IvEntry[], form: string) => box.filter((e) => canBecome(e.evolveTo || e.pokemon, form)).length;
 
 /** 食材ごとの過不足。合格ラインは、その食材を一番多く使う料理（設定で選んだ料理）を1日3食作る数の pct% */
 export function ingredientLacks(box: IvEntry[], pct: number, s: ExpectSettings, sel: SelectSettings, planned: Set<string>): IngLack[] {
   const all = speciesList(s);
-  const owned = ownedCount(box);
   const nowOf = memo((e) => Object.fromEntries(calcLevel(buildIv(e), s).ingredients.map((x) => [x.name as string, x.count])));
   const grownOf = memo((e) => boxGathers([e], ADOPT_LV, s)[0]);
   const gathers = box.map((e) => ({ ...grownOf(e), entry: e, now: nowOf(e) }));
@@ -267,7 +254,7 @@ export function ingredientLacks(box: IvEntry[], pct: number, s: ExpectSettings, 
     const catches = wants(state) ? oncePerFamily(able
       .map((x) => ({ ...x, ys: x.ys.filter((y) => y.best >= line) })).filter((x) => x.ys.length > 0)
       .sort((a, b) => top(b.ys) - top(a.ys))).slice(0, TOP).map(({ sp, ys }): Catch => ({
-      form: sp.form, base: sp.base, type: sp.type, fp: sp.fp, kind: 'ing', owned: owned.get(sp.family) ?? 0, value: top(ys),
+      form: sp.form, base: sp.base, type: sp.type, fp: sp.fp, kind: 'ing', owned: ownedOf(box, sp.form), value: top(ys),
       comps: ys.map((y) => ({
         comp: y.comp, count: y.good,
         reach: easiest('ing', (c) => (sp.calc({ nature: natureOf(c, 'ing'), subSkills: c.subs, ingredient: y.comp })[ing] ?? 0) >= line),
@@ -280,7 +267,6 @@ export function ingredientLacks(box: IvEntry[], pct: number, s: ExpectSettings, 
 /** きのみのタイプごとの過不足。合格ラインは、そのタイプで一番稼ぐポケモン（良いサブスキル2つ）の pct% */
 export function berryLacks(box: IvEntry[], pct: number, s: ExpectSettings): Lack[] {
   const all = speciesList(s).filter((x) => x.earn > 0);
-  const owned = ownedCount(box);
   const favs = favoriteBerries(s);
   const formOf = (e: IvEntry) => e.evolveTo || finalForm(e.pokemon) || e.pokemon;
   const nowOf = memo((e) => (isEarner(e.pokemon) ? earnOf({ ...e, targetLv: e.currentLv, evolveTo: null }, s) : 0));
@@ -298,7 +284,7 @@ export function berryLacks(box: IvEntry[], pct: number, s: ExpectSettings): Lack
     const state = stateOf(carriers, line);
     const beat = Math.max(line, (carriers[0]?.grown ?? 0) * BETTER);
     const catches = wants(state) ? able.filter(({ sp }) => sp.earn >= beat).slice(0, TOP).map(({ sp }): Catch => ({
-      form: sp.form, base: sp.base, type: sp.type, fp: sp.fp, kind: sp.kind, owned: owned.get(sp.family) ?? 0, value: sp.earn, comps: [],
+      form: sp.form, base: sp.base, type: sp.type, fp: sp.fp, kind: sp.kind, owned: ownedOf(box, sp.form), value: sp.earn, comps: [],
     })) : [];
     return [{ id: type, kind: 'berry', label: `${TYPE_LABEL[type]}のきのみ`, state, line, carriers: shownCarriers(carriers, state), catches, hot: favs.includes(type) }];
   }).sort(byState);

@@ -47,6 +47,31 @@ export interface EvoStep {
 
 const byKey = new Map(POKEMON.map((p) => [p.key, p]));
 
+/** 捕まえるときに探す、いちばん初めの姿。リージョンフォームや大きさの違う姿は区別する（ドオー → パルデアのウパー） */
+export function firstForm(key: string): string {
+  const p = byKey.get(key);
+  if (p?.ancestor == null) return key;
+  const first = POKEMON.filter((q) => q.id === p.ancestor);
+  return (first.find((q) => q.form === p.form) ?? first.find((q) => !q.form) ?? first[0])?.key ?? key;
+}
+
+const REGIONS = new Set(['Alola', 'Galar', 'Hisui', 'Paldea']);
+/**
+ * 同じポケモンとして比べる系統。アメは共通でも、リージョンフォーム（ウパーとパルデアのウパー）は別にする。
+ * 大きさの違い（バケッチャ）は同じ系統のまま
+ */
+export function evoLine(key: string): string {
+  const p = byKey.get(key);
+  if (!p) return key;
+  return `${p.ancestor ?? p.id}${p.form && REGIONS.has(p.form) ? `-${p.form}` : ''}`;
+}
+
+/** その姿か、これから進化してその姿になれるか */
+export function canBecome(key: string, to: string): boolean {
+  const p = byKey.get(key);
+  return key === to || (!!p && evolutionTargets(p).some((t) => t.target.key === to));
+}
+
 /** 1段階先の進化先 */
 export function nextEvolutions(p: PokemonData): PokemonData[] {
   if (p.evoLeft <= 0 || p.ancestor == null) return [];

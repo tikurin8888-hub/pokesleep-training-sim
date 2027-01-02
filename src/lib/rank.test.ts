@@ -34,6 +34,13 @@ describe('厳選のグループ分け', () => {
     expect(gs.map((g) => g.owned.map((e) => e.id))).toEqual([[owned.id], []]);
     expect(pickGroups([owned, other], 60)).toEqual([]);
   });
+  test('リージョンフォームは別のポケモンとして比べ、大きさの違いはまとめる', () => {
+    const c = (key: string) => newIvEntry(key, { candidate: true });
+    const quag = newIvEntry('Quagsire'), clod = newIvEntry('Clodsire');
+    const gs = pickGroups([quag, clod, c('Wooper'), c('Wooper (Paldea)')], 60);
+    expect(gs.map((g) => g.owned.map((e) => e.id))).toEqual([[quag.id], [clod.id]]);
+    expect(pickGroups([c('Pumpkaboo (Small)'), c('Pumpkaboo (Jumbo)')], 60)).toHaveLength(1);
+  });
   test('個体の印は登録順で、あとから追加しても前の子の印は変わらない', () => {
     const owned = newIvEntry('Venusaur'), a = mk(GOOD), other = newIvEntry('Pikachu'), b = mk(BAD);
     const marks = (ivs: IvEntry[], lv: number) => { const m = marksOf(pickGroups(ivs, lv)[0], ivs); return [owned, a, b].map((e) => m.get(e.id)); };

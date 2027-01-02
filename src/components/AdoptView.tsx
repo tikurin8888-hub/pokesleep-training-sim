@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { useKept } from '../lib/useViewScroll';
 import { boxOf, type AppData, type SelectSettings } from '../model';
 import { SUBSKILL_SHORT } from '../data/expectLabels';
 import { DISHES } from '../data/recipes';
@@ -53,8 +54,8 @@ const askOf = ({ lack, pick }: Reason): GoalAsk[] => {
 export function AdoptView({ data, setSel }: { data: AppData; setSel: (p: Partial<SelectSettings>) => void }) {
   const { expect: s, select: sel, cook, ivEntries } = data;
   const pct = sel.adoptPct ?? DEFAULT_PCT;
-  const [show, setShow] = useState<Show>('all');
-  const [all, setAll] = useState(false);
+  const [show, setShow] = useKept<Show>('adopt-show', 'all');
+  const [all, setAll] = useKept('adopt-all', false);
   // データのないポケモンが混ざっていても、ほかの子で出せるようにする
   const box = useMemo(() => boxOf(ivEntries).filter((e) => pokemonInfo(e.pokemon)), [ivEntries]);
   const ings = useMemo(() => ingredientLacks(box, pct, s, sel, plannedIngredients(cook, DISHES)), [box, pct, s, sel, cook]);

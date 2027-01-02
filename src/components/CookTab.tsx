@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useKept, useScrollMemory } from '../lib/useViewScroll';
 import { boxOf, ivSnapshot, type Act, type AppData, type CookPlan, type ExpectSettings, type IvEntry } from '../model';
 import { DISHES, type Dish } from '../data/recipes';
 import { INGREDIENT_JA, INGREDIENT_SHORT } from '../data/expectLabels';
@@ -75,7 +76,8 @@ export function CookTab({ data, update, act, onOpenBox }: Props) {
   const box = useMemo(() => boxOf(data.ivEntries), [data.ivEntries]);
   const byId = useMemo(() => new Map(box.map((e) => [e.id, e])), [box]);
   const needs = useMemo(() => needsOf(plan), [plan]);
-  const [mode, setMode] = useState<'cook' | 'prep'>('cook');
+  const [mode, setMode] = useKept<'cook' | 'prep'>('cook', 'cook');
+  useScrollMemory(`cook:${mode}`);
   const prep = useMemo(() => prepPlan(plan), [plan]);
   // ＋−を続けて押す間も止まらないよう、編成の計算は手が止まってから行う
   const [later, setLater] = useState(plan);

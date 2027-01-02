@@ -11,6 +11,7 @@ import { sendIvToTraining, type ExpMode } from '../lib/compute';
 import { AdoptView } from './AdoptView';
 import { AddRow } from './AddRow';
 import { ConditionTable } from './ConditionTable';
+import { useKept, useScrollMemory } from '../lib/useViewScroll';
 import { DetailPanel, revealTile } from './DetailPanel';
 import { Icon } from './Icon';
 import { IvSheet } from './IvSheet';
@@ -34,7 +35,6 @@ interface Action { text: string; registered: string[]; removed: IvEntry[]; to?: 
 let lastAction: Action | null = null;
 /** judge: 採用判定 / first: 採用優先。タブを移っても、見ていたほうを開く */
 type Mode = 'judge' | 'first';
-let lastMode: Mode = 'judge';
 
 const NATURE_LABEL = Object.fromEntries(NATURE_LIST.map((n) => [n.key, n.label]));
 
@@ -61,8 +61,8 @@ export function PickTab({ data, update, expMode, onPatchEntry, onOpenBox, onOpen
       return byType.get(type)!;
     };
   }, [data.expect, sel.rankFav]);
-  const [mode, setModeState] = useState<Mode>(lastMode);
-  const setMode = (m: Mode) => { lastMode = m; setModeState(m); };
+  const [mode, setMode] = useKept<Mode>('pick', 'judge');
+  useScrollMemory(`pick:${mode}`);
   const lv = sel.rankLv;
   /** ゲームで未実装のLv。順位だけに使い、個体の目標Lvには入れない */
   const future = lv > MAX_LEVEL;

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useViewScroll } from './lib/useViewScroll';
+import { keep, useScrollMemory, useScrollWatch } from './lib/useViewScroll';
 import { boxOf, newEntry, openOnly, type Act, type AppData, type Entry, type Method, type Settings } from './model';
 import { boostLeft, candyFamily, compute, EXP_MODE_LABEL, fmt, patchTraining, sendIvsToTraining, type ExpMode } from './lib/compute';
 import { addLocalBackup, cloudAvailable, loadLocal, loadSyncMeta, newerFromOtherTab, saveCloud, saveLocal, signIn, signOutCloud, storeSyncMeta, watchCloud, watchUser, type CloudUser } from './lib/storage';
@@ -58,7 +58,10 @@ export default function App() {
   const focus = useRef<{ tab: Tab; id: string | null } | null>(null);
   // 育成リストにいない個体を開いたまま育成計画へ来たとき、ボックスに戻ったら開き直す
   const awayId = useRef<string | null>(null);
-  const [view, setView] = useViewScroll<View>('list');
+  const [view, setView] = useState<View>('list');
+  // スクロール位置はタブと表示ごとに覚える。厳選・ボックス・料理は、それぞれの画面の中で伝える
+  useScrollWatch();
+  useScrollMemory(tab === 'plan' ? `plan:${view}` : tab === 'settings' || tab === 'data' ? tab : null);
   const [expMode, setExpMode] = useState<ExpMode>('sleep');
   const [showOff, setShowOff] = useState(true); // 表でオフにした行をその場で戻せるよう、最初から出しておく
   const [showIvImport, setShowIvImport] = useState(false);
@@ -202,6 +205,7 @@ export default function App() {
       focus.current = { tab: 'box', id };
       awayId.current = null;
     }
+    keep('box', 'list');
     setTab('box');
   };
 
@@ -419,7 +423,7 @@ export default function App() {
                 incenseOnGsd={s.incenseOnGsd}
                 napTickets={s.napTickets}
                 onChange={(p) => patchEntry(row.entry.id, p)}
-                onOpenBox={data.ivEntries.some((iv) => iv.id === row.entry.fromIv) ? () => goTab('box') : undefined}
+                onOpenBox={data.ivEntries.some((iv) => iv.id === row.entry.fromIv) ? () => { keep('box', 'list'); goTab('box'); } : undefined}
                 onMove={(d) => moveTo(i, i + d)}
                 onMoveTo={(to) => moveTo(i, to)}
                 onRemove={() => act((d) => ({ ...d, entries: d.entries.filter((e) => e.id !== row.entry.id) }), `${row.pokemon?.name ?? row.entry.pokemon}を育成リストから削除しました`)}

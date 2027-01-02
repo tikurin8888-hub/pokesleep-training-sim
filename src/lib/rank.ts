@@ -1,8 +1,7 @@
 // 厳選中の個体を、同じ系統どうしで比べて順位を付ける
 import type { AppData, ExpectSettings, IvEntry, SelectSettings } from '../model';
-import { defaultEvolutionTarget, evolutionTargets, getPokemon } from '../data/evolution';
+import { canBecome, defaultEvolutionTarget, evoLine, getPokemon } from '../data/evolution';
 import SubSkill, { type SubSkillType } from '../vendor/nitoyon/util/SubSkill';
-import { candyFamily } from './compute';
 import { SUBSKILL_LEVELS, calcLevel, defaultSkillLevel, isSkillConvertible, maxSkillLevel, pokemonInfo, targetIv, withFavorite } from './expect';
 import { NEAR, asCarrier, carrierOf, gradeRank, type Evaluation, type Grade } from './select';
 
@@ -26,11 +25,6 @@ export function lookalikes(ivs: IvEntry[]): Set<string> {
   }
   return new Set([...groups.values()].filter((ids) => ids.length > 1).flat());
 }
-
-const canEvolveTo = (key: string, to: string) => {
-  const p = getPokemon(key);
-  return !!p && evolutionTargets(p).some((t) => t.target.key === to);
-};
 
 /**
  * 素質だけを比べるための姿。Lvと進化先をそろえ、リボンと、スキルのたねで上げたぶんは除く。
@@ -62,19 +56,19 @@ export function pickGroups(ivs: AppData['ivEntries'], lv: number, skillMax = fal
   const groups = new Map<string, PickGroup>();
   for (const e of ivs) {
     if (!e.candidate) continue;
-    const family = candyFamily(e.pokemon);
+    const family = evoLine(e.pokemon);
     const g = groups.get(family) ?? { family, candidates: [], owned: [], forms: [] };
     g.candidates.push(e);
     groups.set(family, g);
   }
-  for (const e of ivs) if (!e.candidate) groups.get(candyFamily(e.pokemon))?.owned.push(e);
+  for (const e of ivs) if (!e.candidate) groups.get(evoLine(e.pokemon))?.owned.push(e);
   for (const g of groups.values()) {
     const aims = new Set(g.candidates.map((e) => e.evolveTo || e.pokemon));
     const aim = aims.size === 1 ? [...aims][0] : null;
     g.forms = [
       ...g.candidates.map((e) => compareForm(e, lv, e.evolveTo ?? null, skillMax)),
       // ボックスの子は、進化先が決まっていなければ厳選中の子と同じ姿まで進化させて比べる
-      ...g.owned.map((e) => compareForm(e, lv, e.evolveTo || (aim && canEvolveTo(e.pokemon, aim) ? aim : finalForm(e.pokemon)), skillMax)),
+      ...g.owned.map((e) => compareForm(e, lv, e.evolveTo || (aim && canBecome(e.pokemon, aim) ? aim : finalForm(e.pokemon)), skillMax)),
     ];
   }
   return [...groups.values()];
@@ -138,7 +132,7 @@ export function boxGathers(ivs: IvEntry[], lv: number, s: ExpectSettings): Gathe
   return ivs.flatMap((e) => {
     if (e.candidate || !pokemonInfo(e.pokemon)) return [];
     const r = calcLevel(targetIv(compareForm(e, lv, e.evolveTo || finalForm(e.pokemon))), s);
-    return [{ entry: e, form: r.pokemon, family: candyFamily(e.pokemon), counts: Object.fromEntries(r.ingredients.map((x) => [x.name, x.count])) }];
+    return [{ entry: e, form: r.pokemon, family: evoLine(e.pokemon), counts: Object.fromEntries(r.ingredients.map((x) => [x.name, x.count])) }];
   });
 }
 
