@@ -22,13 +22,23 @@ const STATE: Record<State, { label: string; cls: string }> = {
 };
 const NATURE: Record<NatureUp, string> = { ing: '食材↑', speed: 'おてスピ↑', skill: 'スキル↑' };
 
-/** その担当のうち、いちばん少ない道具で届く使い方をまとめた短い言葉 */
+const tools = (p: ItemPlan) => p.seeds + Number(p.mint);
+/** 道具を使えば届く担当のうち、いちばん少ない道具で届く子 */
+const itemCarrier = (x: Lack) => x.carriers.filter((c) => c.items.length > 0).sort((a, b) => tools(a.items[0]) - tools(b.items[0]))[0];
+/** その担当の状態の短い言葉。道具で届くなら、いちばん少ない道具の使い方 */
 function stateLabel(x: Lack): string {
-  if (x.state !== 'item') return STATE[x.state].label;
-  const plans = x.carriers.flatMap((c) => c.items);
-  const least = Math.min(...plans.map((p) => p.seeds + Number(p.mint)));
-  const names = [...new Set(plans.filter((p) => p.seeds + Number(p.mint) === least).map((p) => [p.seeds > 0 && '銀種', p.mint && 'ミント'].filter(Boolean).join('＋')))];
-  return `${names.join('か')}で届く`;
+  const plans = x.state === 'item' ? itemCarrier(x)?.items : undefined;
+  if (!plans) return STATE[x.state].label;
+  return `${plans.map((p) => [p.seeds > 0 && '銀種', p.mint && 'ミント'].filter(Boolean).join('＋')).join('か')}で届く`;
+}
+/** 捕まえたい子の行に出す、今ボックスにいる担当。候補の子自身の状態と間違えないよう、名前を付ける */
+function NowCarrier({ lack: x }: { lack: Lack }) {
+  const c = x.state === 'item' ? itemCarrier(x) : x.carriers[0];
+  return (
+    <p className="adopt-now"><span className="muted">ボックスの担当:</span> {c
+      ? <><b>{jaName(c.entry.pokemon)}</b> <small className="muted">Lv{c.entry.currentLv}</small> <span className={'nowrap ' + STATE[x.state].cls}>{x.state === 'weak' ? `弱い（合格の${f0(c.grown / x.line * 100)}%）` : stateLabel(x)}</span></>
+      : <span className={STATE.none.cls}>{STATE.none.label}</span>}</p>
+  );
 }
 const chanceText = (p: number) => (p > 0.999 ? '' : `確率${Math.round(p * 100)}%`);
 /** 「銀種1個（食材S→M）で84.2個・確率50%・Lv25で使う」 */
@@ -114,7 +124,8 @@ function WantedRow({ w, pct, goals }: { w: Wanted; pct: number; goals: (a: GoalA
           const asks = askOf(r);
           return (
             <div key={r.lack.kind + r.lack.id} className="adopt-why">
-              <div className="adopt-head"><Mark lack={r.lack} /><b>{r.lack.label}</b><Hot lack={r.lack} /><span className={'nowrap ' + STATE[r.lack.state].cls}>{stateLabel(r.lack)}</span></div>
+              <div className="adopt-head"><Mark lack={r.lack} /><b>{r.lack.label}</b><Hot lack={r.lack} /></div>
+              <NowCarrier lack={r.lack} />
               {r.lack.kind === 'berry'
                 ? <>{line('妥協', goal(asks[0], 'settle'))}{line('終了', goal(asks[0], 'stop'))}</>
                 : r.pick.comps.map((c, i) => (
