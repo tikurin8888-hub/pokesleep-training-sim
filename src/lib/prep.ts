@@ -17,8 +17,8 @@ export interface PrepRow { ing: string; /** 来週のために要る数 */ keep:
 
 export interface Prep {
   picks: PrepPick[];
-  /** 要る数の合計が、バッグの上限より多い分。上限が未入力なら0 */
-  over: number;
+  /** 要る数を全部入れたあと、バッグにまだ入る数。マイナスなら入りきらない数。上限が未入力なら null */
+  room: number | null;
   rows: PrepRow[];
   /** 要る数の合計 */
   keep: number;
@@ -37,7 +37,7 @@ export function prepPlan(plan: Pick<CookPlan, 'stock' | 'bagLimit' | 'prep'>): P
   const keep = sum(rows.map((r) => r.keep));
   return {
     picks, rows, keep,
-    over: plan.bagLimit === null ? 0 : Math.max(0, keep - plan.bagLimit),
+    room: plan.bagLimit === null ? null : plan.bagLimit - keep,
   };
 }
 
@@ -47,13 +47,29 @@ export function prepPlan(plan: Pick<CookPlan, 'stock' | 'bagLimit' | 'prep'>): P
 export const POT_UP_MAX = 200;
 export const dishSize = (d: Dish) => sum(Object.values(d.ingredients));
 
+/** 鍋の容量の段階（ゆめのかけらでの拡張）と、料理パワーアップSのスキルLvごとの増える数 */
+export const POT_STEPS = Array.from({ length: 23 }, (_, i) => 15 + i * 3);
+export const POT_UP_STEPS = [7, 10, 12, 17, 22, 27, 31];
+export const TICKET_POT = 1.5;
+
+export type Pot = Pick<CookPlan, 'pot' | 'potUp' | 'potTicket' | 'potEvent'>;
+
+/** 小数の誤差で1つ多く切り上げないようにする */
+const ceil = (n: number) => Math.ceil(n - 1e-9);
+/** 実際に入る数。イベント → 料理パワーアップ → キャンチケの順に掛け足しし、倍率のたびに切り上げる（wikiwiki「料理」） */
+export const potSize = (pot: number, p: Pick<Pot, 'potTicket' | 'potEvent'>, ups = 0) =>
+  ceil((ceil(pot * p.potEvent) + Math.min(ups, POT_UP_MAX)) * (p.potTicket ? TICKET_POT : 1));
+
 /** その料理を作るのに要る鍋拡張の回数。0ならそのまま作れる。Infinity なら上限まで拡張しても入らない。鍋の容量か、要るのに1回の数が未入力なら null */
-export function potUps(d: Dish, pot: number | null, up: number | null): number | null {
-  if (pot === null) return null;
-  const lack = dishSize(d) - pot;
-  if (lack <= 0) return 0;
-  if (lack > POT_UP_MAX) return Infinity;
-  return up === null ? null : Math.ceil(lack / up);
+export function potUps(d: Dish, p: Pot): number | null {
+  if (p.pot === null) return null;
+  const size = dishSize(d);
+  if (potSize(p.pot, p) >= size) return 0;
+  if (potSize(p.pot, p, POT_UP_MAX) < size) return Infinity;
+  if (p.potUp === null) return null;
+  let n = 1;
+  while (potSize(p.pot, p, n * p.potUp) < size) n++;
+  return n;
 }
 
 // ---------------------------------------------------------------- 操作

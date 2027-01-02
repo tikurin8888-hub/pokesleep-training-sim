@@ -7,6 +7,8 @@ interface Props {
   min?: number;
   max?: number;
   step?: number;
+  /** 上下ボタンで順に選ぶ決まった数（小さい順）。手入力ではほかの数も入れられる */
+  steps?: readonly number[];
   /** 空欄を許可する（null になる） */
   allowEmpty?: boolean;
   placeholder?: string;
@@ -21,7 +23,7 @@ interface Props {
 }
 
 /** 手入力＋上下ボタンの数値入力 */
-export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, allowEmpty, placeholder, from = min, label, ariaLabel, inTable, className }: Props) {
+export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, steps, allowEmpty, placeholder, from = min, label, ariaLabel, inTable, className }: Props) {
   const [text, setText] = useState(value == null ? '' : String(value));
   useEffect(() => {
     setText(value == null ? '' : String(value));
@@ -44,7 +46,8 @@ export function NumberInput({ value, onChange, min = 0, max = 999999, step = 1, 
   const bump = (d: number) => {
     // iPhone ではボタンを押しても欄の確定が起きないので、入力途中の数字から増減する
     const typed = text !== (value == null ? '' : String(value)) ? readNumber(text) : value;
-    const n = clamp((typed ?? from) + d);
+    const next = steps && (typed == null ? from : d > 0 ? steps.find((x) => x > typed) ?? typed : steps.findLast((x) => x < typed) ?? typed);
+    const n = clamp(next ?? (typed ?? from) + d);
     if (n !== value) onChange(n);
     setText(String(n));
   };

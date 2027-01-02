@@ -2,8 +2,8 @@ import { lazy, useMemo } from 'react';
 import { useKept, useScrollMemory } from '../lib/useViewScroll';
 import type { Act, AppData, CookPlan } from '../model';
 import { DISH_CATEGORY_JA, type DishCategory } from '../data/recipes';
-import { POT_UP_MAX, WEEK_MEALS, editMeals, prepPlan, togglePrep, type Prep } from '../lib/prep';
-import { DishTiles, PotUps, type Pot } from './DishTiles';
+import { POT_STEPS, POT_UP_MAX, POT_UP_STEPS, WEEK_MEALS, editMeals, potSize, prepPlan, togglePrep, type Pot, type Prep } from '../lib/prep';
+import { DishTiles, PotUps } from './DishTiles';
 import { Icon } from './Icon';
 import { NumberInput } from './NumberInput';
 import { StockCard, Step } from './StockCard';
@@ -11,6 +11,9 @@ import { StockCard, Step } from './StockCard';
 /** 「料理から編成を探す」を出すか。集まる数の上振れ・下振れで使いにくいため、画面から外している（2027-01-03） */
 const SHOW_PARTY_SEARCH: boolean = false;
 const PartySearch = lazy(() => import('./PartySearch').then((m) => ({ default: m.PartySearch })));
+
+/** イベントの鍋容量の倍率。これまでの開催は1.6倍と2倍 */
+const POT_EVENTS = [1, 1.25, 1.5, 1.6, 2];
 
 interface Props {
   data: AppData;
@@ -48,14 +51,34 @@ function PrepView({ data, update }: Props) {
         <div className="card">
           <p className="note cook-how">カレー・サラダ・デザートから、いくつでも選べます。作りたい食数も入れてください。</p>
           <div className="pot-inputs">
-            <NumberInput label="今の鍋の容量" value={plan.pot} min={1} max={999} allowEmpty placeholder="例: 69" from={69} onChange={(v) => set(() => ({ pot: v }))} />
-            <NumberInput label="鍋拡張1回で増える数" value={plan.potUp} min={1} max={POT_UP_MAX} allowEmpty placeholder="例: 27" from={27} onChange={(v) => set(() => ({ potUp: v }))} />
+            <NumberInput label="今の鍋の容量" value={plan.pot} min={1} max={999} allowEmpty placeholder="例: 69" from={69} steps={POT_STEPS} onChange={(v) => set(() => ({ pot: v }))} />
+            <NumberInput label="鍋拡張1回で増える数" value={plan.potUp} min={1} max={POT_UP_MAX} allowEmpty placeholder="例: 27" from={27} steps={POT_UP_STEPS} onChange={(v) => set(() => ({ potUp: v }))} />
+            <div className={'ticket' + (plan.potTicket ? ' on' : '')}>
+              <button type="button" role="switch" aria-checked={plan.potTicket} onClick={() => set((c) => ({ potTicket: !c.potTicket }))}>
+                <span className="ticket-name">キャンチケ<small>鍋1.5倍</small></span>
+                <span className="ticket-state">{plan.potTicket ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+            <label className="sel">
+              <span className="num-label">イベントの鍋容量アップ</span>
+              <select value={plan.potEvent} onChange={(ev) => set(() => ({ potEvent: Number(ev.target.value) }))}>
+                {POT_EVENTS.map((x) => <option key={x} value={x}>{x === 1 ? 'なし' : `${x}倍`}</option>)}
+              </select>
+            </label>
           </div>
+          {plan.pot !== null && (plan.potTicket || plan.potEvent > 1) && <p className="pot-now">拡張なしで入る食材は <b>{potSize(plan.pot, plan)}個</b>{plan.potUp !== null && <>、鍋拡張1回で <b>{potSize(plan.pot, plan, plan.potUp)}個</b></>}</p>}
           <p className="note cook-how">{plan.pot === null || plan.potUp === null ? '2つとも入れると、料理ごとに鍋拡張が何回要るかを出します。' : ''}増える数は、料理パワーアップSのスキルLv1から順に 7・10・12・17・22・27・31 です。</p>
           <PrepPicks prep={prep} pot={plan}
             onMeals={(key, meals) => set((c) => ({ prep: editMeals(c.prep, key, meals) }))}
             onRemove={(key) => set((c) => ({ prep: togglePrep(c.prep, key) }))} />
-          {prep.over > 0 && <p className="warn prep-over">この食数だと、食材が{prep.keep}個になり、バッグの上限{plan.bagLimit}より{prep.over}個多いです。</p>}
+          {prep.picks.length > 0 && (
+            <p className={'bag-room' + (prep.room !== null && prep.room < 0 ? ' warn' : '')}>
+              この食数で要る食材は合計{prep.keep}個です。
+              {prep.room === null ? '2でバッグの上限を入れると、あと何個入るかも出ます。'
+                : prep.room < 0 ? <b>バッグの上限{plan.bagLimit}より{-prep.room}個多いです。</b>
+                  : <b className="ok">バッグの上限{plan.bagLimit}まで、あと{prep.room}個入れられます。</b>}
+            </p>
+          )}
           <DishTiles dishes={prep.picks.map((p) => ({ key: p.dish.key, meals: p.meals }))} stock={plan.stock} pot={plan} onToggle={(key) => set((c) => ({ prep: togglePrep(c.prep, key) }))} />
         </div>
       </div>

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { defaultCookPlan, type CookPlan } from '../model';
 import { DISHES } from '../data/recipes';
 import { normalize } from './storage';
-import { editMeals, potUps, prepPlan, togglePrep } from './prep';
+import { editMeals, potSize, potUps, prepPlan, togglePrep } from './prep';
 
 const CURRY = 'NINJA_CURRY', CURRY2 = 'CUT_SUKIYAKI_CURRY', SALAD = 'NINJA_SALAD';
 const plan = (p: Partial<CookPlan>): CookPlan => ({ ...defaultCookPlan(), ...p });
@@ -18,11 +18,11 @@ describe('来週の備蓄', () => {
     expect(row('soy')).toMatchObject({ keep: 399 });
   });
 
-  test('バッグの上限より多い分を出す', () => {
+  test('バッグにあと何個入るか、何個多いかを出す', () => {
     const { keep } = prepPlan(three());
-    expect(prepPlan(three()).over).toBe(0);
-    expect(prepPlan(three(keep)).over).toBe(0);
-    expect(prepPlan(three(keep - 5)).over).toBe(5);
+    expect(prepPlan(three()).room).toBeNull();
+    expect(prepPlan(three(keep + 30)).room).toBe(30);
+    expect(prepPlan(three(keep - 5)).room).toBe(-5);
   });
 
   test('選ぶと7食から始まり、変えても外しても、ほかの料理の食数は動かない', () => {
@@ -43,17 +43,32 @@ describe('来週の備蓄', () => {
   });
 });
 
-test('鍋拡張の回数: 足りない分を1回の数で割って切り上げる', () => {
+describe('鍋拡張', () => {
   const d = DISHES.find((x) => x.key === 'CUT_SUKIYAKI_CURRY')!; // 食材101個
-  expect(potUps(d, 101, 27)).toBe(0);
-  expect(potUps(d, 74, 27)).toBe(1);
-  expect(potUps(d, 73, 27)).toBe(2);
-  // 鍋に足せるのは200個まで
-  const big = { ...d, ingredients: { leek: 300 } };
-  expect(potUps(big, 99, 27)).toBe(Infinity);
-  expect(potUps(big, 100, 27)).toBe(8);
-  // 未入力なら出さない。鍋に入る料理は、1回の数がなくても分かる
-  expect(potUps(d, null, 27)).toBeNull();
-  expect(potUps(d, 69, null)).toBeNull();
-  expect(potUps(d, 120, null)).toBe(0);
+  const pot = (p: Partial<CookPlan>) => plan({ pot: 69, potUp: 27, ...p });
+
+  test('回数は、入るようになるまで足した数', () => {
+    expect(potUps(d, pot({ pot: 101 }))).toBe(0);
+    expect(potUps(d, pot({ pot: 74 }))).toBe(1);
+    expect(potUps(d, pot({ pot: 73 }))).toBe(2);
+    // 鍋に足せるのは200個まで
+    const big = { ...d, ingredients: { leek: 300 } };
+    expect(potUps(big, pot({ pot: 99 }))).toBe(Infinity);
+    expect(potUps(big, pot({ pot: 100 }))).toBe(8);
+    // 未入力なら出さない。鍋に入る料理は、1回の数がなくても分かる
+    expect(potUps(d, pot({ pot: null }))).toBeNull();
+    expect(potUps(d, pot({ potUp: null }))).toBeNull();
+    expect(potUps(d, pot({ pot: 120, potUp: null }))).toBe(0);
+  });
+
+  test('イベントは元の容量だけ、キャンチケは拡張した分にも掛かる。端数は切り上げる', () => {
+    // wikiwiki「料理パワーアップ」の例: (33+10)×1.5 = 64.5 → 65
+    expect(potSize(33, pot({ potTicket: true }), 10)).toBe(65);
+    expect(potSize(33, pot({ potTicket: true, potEvent: 2 }), 10)).toBe(114);
+    expect(potSize(69, pot({ potEvent: 1.6 }))).toBe(111);
+    expect(potSize(75, pot({ potEvent: 1.6 }))).toBe(120);
+    expect(potUps(d, pot({ potTicket: true }))).toBe(0);
+    expect(potUps(d, pot({ pot: 57, potTicket: true }))).toBe(1);
+    expect(potUps(d, pot({ potEvent: 1.6 }))).toBe(0);
+  });
 });

@@ -237,9 +237,12 @@ export interface CookPlan {
   /** 今の鍋の容量と、鍋拡張（料理パワーアップ）1回で増える数。null なら未入力 */
   pot: number | null;
   potUp: number | null;
+  /** いいキャンプチケットを使う（鍋1.5倍）。イベントの鍋容量の倍率（なければ1） */
+  potTicket: boolean;
+  potEvent: number;
 }
 
-export const defaultCookPlan = (): CookPlan => ({ dishes: [], stock: {}, bagLimit: null, rotate: true, fixed: [], excluded: [], level: 'current', prep: { dishes: [], meals: null, split: {} }, pot: null, potUp: null });
+export const defaultCookPlan = (): CookPlan => ({ dishes: [], stock: {}, bagLimit: null, rotate: true, fixed: [], excluded: [], level: 'current', prep: { dishes: [], meals: null, split: {} }, pot: null, potUp: null, potTicket: false, potEvent: 1 });
 
 /** 入れ替え比較: 残り4匹を同じにして、2匹のどちらを入れるとチームが強いかを比べる */
 export interface SwapPlan {

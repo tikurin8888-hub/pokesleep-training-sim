@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { CookPlan } from '../model';
 import { DISHES, DISH_CATEGORY_JA, type Dish, type DishCategory } from '../data/recipes';
 import { INGREDIENT_EMOJI, INGREDIENT_JA } from '../data/expectLabels';
-import { dishSize, potUps } from '../lib/prep';
+import { dishSize, potUps, type Pot } from '../lib/prep';
 import { IngIcon } from './IvCard';
 
 const CATEGORIES = Object.keys(DISH_CATEGORY_JA) as DishCategory[];
@@ -16,10 +16,9 @@ export const Ing = ({ name }: { name: string }) => <IngIcon name={name} label={I
 export const toggled = (dishes: CookPlan['dishes'], key: string): CookPlan['dishes'] =>
   dishes.some((x) => x.key === key) ? dishes.filter((x) => x.key !== key) : [...dishes, { key, meals: 7 }];
 
-export type Pot = Pick<CookPlan, 'pot' | 'potUp'>;
 /** 食材の合計と、作るのに要る鍋拡張の回数 */
 export function PotUps({ dish, pot }: { dish: Dish; pot: Pot }) {
-  const n = potUps(dish, pot.pot, pot.potUp);
+  const n = potUps(dish, pot);
   return (
     <small className="pot-ups">合計{dishSize(dish)}個{n !== null && <span className={n === 0 ? 'ok' : n === Infinity ? 'warn' : 'up'}>{n === 0 ? '拡張なしで作れる' : n === Infinity ? '拡張しても入らない' : `鍋拡張${n}回`}</span>}</small>
   );
