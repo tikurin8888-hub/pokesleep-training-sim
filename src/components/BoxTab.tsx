@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { useViewScroll } from '../lib/useViewScroll';
+import { useKept, useScrollMemory } from '../lib/useViewScroll';
 import { boxOf, newIvEntry, openOnly, syncEntriesFromIv, type Act, type AppData, type Entry, type ExpectSettings, type IvEntry, type SelectSettings } from '../model';
 import { TYPE_COLOR } from '../data/types';
 import { FIELDS, favoriteBerries, jaName, pokemonInfo, sortValue } from '../lib/expect';
@@ -67,7 +67,8 @@ const BoxTile = memo(function BoxTile({ entry, ev, failed, on, training, alike, 
 
 /** 登録した個体の一覧。1匹を開くと、判定・期待値・育成のアメをまとめて見られる */
 export function BoxTab({ data, update, act, expMode, onPatchEntry, onOpenPlan, onOpenPick }: Props) {
-  const [view, setView] = useViewScroll<View>('list');
+  const [view, setView] = useKept<View>('box', 'list');
+  useScrollMemory(`box:${view}`);
   const s = data.expect;
   const sel = data.select;
 
