@@ -951,3 +951,4 @@ input[type='checkbox'] { accent-color: var(--brand); }
 .adopt-head .chip { flex: none; white-space: nowrap; font-size: .7rem; }
 .adopt .rank-lv > span { flex: none; }
 .adopt-item { margin: 0; font-size: .78rem; color: var(--mini); text-align: right; }
+.adopt-now { margin: 2px 0 4px; font-size: .86rem; }
