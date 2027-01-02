@@ -65,7 +65,7 @@ export function normalize(d: Partial<AppData> | null | undefined): AppData {
       return ex;
     })(),
     select: { ...defaultSelectSettings(), ...(d.select ?? {}) },
-    cook: { ...defaultCookPlan(), ...(d.cook ?? {}) },
+    cook: { ...defaultCookPlan(), ...(d.cook ?? {}), prep: { ...defaultCookPlan().prep, ...(d.cook?.prep ?? {}) } },
     swap: { ...defaultSwapPlan(), ...(d.swap ?? {}) },
     best: { ...defaultBestPlan(), ...(d.best ?? {}), event: { ...defaultEventPlan(), ...(d.best?.event ?? {}) } },
     inventory: {

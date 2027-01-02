@@ -229,11 +229,14 @@ export interface CookPlan {
   excluded: string[];
   /** 今のLvで計算するか、目標Lv（進化後）で計算するか */
   level: 'current' | 'target';
-  /** 来週の備蓄: 種類ごとに作りたい料理（recipes.ts の key）と、残しておく食数。null ならバッグに入るだけ */
-  prep: { dishes: string[]; meals: number | null };
+  /**
+   * 来週の備蓄。dishes は残したい料理（recipes.ts の key）で、同じ種類の中では先にあるものが本命、後が控え。
+   * meals は1週に残す食数で、null ならバッグに入るだけ。split は手で決めた料理ごとの食数（なければ自動で分ける）
+   */
+  prep: { dishes: string[]; meals: number | null; split: Record<string, number> };
 }
 
-export const defaultCookPlan = (): CookPlan => ({ dishes: [], stock: {}, bagLimit: null, rotate: true, fixed: [], excluded: [], level: 'current', prep: { dishes: [], meals: null } });
+export const defaultCookPlan = (): CookPlan => ({ dishes: [], stock: {}, bagLimit: null, rotate: true, fixed: [], excluded: [], level: 'current', prep: { dishes: [], meals: null, split: {} } });
 
 /** 入れ替え比較: 残り4匹を同じにして、2匹のどちらを入れるとチームが強いかを比べる */
 export interface SwapPlan {

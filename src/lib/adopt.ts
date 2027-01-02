@@ -310,7 +310,7 @@ export function wantedList(lacks: Lack[]): Wanted[] {
   return [...by.values()].sort((a, b) => b.score - a.score || a.fp - b.fp).map(({ score: _score, ...w }) => w);
 }
 
-/** 「料理」タブで選んだ料理（来週の備蓄も含む）に使う食材 */
+/** 「編成」で作る料理と、「料理」タブの来週の備蓄で選んだ料理に使う食材 */
 export function plannedIngredients(cook: AppData['cook'], dishes: { key: string; ingredients: object }[]): Set<string> {
   const keys = new Set([...cook.dishes.map((d) => d.key), ...cook.prep.dishes]);
   return new Set(dishes.filter((d) => keys.has(d.key)).flatMap((d) => Object.keys(d.ingredients)));
