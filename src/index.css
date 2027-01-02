@@ -718,7 +718,10 @@ input[type='checkbox'] { accent-color: var(--brand); }
   .cook-layout .cook-col:last-child { position: sticky; top: 70px; }
   .col-main { grid-area: main; min-width: 0; }
   .col-side { grid-area: side; min-width: 0; }
-  .col-detail { grid-area: detail; position: sticky; top: 84px; max-height: calc(100vh - 96px); overflow: auto; border-radius: 16px; background: var(--card); }
+  /* タブレットのブラウザは、上のバーが出ている間 100vh が見える高さより大きい。下が切れないよう dvh で測る */
+  .col-detail { grid-area: detail; position: sticky; top: 84px; max-height: calc(100dvh - 96px - env(safe-area-inset-bottom)); overflow: auto; overscroll-behavior: contain; border-radius: 16px; background: var(--card);
+    margin-bottom: -84px; /* ページの一番下でも、下の余白とフッターの分だけ押し上げられないようにする */ }
+  .app:has(.col-detail) .foot { margin-right: 454px; } /* 右の列に隠れない位置に置く */
   .entry-grid, .sub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .list-title { font-size: 1.25rem; margin-top: 4px; }
   .col-main .picker { max-width: 420px; }
