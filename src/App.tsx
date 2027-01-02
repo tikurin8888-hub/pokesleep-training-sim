@@ -368,7 +368,7 @@ export default function App() {
                   <button type="button" className="btn" disabled={saving} onClick={saveImage}><Icon name="camera" />{saving ? '作成中…' : 'リストを画像で保存'}</button>
                 </div>
                 <SummaryTable ref={tableRef} computed={computed} gains={gains} expMode={expMode} showOff={showOff} ownedShards={s.ownedShards} showAlloc={s.useUniversal || s.useTypeCandy} napTickets={s.napTickets}
-                  onToggle={(id, enabled) => patchEntry(id, { enabled })} />
+                  onToggle={(id, enabled) => patchEntry(id, { enabled })} onMethod={(id, method) => patchEntry(id, { method })} />
                 <BoostLimit settings={s} candy={t.boostCandy} left={boostRest} onSettings={setSettings} />
               </section>
 
